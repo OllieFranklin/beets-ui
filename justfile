@@ -109,6 +109,11 @@ test-e2e:
 check-agent-docs:
     node engineering/agents/check-agent-docs.ts
 
+# Report whether issue <n> is endorsed by the owner (needs network). Exits
+# non-zero if not. See docs/decisions/0011-owner-endorsement-of-issues.md.
+check-endorsement n:
+    node engineering/agents/check-endorsement.ts {{ n }}
+
 # Fast checks for frequent use while implementing.
 check: lint typecheck test check-api check-agent-docs
 

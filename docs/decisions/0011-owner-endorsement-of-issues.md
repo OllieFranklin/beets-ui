@@ -24,14 +24,17 @@ requirement it is then judged against.
   the owner to endorse it again.
 - **The reviewer** checks every issue a PR links before reviewing, and reports
   an unendorsed issue in the review.
-- **The check is a script**, `engineering/agents/check-endorsement.ts`, so it
-  is the same every time. It reads the label's most recent `labeled` event
-  from the issue timeline and the body's `lastEditedAt`, and prints
+- **The check is a script**, `engineering/agents/check-endorsement.ts`, run
+  as `just check-endorsement <n>`, so it is the same every time. It reads the
+  label's most recent `labeled` event from the issue timeline and the body's
+  `lastEditedAt`, and prints
   `ENDORSED` or `UNENDORSED` with the reason. It takes the owner from the
   repository's owner, so it names no account.
-- **The reviewer runs the check from `origin/main`**, piped from `git show`
-  into Node, not from the PR checkout. A PR that changes the check is
-  therefore judged by the version already on `main`.
+- **The reviewer runs the check on `main`.** It starts each review by
+  checking out `origin/main` detached, runs the check there, and only then
+  checks out the PR. The recipe and the script both come from `main`, so a PR
+  that changes either is judged by the version already there. Each review
+  also starts from a known state, not from the last PR reviewed.
 - **Requirements stated in conversation** remain allowed. The PR says so, and
   the reviewer notes that the requirement could not be checked independently.
 

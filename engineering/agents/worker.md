@@ -4,7 +4,7 @@ Read this before starting work as the worker. The rules in
 [AGENTS.md](../../AGENTS.md) apply as well.
 
 1. Check that the issue is endorsed, and start only if it is:
-   `node engineering/agents/check-endorsement.ts <n>`. To change a
+   `just check-endorsement <n>`. To change a
    requirement, propose the change in a comment, or edit the issue and tell
    the owner that it needs endorsing again. Do not start or continue work on an
    edited issue until the check reports it endorsed again.

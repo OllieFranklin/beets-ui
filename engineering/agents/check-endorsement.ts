@@ -1,8 +1,7 @@
 // Reports whether an issue is endorsed by the owner. Exits 0 if endorsed,
 // 1 if not, 2 on a usage or GitHub error. Rationale: decision 0011.
 //
-// Usage, from the repository folder:
-//   git show origin/main:engineering/agents/check-endorsement.ts | node --input-type=module-typescript - <n>
+// Usage: just check-endorsement <n>
 import { execFileSync } from "node:child_process";
 
 const LABEL = "requirement-approved";

@@ -7,10 +7,11 @@ Reviewing is semi-automated: you draft, the owner decides what is posted.
 Never post to GitHub (a review, a comment, a reply, a thread resolution or an
 approval) until the owner has seen the draft in your session and agreed to it.
 
-1. Check the endorsement of every issue the PR links, using the check from
-   `origin/main`, not from the PR, so the PR cannot change it:
-   `git fetch origin; git show origin/main:engineering/agents/check-endorsement.ts | node --input-type=module-typescript - <n>`.
-   Put each output line in your draft review. If an issue is `UNENDORSED`, say
+1. Start from `main`: `git fetch origin; git checkout --detach origin/main`.
+   There, run `just check-endorsement <n>` for every issue the PR links. The
+   recipe and the script then come from `main`, not from the PR, so the PR
+   cannot change the check it is judged by. Put each output line in your
+   draft review. If an issue is `UNENDORSED`, say
    so and treat its requirement as unendorsed.
 2. Review against the requirement: the linked endorsed issue, or the owner's
    stated requirement, plus the constitution and the rules in `AGENTS.md`.
