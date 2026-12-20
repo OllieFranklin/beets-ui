@@ -1,6 +1,6 @@
 # 0009: Separate worker and reviewer identities
 
-- Status: accepted (amends 0008)
+- Status: accepted (amends 0008), amended by [0011](0011-owner-endorsement-of-issues.md)
 - Date: 2026-12-20
 
 ## Context
