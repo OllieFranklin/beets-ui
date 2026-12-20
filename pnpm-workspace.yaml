@@ -5,7 +5,7 @@ packages:
 
 # Versions shared by several workspace packages, defined once.
 catalog:
-  typescript: 6.0.3
+  typescript: 7.0.2
   "@types/node": 26.6.12
 
 # Release cooldown: never resolve a version published less than 7 days ago
