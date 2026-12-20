@@ -1,6 +1,6 @@
 # 0008: Agent identity and pull-request workflow
 
-- Status: accepted
+- Status: accepted, amended by [0009](0009-separate-worker-and-reviewer-identities.md)
 - Date: 2026-12-20
 
 ## Context

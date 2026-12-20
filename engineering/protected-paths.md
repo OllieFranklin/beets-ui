@@ -22,7 +22,8 @@ comes from GitHub settings that only an administrator can change. These were
 configured on 2026-12-20:
 
 1. A ruleset named `main`, active on the default branch. It:
-   - requires a pull request with 1 approval and code-owner review;
+   - requires a pull request with 2 approvals and code-owner review (the
+     owner owns every path in `.github/CODEOWNERS`);
    - dismisses stale approvals when new commits are pushed;
    - requires approval of the most recent push;
    - requires conversation resolution;
@@ -39,10 +40,12 @@ configured on 2026-12-20:
    need approval.
 4. Code security: Dependabot alerts, Dependabot security updates, and secret
    scanning with push protection.
-5. Agents act as a separate machine user with write access and no admin
-   rights. Its token has no `workflow` scope, so it cannot change
-   `.github/workflows/`. See
-   [docs/decisions/0008-agent-identity-and-pr-workflow.md](../docs/decisions/0008-agent-identity-and-pr-workflow.md).
+5. Agents act as two machine users, `OllieFranklinWorker` and
+   `OllieFranklinReviewer`, each with write access and no admin rights. Their
+   tokens have no `workflow` scope, so they cannot change
+   `.github/workflows/`. See decisions
+   [0008](../docs/decisions/0008-agent-identity-and-pr-workflow.md) and
+   [0009](../docs/decisions/0009-separate-worker-and-reviewer-identities.md).
 
 Settings 1 and 2 were verified through the API. Settings 3 and 4, and the
 ruleset bypass list, are visible only to admins and were confirmed manually.
