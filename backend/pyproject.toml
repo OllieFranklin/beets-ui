@@ -103,6 +103,13 @@ select = [
 "unittest.SkipTest".msg = "Do not skip a test. Fix it, or remove it and open an issue."
 "unittest.case.SkipTest".msg = "Do not skip a test. Fix it, or remove it and open an issue."
 "unittest.expectedFailure".msg = "Do not expect a test to fail. Fix it, or remove it and open an issue."
+"unittest.case.skip".msg = "Do not skip a test. Fix it, or remove it and open an issue."
+"unittest.case.skipIf".msg = "Do not skip a test. Fix it, or remove it and open an issue."
+"unittest.case.skipUnless".msg = "Do not skip a test. Fix it, or remove it and open an issue."
+"unittest.case.expectedFailure".msg = "Do not expect a test to fail. Fix it, or remove it and open an issue."
+# pytest's private implementation package, where its skip and xfail APIs are
+# defined. Test code has no reason to import it.
+"_pytest".msg = "Use pytest's public API. _pytest is private, and importing from it gets round the bans above."
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]

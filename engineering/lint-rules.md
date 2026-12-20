@@ -84,12 +84,17 @@ Banned APIs (`TID251`), each with a message naming the alternative:
   types. basedpyright's `reportInvalidCast` only catches impossible casts.
 - `typing.no_type_check` and `typing_extensions.no_type_check`: turns off
   checking for a function.
-- `pytest.skip`, `pytest.importorskip`, `pytest.xfail`, `pytest.mark.skip`,
-  `pytest.mark.skipif` and `pytest.mark.xfail`, and the `unittest`
-  equivalents pytest also honours (`skip`, `skipIf`, `skipUnless`,
-  `SkipTest`, `expectedFailure`): each hides a failing
-  or unfinished test behind a passing run. `check-suppressions` covers the
-  routes that need no API call.
+- Skipping or expecting failure: `pytest.skip`, `pytest.importorskip`,
+  `pytest.xfail`, `pytest.mark.skip`, `pytest.mark.skipif`,
+  `pytest.mark.xfail`, and the `unittest` APIs pytest also honours (`skip`,
+  `skipIf`, `skipUnless`, `SkipTest`, `expectedFailure`), banned under both
+  `unittest` and `unittest.case`, where they are defined. Each hides a
+  failing or unfinished test behind a passing run.
+- `_pytest`, pytest's private package: its `outcomes` and `skipping` modules
+  define the same skip and xfail APIs, and test code has no reason to import
+  it.
+
+`check-suppressions` covers the routes that need no API call.
 
 Intentional exclusions:
 
