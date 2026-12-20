@@ -1,0 +1,8 @@
+# Gitignored files that Claude Code copies into each new worktree
+# (`claude --worktree`). Same syntax as .gitignore; only ignored files are copied.
+
+# The worker or reviewer identity for this folder (AGENTS.md, Workflow).
+.claude/settings.local.json
+
+# Instance configuration (see .env.example).
+.env
