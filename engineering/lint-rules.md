@@ -5,19 +5,45 @@ We avoid speculative, application-specific restrictions until real features
 show they are needed (§7). Configuration files are protected (see
 `protected-paths.md`).
 
-## Suppressions
+## Exceptions
 
-- Python: `# type: ignore` is disabled (`enableTypeIgnoreComments = false`).
-  Only rule-scoped `# pyright: ignore[rule]` comments work, and unnecessary
-  ones are errors. Ruff's `PGH` bans blanket `noqa`, and `RUF100` flags unused
-  `noqa` comments.
-- TypeScript: `@ts-ignore` and `@ts-nocheck` are banned. `@ts-expect-error`
-  needs a description.
-- ESLint: every `eslint-disable` comment needs a description
-  (`eslint-comments/require-description`). Unlimited disables are banned, and
-  unused directives are errors.
-- Every suppression should explain why the rule is wrong in that specific case.
-  Never suppress a rule to make a change pass.
+Source files contain no suppressions. Every exception to a rule lives in the
+protected configuration, scoped as narrowly as the tool allows (a file glob or
+a path), with a comment giving the reason. Changing it needs the owner's
+review. See decision
+[0011](../docs/decisions/0011-central-lint-exceptions-only.md).
+
+| Tool                           | Mechanism                                                                                                                       | Enforced by                                                  |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| ESLint, `.ts` and `<script>`   | `linterOptions.noInlineConfig`: inline `eslint-*` comments have no effect and each is reported as a warning                     | `eslint.config.ts`, `--max-warnings 0`                       |
+| ESLint, `.vue` templates       | `vue/comment-directive` is off, so `<!-- eslint-* -->` has no effect                                                            | `eslint.config.ts`; the comment itself: `check-suppressions` |
+| TypeScript                     | `@ts-expect-error`, `@ts-ignore` and `@ts-nocheck` are banned (`ban-ts-comment`)                                                | `eslint.config.ts`                                           |
+| vue-tsc                        | `<!-- @vue-ignore -->`, `@vue-expect-error` and `@vue-skip` cannot be turned off by configuration                               | `check-suppressions`                                         |
+| Ruff                           | `# noqa`, `# ruff: noqa` and `# ruff: disable[...]` have no effect: `just lint` passes `--ignore-noqa`, which has no config key | `justfile`                                                   |
+| basedpyright                   | `# type: ignore` has no effect (`enableTypeIgnoreComments = false`)                                                             | `backend/pyproject.toml`                                     |
+| basedpyright                   | `# pyright: ignore[...]` and file-level `# pyright: ...` comments cannot be turned off by configuration                         | `check-suppressions`                                         |
+| ESLint, basedpyright           | bulk suppression files (`eslint-suppressions.json`, `.basedpyright/baseline.json`) are applied automatically when present       | `check-suppressions`                                         |
+| Ruff, ESLint, pyright, pytest… | a config file elsewhere overrides the protected one for its subtree or takes precedence over it                                 | `check-suppressions`                                         |
+
+`check-suppressions` is `engineering/check-suppressions.ts`, run by
+`just check`. It lists tracked and untracked (not ignored) files and fails on
+
+- any `# pyright:` comment in a `.py` file;
+- an HTML comment in a `.vue` file containing `@vue-ignore`,
+  `@vue-expect-error`, `@vue-skip`, an `eslint` directive, or
+  TODO/FIXME/XXX/HACK;
+- `eslint-suppressions.json` or anything under `.basedpyright/`;
+- a tool config file (ESLint, Ruff, pyright, pytest, TypeScript, Vite,
+  Vitest, Playwright) at a path other than the protected ones it lists.
+
+It matches text, not syntax, so such a string inside a Python string literal
+or a script string in a `.vue` file also fails. Rephrase the string.
+
+Editors may still honour inline suppressions (for example Ruff in VS Code
+ignores `--ignore-noqa`). The gate does not.
+
+`@ts-expect-error` has no exception for type tests, because there are none.
+Add a file-scoped exception when dedicated type tests exist (§7).
 
 ## Python (Ruff + basedpyright)
 
@@ -36,7 +62,9 @@ Ruff rule families and what they catch:
 | B                                                    | mutable default arguments (B006), loop-variable closures, misc. footguns           |
 | BLE, TRY                                             | blind `except`, swallowed or mis-raised exceptions                                 |
 | ERA                                                  | commented-out code                                                                 |
-| PGH, RUF100                                          | blanket or unused suppressions                                                     |
+| FIX                                                  | TODO/FIXME/XXX/HACK comments: unfinished work goes in an issue (§10)               |
+| TID251                                               | banned APIs (below)                                                                |
+| PGH, RUF100                                          | blanket or unused suppressions (moot under `--ignore-noqa`, kept for editors)      |
 | ANN                                                  | missing annotations                                                                |
 | S                                                    | common security issues (bandit)                                                    |
 | ASYNC                                                | blocking calls inside async code                                                   |
@@ -44,6 +72,17 @@ Ruff rule families and what they catch:
 | DTZ                                                  | naive datetimes                                                                    |
 | ARG, FBT, SLF, A, N                                  | unused arguments, boolean traps, private access, shadowed builtins, naming         |
 | UP, SIM, C4, PIE, RET, PTH, PLE, PLW, T20, TC, I, PT | modern idioms, simplification, pathlib, stray prints, import hygiene, pytest style |
+
+Banned APIs (`TID251`), each with a message naming the alternative:
+
+- `typing.cast` and `typing_extensions.cast`: an unchecked assertion. Narrow
+  with `isinstance` or a `TypeGuard`, validate with Pydantic, or fix the API's
+  types. basedpyright's `reportInvalidCast` only catches impossible casts.
+- `typing.no_type_check` and `typing_extensions.no_type_check`: turns off
+  checking for a function.
+- `pytest.skip`, `pytest.importorskip`, `pytest.xfail`, `pytest.mark.skip`,
+  `pytest.mark.skipif` and `pytest.mark.xfail`: each hides a failing or
+  unfinished test behind a passing run.
 
 Intentional exclusions:
 
@@ -67,7 +106,13 @@ root tooling:
 - `noImplicitReturns`, `noFallthroughCasesInSwitch` and `noImplicitOverride`;
 - `noPropertyAccessFromIndexSignature`;
 - `noUnusedLocals` and `noUnusedParameters`;
-- `allowUnreachableCode: false`.
+- `allowUnreachableCode: false`;
+- `skipLibCheck: false`, so declaration files are checked too, including our
+  own hand-written ones. Exception: `frontend/tsconfig.node.json`, whose only
+  file is `vite.config.ts`. Vue's own declaration files need the DOM library,
+  which that project does not load.
+
+`noUncheckedSideEffectImports` is on by default in TypeScript 6.
 
 ESLint uses `typescript-eslint`'s `strictTypeChecked`. That covers `no-explicit-any`,
 the `no-unsafe-*` family, `no-floating-promises`, `no-misused-promises`,
@@ -81,6 +126,25 @@ We add:
 - `strict-boolean-expressions`, to prevent truthiness bugs with `0`, `""` and
   nullable values.
 - `consistent-type-imports`, which keeps imports correct under `verbatimModuleSyntax`.
+- `no-unsafe-type-assertion`: an `as` that narrows to a type the value is not
+  known to have (for example `JSON.parse(text) as Health`) is an error. Narrow
+  with a type guard or validate instead.
+- `method-signature-style: property`. TypeScript checks method shorthand
+  (`f(x: T): void`) bivariantly even under `strictFunctionTypes`, which lets an
+  unsound assignment through; property syntax (`f: (x: T) => void`) is
+  checked soundly.
+- `require-array-sort-compare` (string arrays exempt): `sort()` without a
+  comparator sorts numbers as strings.
+- `eqeqeq`: no coercing `==` comparisons.
+- `no-warning-comments` (TODO, FIXME, XXX, HACK, anywhere in a comment):
+  unfinished work goes in an issue and the PR description (§10).
+- `no-console`: stray debugging output, like Ruff's `T20`. Exception:
+  `engineering/**/*.ts`, command-line scripts that report on the console.
+
+In test files (`**/*.test.ts`, `e2e/tests/**`), `no-restricted-syntax` bans
+`.skip`, `.skipIf`, `.runIf`, `.only`, `.todo`, `.fails`, `.fail` and
+`.fixme` (Vitest and Playwright). Each hides a failing or unfinished test, or
+the rest of the suite, behind a passing run.
 
 Prettier is the formatter. `eslint-config-prettier` turns off rules that
 conflict with it.
@@ -100,8 +164,36 @@ conflict with it.
 | `no-import-compiler-macros`, `no-undef-components`                          | explicit imports, no hidden auto-imports                             |
 | `no-unused-refs`, `no-unused-properties`, `no-unused-emit-declarations`     | dead code                                                            |
 
+vue-tsc runs with `strictTemplates` (unknown props, events, components and
+directives, and wrongly typed `v-model`, are type errors) and
+`strictCssModules` (unknown CSS module classes), set in
+`frontend/tsconfig.app.json`. `data-*` attributes are allowed only as listed
+in `dataAttributes`: `data-testid`, used as a test selector.
+
 Deliberately not yet restricted: state management patterns, component
 architecture and module boundaries. These wait for real features (§7).
+
+## Considered and rejected
+
+Candidates from the review for issue #7, with the reason each was not
+adopted.
+
+| Candidate                                                                    | Reason                                                                                                                                                  |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no-floating-promises` with `ignoreVoid: false`                              | `void` is an explicit, searchable marker. Banning it tends to produce `.catch(() => {})`, which hides errors (§10).                                     |
+| Narrowing the `_`-prefix ignore patterns for unused variables (ESLint, Ruff) | Same reasoning as `void`: the prefix is an explicit, searchable marker of intent. Removing it pushes towards workarounds that are harder to spot.       |
+| `consistent-type-assertions` with `assertionStyle: "never"`                  | Would also ban `as const` and safe upcasts. `no-unsafe-type-assertion` already rejects the unsafe ones.                                                 |
+| `explicit-function-return-type`, `explicit-module-boundary-types`            | Style. Inferred return types are still fully checked.                                                                                                   |
+| `erasableSyntaxOnly` for the frontend                                        | Bans enums, namespaces and parameter properties. That is a language-subset preference, not a defect class or an escape hatch.                           |
+| `skipLibCheck: false` in `frontend/tsconfig.node.json`                       | 122 errors, all in Vue's own declaration files, which need the DOM library that project does not load. The project has no declaration files of its own. |
+| vue-tsc `fallthroughAttributes`, `inferTemplateDollar*`                      | They make inference of `$attrs`, `$refs`, `$slots` and `$el` more precise, at some cost in speed. No component uses these yet (§7).                     |
+| `vue/no-undef-properties`                                                    | vue-tsc with `strictTemplates` already rejects undefined template references.                                                                           |
+| An ESLint rule for TODO in Vue template comments                             | None exists without a new dependency (`no-warning-comments` reads script comments only). `check-suppressions` covers template comments.                 |
+| Ruff `TD`                                                                    | Enforces the format of TODO comments; `FIX` bans them outright.                                                                                         |
+| Ruff `TID252`, `TID253`                                                      | Import style and module-level import bans; not escape hatches. Only `TID251` is selected.                                                               |
+| Ruff `ISC`                                                                   | basedpyright's `reportImplicitStringConcatenation` (in `all` mode) already covers implicit concatenation.                                               |
+| Banning `# type: ignore` in `check-suppressions`                             | It already has no effect (`enableTypeIgnoreComments = false`), so a finding under it still fails.                                                       |
+| Formatter escapes (`// prettier-ignore`, `.prettierignore`, `# fmt: off`)    | They affect formatting only, not correctness. Style rules are out of scope (§7).                                                                        |
 
 ## Generated code
 
@@ -118,6 +210,10 @@ only. They are still type-checked.
   verified with a deliberate prop-type mismatch.
 - ESLint loads `eslint.config.ts` through Node's built-in type stripping
   (`--flag unstable_native_nodejs_ts_config`) rather than adding `jiti`.
+- The root `tsconfig.json` and `engineering/tsconfig.json` still set
+  `skipLibCheck: true`, overriding the shared setting. Issue #7 did not
+  authorise changes to them; removing the line from each makes them follow
+  `tsconfig.base.json`.
 - TypeScript is pinned to 6.0.x because `typescript-eslint` 8.x supports
   `<6.1`. TypeScript 7 (the native port) is not yet supported by the lint
   toolchain.

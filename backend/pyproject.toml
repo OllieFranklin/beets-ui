@@ -74,11 +74,29 @@ select = [
     "FBT",   # boolean positional traps
     "SLF",   # private member access
     "TC",    # type-checking import hygiene
+    "FIX",   # TODO/FIXME/XXX/HACK comments: unfinished work goes in an issue
+    "TID251", # banned APIs (see banned-api below)
 ]
 
+# Inline suppressions have no effect: `just lint` runs Ruff with --ignore-noqa,
+# which Ruff offers only as a command-line flag. Exceptions go here, scoped by
+# file, each with a comment giving the reason.
 [tool.ruff.lint.per-file-ignores]
 # assert is the pytest idiom.
 "tests/**" = ["S101"]
+
+# Escape hatches from type checking and ways to hide a failing test.
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"typing.cast".msg = "cast() is an unchecked assertion. Narrow with isinstance or a TypeGuard, validate with Pydantic, or fix the API's types."
+"typing_extensions.cast".msg = "cast() is an unchecked assertion. Narrow with isinstance or a TypeGuard, validate with Pydantic, or fix the API's types."
+"typing.no_type_check".msg = "no_type_check turns off type checking for a function. Annotate it instead."
+"typing_extensions.no_type_check".msg = "no_type_check turns off type checking for a function. Annotate it instead."
+"pytest.skip".msg = "Do not skip a test. Fix it, or remove it and open an issue."
+"pytest.importorskip".msg = "Do not skip a test. Fix it, or remove it and open an issue."
+"pytest.xfail".msg = "Do not expect a test to fail. Fix it, or remove it and open an issue."
+"pytest.mark.skip".msg = "Do not skip a test. Fix it, or remove it and open an issue."
+"pytest.mark.skipif".msg = "Do not skip a test. Fix it, or remove it and open an issue."
+"pytest.mark.xfail".msg = "Do not expect a test to fail. Fix it, or remove it and open an issue."
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
@@ -88,7 +106,10 @@ pythonVersion = "3.15"
 include = ["src", "tests"]
 typeCheckingMode = "all"
 failOnWarnings = true
-# Only rule-scoped `# pyright: ignore[rule]` comments are allowed.
+# No inline suppressions: `# type: ignore` has no effect. basedpyright cannot
+# be configured to ignore `# pyright:` comments, so
+# engineering/check-suppressions.ts (in `just check`) rejects them. The two
+# report settings below still apply in editors.
 enableTypeIgnoreComments = false
 reportIgnoreCommentWithoutRule = "error"
 reportUnnecessaryTypeIgnoreComment = "error"

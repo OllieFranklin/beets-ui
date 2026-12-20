@@ -18,3 +18,6 @@ Read this before starting work as the worker. The rules in
    `gh pr edit <n> --add-reviewer <reviewer account>`, with the reviewer's
    account from the roles table in `AGENTS.md`.
 6. Never review, approve or merge a PR.
+7. Never edit the issue you are implementing. If the requirement looks wrong
+   or incomplete, propose the change in a comment on the issue for the owner
+   to decide.

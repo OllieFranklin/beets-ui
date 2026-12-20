@@ -7,7 +7,6 @@
     "pnpm": "12.29.0"
   },
   "devDependencies": {
-    "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
     "@eslint/js": "10.0.1",
     "@types/node": "catalog:",
     "eslint": "10.17.0",
