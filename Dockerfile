@@ -83,7 +83,7 @@ RUN cd backend && uv sync --locked --no-dev --no-editable
 
 # The image tag must match the @playwright/test version in pnpm-lock.yaml;
 # a mismatch fails loudly because the bundled browser revision is missing.
-FROM mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe AS e2e
+FROM mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 AS e2e
 COPY --from=mise /usr/local/bin/mise /usr/local/bin/mise
 ENV MISE_DATA_DIR=/opt/mise \
     MISE_CACHE_DIR=/tmp/mise-cache \
