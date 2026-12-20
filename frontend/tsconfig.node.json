@@ -3,7 +3,11 @@
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
     "lib": ["ES2024"],
-    "types": ["node"]
+    "types": ["node"],
+    // Vue's own declaration files need the DOM library, which this
+    // Node-only project (vite.config.ts) does not load. It has no
+    // declaration files of its own to check.
+    "skipLibCheck": true
   },
   "include": ["vite.config.ts"]
 }

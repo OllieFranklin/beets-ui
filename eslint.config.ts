@@ -1,5 +1,4 @@
 // Rule choices are explained in engineering/lint-rules.md.
-import eslintComments from "@eslint-community/eslint-plugin-eslint-comments/configs";
 import js from "@eslint/js";
 import prettier from "eslint-config-prettier";
 import vue from "eslint-plugin-vue";
@@ -23,15 +22,15 @@ export default defineConfig(
     ],
   },
   {
-    linterOptions: {
-      reportUnusedDisableDirectives: "error",
-      reportUnusedInlineConfigs: "error",
-    },
+    // No inline configuration: every exception lives in this file, scoped by
+    // file glob, with a comment giving the reason. With this setting, ESLint
+    // ignores inline `eslint-*` comments and reports each one as a warning,
+    // which fails `--max-warnings 0`.
+    linterOptions: { noInlineConfig: true },
   },
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
   vue.configs["flat/recommended"],
-  eslintComments.recommended,
   {
     files: ["**/*.ts", "**/*.vue"],
     languageOptions: {
@@ -44,18 +43,15 @@ export default defineConfig(
       },
     },
     rules: {
-      // Suppressions must be justified and narrow.
-      "@eslint-community/eslint-comments/require-description": "error",
-      "@eslint-community/eslint-comments/no-unlimited-disable": "error",
+      // No TypeScript directive suppressions.
       "@typescript-eslint/ban-ts-comment": [
         "error",
-        {
-          "ts-expect-error": "allow-with-description",
-          "ts-ignore": true,
-          "ts-nocheck": true,
-          "ts-check": false,
-        },
+        { "ts-expect-error": true, "ts-ignore": true, "ts-nocheck": true, "ts-check": false },
       ],
+      // eslint-plugin-vue applies `<!-- eslint-disable -->` template comments
+      // itself and ignores `noInlineConfig`. Turned off, those comments have
+      // no effect; check-suppressions.ts also rejects them.
+      "vue/comment-directive": "off",
 
       // Exhaustive handling of discriminated unions.
       "@typescript-eslint/switch-exhaustiveness-check": [
@@ -68,8 +64,22 @@ export default defineConfig(
         "error",
         { assertionStyle: "as", objectLiteralTypeAssertions: "never" },
       ],
+      "@typescript-eslint/no-unsafe-type-assertion": "error",
+      // Method shorthand in a type is checked bivariantly, even under
+      // strictFunctionTypes; property syntax is checked soundly.
+      "@typescript-eslint/method-signature-style": ["error", "property"],
       "@typescript-eslint/consistent-type-imports": "error",
       "@typescript-eslint/strict-boolean-expressions": "error",
+      "@typescript-eslint/require-array-sort-compare": ["error", { ignoreStringArrays: true }],
+      eqeqeq: ["error", "always"],
+
+      // Unfinished work goes in an issue and the PR description, not in code.
+      "no-warning-comments": [
+        "error",
+        { terms: ["todo", "fixme", "xxx", "hack"], location: "anywhere" },
+      ],
+      // Stray debugging output (Ruff's T20 in Python).
+      "no-console": "error",
       "@typescript-eslint/no-unused-vars": [
         "error",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
@@ -93,6 +103,27 @@ export default defineConfig(
       "vue/no-import-compiler-macros": "error",
       "vue/no-undef-components": "error",
     },
+  },
+  {
+    // Tests are never skipped, focused or marked as expected to fail: each of
+    // these hides a failing or unfinished test behind a passing run.
+    files: ["**/*.test.ts", "e2e/tests/**/*.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "MemberExpression[property.name=/^(skip|skipIf|runIf|only|todo|fails|fail|fixme)$/]",
+          message:
+            "Do not skip, focus or expect-fail a test. Fix it, or remove it and open an issue.",
+        },
+      ],
+    },
+  },
+  {
+    // Command-line scripts report their result on the console.
+    files: ["engineering/**/*.ts"],
+    rules: { "no-console": "off" },
   },
   {
     files: ["eslint.config.ts", "frontend/vite.config.ts", "e2e/**/*.ts"],

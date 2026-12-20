@@ -4,5 +4,14 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "types": ["vite/client"]
   },
-  "include": ["src/**/*.ts", "src/**/*.vue"]
+  "include": ["src/**/*.ts", "src/**/*.vue"],
+  // Unknown props, events, directives and components in templates, a wrong
+  // v-model type, and unknown CSS module classes are type errors.
+  // Rationale: engineering/lint-rules.md.
+  "vueCompilerOptions": {
+    "strictTemplates": true,
+    "strictCssModules": true,
+    // Allowed data-* attributes, listed exactly. data-testid: test selectors.
+    "dataAttributes": ["data-testid"]
+  }
 }
