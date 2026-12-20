@@ -20,3 +20,6 @@ e2e/playwright-report/
 # Editors / OS
 .DS_Store
 Thumbs.db
+
+# Personal Claude Code settings (may contain credentials)
+.claude/settings.local.json
