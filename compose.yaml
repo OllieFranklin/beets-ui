@@ -1,7 +1,7 @@
 # Every resource (containers, network, images) is namespaced by the Compose
 # project name, so independent instances can run side by side. Never add
 # container_name, fixed network/volume names or global image tags here.
-# See docs/decisions/0005-instance-isolation.md.
+# See engineering/architecture.md.
 #
 # Profiles:
 #   dev   backend + frontend dev servers with hot reload   (just dev)

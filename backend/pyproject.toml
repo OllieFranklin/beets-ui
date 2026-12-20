@@ -30,7 +30,8 @@ build-backend = "uv_build"
 # See engineering/dependency-policy.md.
 exclude-newer = "7 days"
 # Minor-version range, not an exact pin: mise.toml pins the exact version, and
-# Dependabot runs its own bundled uv (0.13.7 as of 2026-12-20). See ADR 0002.
+# Dependabot runs its own bundled uv (0.13.7 as of 2026-12-20). See
+# engineering/toolchain.md.
 required-version = ">=0.13,<0.14"
 # Never execute a dependency's build code: install pre-built wheels only.
 no-build = true

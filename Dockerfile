@@ -6,7 +6,7 @@
 #   prod                       the self-contained, distributable application image
 #
 # Tool versions come from mise.toml and backend/.python-version; base images are
-# pinned by digest. See docs/decisions/0002-toolchain-pinning-with-mise.md.
+# pinned by digest. See engineering/toolchain.md.
 
 FROM jdxcode/mise:2026.12.7@sha256:c3f74f2603aebb39f07537398680b099767730ee9cac702948c47a11aeaeeaa0 AS mise
 

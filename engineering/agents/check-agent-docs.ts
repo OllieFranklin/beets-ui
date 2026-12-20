@@ -1,5 +1,5 @@
-// Keeps the agent entry point short and its links working.
-// Rationale: engineering/agent-instructions.md.
+// Keeps the agent entry point short, the engineering documentation indexed,
+// and the links in both working. Rationale: engineering/agent-instructions.md.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
@@ -7,7 +7,8 @@ const MAX_ENTRY_LINES = 120;
 
 const root = resolve(import.meta.dirname, "..", "..");
 const entry = join(root, "AGENTS.md");
-const linkedDir = join(root, "engineering", "agents");
+const docsDir = join(root, "engineering");
+const docsIndex = join(docsDir, "README.md");
 
 const display = (path: string): string => relative(root, path).replaceAll("\\", "/");
 
@@ -16,30 +17,31 @@ function lineCount(text: string): number {
   return lines.at(-1) === "" ? lines.length - 1 : lines.length;
 }
 
-function brokenLinks(file: string, text: string): string[] {
-  const problems: string[] = [];
+// Resolved paths of the files that the relative links in `file` point to.
+function linkTargets(file: string, text: string): Map<string, string> {
+  const targets = new Map<string, string>();
   for (const match of text.matchAll(/\]\(([^)\s]+)\)/g)) {
     const target = match[1];
     if (target === undefined || /^([a-z]+:|#)/i.test(target)) continue;
     const path = target.split("#", 1)[0] ?? target;
-    if (!existsSync(resolve(dirname(file), decodeURIComponent(path)))) {
-      problems.push(`${display(file)}: link to ${target} points to a file that does not exist`);
-    }
+    targets.set(target, resolve(dirname(file), decodeURIComponent(path)));
   }
-  return problems;
+  return targets;
 }
 
-const files = [
-  entry,
-  ...readdirSync(linkedDir)
-    .filter((name) => name.endsWith(".md"))
-    .map((name) => join(linkedDir, name)),
-];
+const docs = readdirSync(docsDir, { recursive: true, encoding: "utf8" })
+  .filter((name) => name.endsWith(".md"))
+  .map((name) => join(docsDir, name));
+const files = [entry, join(root, "README.md"), ...docs];
 
 const problems: string[] = [];
 for (const file of files) {
   const text = readFileSync(file, "utf8");
-  problems.push(...brokenLinks(file, text));
+  for (const [target, path] of linkTargets(file, text)) {
+    if (!existsSync(path)) {
+      problems.push(`${display(file)}: link to ${target} points to a file that does not exist`);
+    }
+  }
   if (file === entry) {
     const lines = lineCount(text);
     if (lines > MAX_ENTRY_LINES) {
@@ -48,6 +50,13 @@ for (const file of files) {
           "Move detail into a linked file; see engineering/agent-instructions.md.",
       );
     }
+  }
+}
+
+const indexed = new Set(linkTargets(docsIndex, readFileSync(docsIndex, "utf8")).values());
+for (const doc of docs) {
+  if (doc !== docsIndex && !indexed.has(doc)) {
+    problems.push(`${display(doc)}: not listed in ${display(docsIndex)}`);
   }
 }
 
