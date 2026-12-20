@@ -97,6 +97,12 @@ select = [
 "pytest.mark.skip".msg = "Do not skip a test. Fix it, or remove it and open an issue."
 "pytest.mark.skipif".msg = "Do not skip a test. Fix it, or remove it and open an issue."
 "pytest.mark.xfail".msg = "Do not expect a test to fail. Fix it, or remove it and open an issue."
+"unittest.skip".msg = "Do not skip a test. Fix it, or remove it and open an issue."
+"unittest.skipIf".msg = "Do not skip a test. Fix it, or remove it and open an issue."
+"unittest.skipUnless".msg = "Do not skip a test. Fix it, or remove it and open an issue."
+"unittest.SkipTest".msg = "Do not skip a test. Fix it, or remove it and open an issue."
+"unittest.case.SkipTest".msg = "Do not skip a test. Fix it, or remove it and open an issue."
+"unittest.expectedFailure".msg = "Do not expect a test to fail. Fix it, or remove it and open an issue."
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]

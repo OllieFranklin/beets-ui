@@ -28,7 +28,11 @@ review. See decision
 `check-suppressions` is `engineering/check-suppressions.ts`, run by
 `just check`. It lists tracked and untracked (not ignored) files and fails on
 
-- any `# pyright:` comment in a `.py` file;
+- any `# pyright:` comment in a `.py` or `.pyi` file;
+- in a `.py` file, `collect_ignore`, `collect_ignore_glob`, `__test__`, the
+  `pytest_ignore_collect` / `pytest_collection_modifyitems` hooks, or
+  `skipTest` (Ruff cannot resolve `self.skipTest()`), all of which skip or
+  stop collecting tests without a banned API;
 - an HTML comment in a `.vue` file containing `@vue-ignore`,
   `@vue-expect-error`, `@vue-skip`, an `eslint` directive, or
   TODO/FIXME/XXX/HACK;
@@ -81,8 +85,11 @@ Banned APIs (`TID251`), each with a message naming the alternative:
 - `typing.no_type_check` and `typing_extensions.no_type_check`: turns off
   checking for a function.
 - `pytest.skip`, `pytest.importorskip`, `pytest.xfail`, `pytest.mark.skip`,
-  `pytest.mark.skipif` and `pytest.mark.xfail`: each hides a failing or
-  unfinished test behind a passing run.
+  `pytest.mark.skipif` and `pytest.mark.xfail`, and the `unittest`
+  equivalents pytest also honours (`skip`, `skipIf`, `skipUnless`,
+  `SkipTest`, `expectedFailure`): each hides a failing
+  or unfinished test behind a passing run. `check-suppressions` covers the
+  routes that need no API call.
 
 Intentional exclusions:
 

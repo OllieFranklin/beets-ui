@@ -11,6 +11,7 @@ const root = resolve(import.meta.dirname, "..");
 // A config file anywhere else could override them for its subtree: Ruff and
 // ESLint use the nearest config, a pyrightconfig.json or pytest.ini takes
 // precedence over pyproject.toml, and vitest.config.* over vite.config.ts.
+// The names below are those the locked tool versions read.
 const allowedConfigFiles = new Set([
   "eslint.config.ts",
   "backend/pyproject.toml",
@@ -31,7 +32,8 @@ const configFileNames = [
   /^\.?ruff\.toml$/,
   /^pyproject\.toml$/,
   /^pyrightconfig\.json$/,
-  /^(\.?pytest|tox)\.ini$/,
+  /^\.?pytest\.(ini|toml)$/,
+  /^tox\.ini$/,
   /^setup\.cfg$/,
   /^[jt]sconfig.*\.json$/,
   /^vite\.config\.[cm]?[jt]s$/,
@@ -44,8 +46,16 @@ const configFileNames = [
 const suppressionFiles = [/(^|\/)eslint-suppressions\.json$/, /(^|\/)\.basedpyright\//];
 
 // basedpyright has no setting that disables `# pyright: ignore[...]` or
-// file-level `# pyright: basic` / `# pyright: <rule>=false` comments.
+// file-level `# pyright: basic` / `# pyright: <rule>=false` comments, in
+// source files or stubs.
+const pythonFile = /\.pyi?$/;
 const pyrightComment = /#\s*pyright\s*:/;
+
+// Ways to skip or stop collecting tests that Ruff's TID251 bans cannot see:
+// conftest.py ignore lists and hooks, `__test__ = False` on a module or
+// class, and `self.skipTest()`, a method Ruff cannot resolve on an instance.
+const testSkipRoute =
+  /\b(collect_ignore|collect_ignore_glob|__test__|pytest_ignore_collect|pytest_collection_modifyitems|skipTest)\b/;
 
 // Template comments that no linter sees: vue-tsc's own suppressions,
 // eslint-plugin-vue's directives (turned off in eslint.config.ts), and
@@ -85,14 +95,18 @@ for (const path of files) {
     );
   }
 
-  if (path.endsWith(".py")) {
+  if (pythonFile.test(path)) {
     const lines = readFileSync(resolve(root, path), "utf8").split("\n");
     lines.forEach((line, index) => {
+      const where = `${path}:${String(index + 1)}`;
       if (pyrightComment.test(line)) {
         problems.push(
-          `${path}:${String(index + 1)}: pyright comment; ` +
+          `${where}: pyright comment; ` +
             "exceptions belong in [tool.basedpyright] in backend/pyproject.toml",
         );
+      }
+      if (testSkipRoute.test(line)) {
+        problems.push(`${where}: skips or stops collecting tests; fix or remove the tests instead`);
       }
     });
   }
