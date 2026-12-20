@@ -17,8 +17,9 @@ Dockerfile `ARG`s) duplicates versions across files, and those copies drift.
 - Developers run `mise install`. CI uses `jdx/mise-action`.
 - Docker build stages copy the mise binary from a digest-pinned `jdxcode/mise`
   image and install tools from the same `mise.toml`.
-- `uv` enforces its own version (`required-version`), and pnpm enforces Node and
-  pnpm through `engines` with `engineStrict`.
+- `uv` enforces its minor version (`required-version` in
+  `backend/pyproject.toml`), and pnpm enforces Node and pnpm through `engines`
+  with `engineStrict`.
 
 ## Consequences
 
@@ -27,6 +28,11 @@ Dockerfile `ARG`s) duplicates versions across files, and those copies drift.
   `version`. Locally, any recent mise works.
 - mise becomes part of the trust chain. It verifies checksums of the tools it
   downloads.
+- uv's `required-version` is a minor-version range, not the exact version.
+  Dependabot runs its own bundled uv (0.13.7 when this was written), and an
+  exact pin would make every Python update job fail. A uv run outside mise is
+  therefore only checked to the minor version. When Dependabot's uv moves to a
+  new minor version, its update jobs fail until the range is moved with it.
 - The Playwright image tag is an exception: it must match `@playwright/test`
   (see the dependency policy).
 - On Windows, `just` uses PowerShell, because `sh` is not reliably on the PATH
