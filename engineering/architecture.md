@@ -123,7 +123,9 @@ running instance.
 - Unless `DEV_PORT` or `APP_PORT` is set, Docker publishes the entry point on
   a free host port, so instances never clash on ports. `just dev` and
   `just prod` print the address after start-up, and `just ps` lists it. A
-  fixed port is opt-in, for a stable address. The bind address is
+  fixed port is opt-in, for a stable address: the owner sets one in the main
+  checkout's `.env`, which worktrees never get, and Docker's chosen ports are
+  in the ephemeral range, so they cannot take it. The bind address is
   `BIND_ADDRESS` (default `127.0.0.1`). Container ports are fixed: 8000 for
   the backend and prod, 5173 for Vite.
 - `.env` is per checkout and is not copied into Claude Code worktrees

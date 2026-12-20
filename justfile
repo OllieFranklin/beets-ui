@@ -22,7 +22,7 @@ setup:
     pnpm install --frozen-lockfile
     uv sync --directory backend --locked
 
-# Starts detached so the published address can be printed (unless DEV_PORT is
+# Starts detached so the published URL can be printed (unless DEV_PORT is
 # set, Docker picks a free port), then watches for changes. Ctrl+C exits
 # non-zero (indistinguishable from a real failure on Windows), so the exit code
 # is kept but just's redundant failure message is suppressed.
@@ -30,14 +30,14 @@ setup:
 [no-exit-message]
 dev:
     docker compose --profile dev up --build --detach --wait
-    docker compose --profile dev port frontend 5173
+    @docker compose --profile dev ps frontend --format 'http://{{{{(index .Publishers 0).URL}}:{{{{(index .Publishers 0).PublishedPort}}'
     docker compose --profile dev watch --no-up
 
 # Run the production image in the background, wait until it is healthy and
-# print its address.
+# print its URL.
 prod:
     docker compose --profile prod up --build --detach --wait
-    docker compose --profile prod port app 8000
+    @docker compose --profile prod ps app --format 'http://{{{{(index .Publishers 0).URL}}:{{{{(index .Publishers 0).PublishedPort}}'
 
 # List this instance's containers and their published addresses.
 ps:

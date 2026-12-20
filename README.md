@@ -78,8 +78,10 @@ never collide. Unless `DEV_PORT` or `APP_PORT` is set, Docker publishes on a
 free port, so instances do not clash on ports either. `just dev` and
 `just prod` print the address, and `just ps` shows it later.
 
-Set a fixed port in a checkout's `.env` when you want a stable address. Two
-instances given the same fixed port fail at startup.
+For a stable address to bookmark, set `DEV_PORT=5173` and `APP_PORT=8000` in
+the `.env` of your main checkout. Worktrees do not get a copy of `.env`, so
+they stay on Docker-chosen ports, which are in the ephemeral range and never
+take yours. Two instances given the same fixed port fail at startup.
 
 `just test-e2e` always uses a throwaway project with no published ports, so it
 is safe to run while other instances are up.
