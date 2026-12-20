@@ -91,8 +91,7 @@ Conventions, which the platform does not enforce:
 
 ## Known limitations
 
-- The tokens sit in plain text on the owner's machine. Their narrow scope, the
-  accounts' Write role and the 90-day expiry limit what a leaked token can do.
+- The tokens sit in plain text on the owner's machine.
 - The owner's review effort is the bottleneck. Auto-merge for low-risk PRs
   (green CI, reviewer approval, no protected paths touched) could be
   introduced once the review stage has proven reliable.
