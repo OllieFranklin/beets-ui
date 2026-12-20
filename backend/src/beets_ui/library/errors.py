@@ -17,17 +17,18 @@ class LibraryNotFoundError(LibraryError):
 
 
 class LibrarySchemaMismatchError(LibraryError):
-    """The database is not a library in the pinned Beets version's schema.
+    """The library cannot be opened without Beets changing it.
 
-    Opening it with Beets would change it (by adding tables or columns, or
-    running data migrations), so it is refused instead.
+    It lacks tables, columns, indexes or data migrations of the pinned Beets
+    version, which Beets would add or run on opening, or a newer Beets version
+    wrote it. It is refused instead.
     """
 
     def __init__(self, path: Path, differences: Sequence[str]) -> None:
         self.path: Path = path
         self.differences: tuple[str, ...] = tuple(differences)
         super().__init__(
-            f"The library at {path} does not match the schema of the pinned Beets version: "
+            f"The library at {path} cannot be opened without Beets changing it: "
             + "; ".join(self.differences)
         )
 

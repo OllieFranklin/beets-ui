@@ -15,6 +15,7 @@ connection of its own, which the read-only mode below does not cover.
 import sqlite3
 from pathlib import Path
 from typing import override
+lazy from collections.abc import Sequence
 
 import beets
 from beets.dbcore.db import DBAccessError
@@ -74,6 +75,10 @@ class ScopedBeetsLibrary(Library):
         self.add_functions(conn)
         conn.row_factory = sqlite3.Row
         return conn
+
+    def all_items(self) -> Sequence[object]:
+        """Every item in the library, loaded by Beets."""
+        return tuple(self.items())
 
     def sqlite_connection(self) -> sqlite3.Connection:
         """The current thread's connection, opened by Beets."""

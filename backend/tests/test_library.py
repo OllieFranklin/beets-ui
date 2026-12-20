@@ -27,8 +27,7 @@ def _snapshot(folder: Path) -> dict[str, str]:
 
 def _execute(database: Path, sql: str) -> None:
     with closing(sqlite3.connect(database)) as conn:
-        conn.execute(sql)
-        conn.commit()
+        conn.executescript(sql)
 
 
 def _read(database: Path) -> list[Track]:
@@ -76,22 +75,23 @@ def test_missing_library_is_reported_and_not_created(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("change", "difference"),
+    ("change", "refusal"),
     [
-        ("ALTER TABLE items DROP COLUMN comments", "missing column items/comments/TEXT"),
-        ("ALTER TABLE items ADD COLUMN mood TEXT", "unexpected column items/mood/TEXT"),
-        ("ALTER TABLE albums ADD COLUMN mood TEXT", "unexpected column albums/mood/TEXT"),
-        ("DROP INDEX idx_item_album_id", "missing index idx_item_album_id/items/album_id"),
+        ("ALTER TABLE items DROP COLUMN comments", "missing column items/comments"),
+        ("DROP INDEX idx_item_album_id", "missing index idx_item_album_id/items"),
         (
             "DELETE FROM migrations WHERE name = 'relative_path' AND table_name = 'items'",
-            "missing migration relative_path/items",
+            "unrecorded migration relative_path/items",
         ),
-        ("DROP TABLE album_attributes", "missing column album_attributes/key/TEXT"),
-        ("CREATE TABLE extra (x INTEGER)", "unexpected column extra/x/INTEGER"),
+        ("DROP TABLE album_attributes", "missing column album_attributes/key"),
+        (
+            "INSERT INTO migrations (name, table_name) VALUES ('from_the_future', 'items')",
+            "unknown migration from_the_future/items",
+        ),
     ],
 )
-def test_a_different_schema_is_refused_without_changing_the_file(
-    database: Path, change: str, difference: str
+def test_a_library_beets_would_change_or_a_newer_beets_wrote_is_refused_unchanged(
+    database: Path, change: str, refusal: str
 ) -> None:
     _execute(database, change)
     before = _snapshot(database.parent)
@@ -99,7 +99,43 @@ def test_a_different_schema_is_refused_without_changing_the_file(
     with pytest.raises(LibrarySchemaMismatchError) as raised, open_library(database):
         pass
 
-    assert difference in raised.value.differences
+    assert refusal in raised.value.differences
+    assert _snapshot(database.parent) == before
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        pytest.param(
+            """
+            ALTER TABLE items ADD COLUMN genre TEXT;
+            ALTER TABLE items ADD COLUMN composer TEXT;
+            ALTER TABLE items ADD COLUMN lyricist TEXT;
+            ALTER TABLE items ADD COLUMN arranger TEXT;
+            ALTER TABLE items ADD COLUMN remixer TEXT;
+            ALTER TABLE albums ADD COLUMN genre TEXT;
+            """,
+            id="columns older Beets versions left behind",
+        ),
+        pytest.param(
+            """
+            ALTER TABLE items RENAME COLUMN r128_track_gain TO old_gain;
+            ALTER TABLE items DROP COLUMN old_gain;
+            ALTER TABLE items ADD COLUMN r128_track_gain INTEGER;
+            """,
+            id="declared type changed since an older Beets version",
+        ),
+        pytest.param("CREATE TABLE extra (x INTEGER)", id="extra table"),
+        pytest.param("CREATE INDEX extra_index ON items (title)", id="extra index"),
+    ],
+)
+def test_differences_beets_leaves_alone_are_accepted_and_not_changed(
+    database: Path, change: str
+) -> None:
+    _execute(database, change)
+    before = _snapshot(database.parent)
+
+    assert [track.id for track in _read(database)] == [1, 2, 3]
     assert _snapshot(database.parent) == before
 
 
@@ -117,24 +153,11 @@ def test_a_file_that_is_not_a_database_is_refused_without_changing_it(tmp_path: 
 @pytest.mark.parametrize(
     ("change", "field"),
     [
-        ("UPDATE items SET title = NULL WHERE id = 2", "title"),
-        ("UPDATE items SET artist = NULL WHERE id = 2", "artist"),
-        ("UPDATE items SET album = NULL WHERE id = 2", "album"),
-        ("UPDATE items SET title = x'00ff' WHERE id = 2", "title"),
-        ("UPDATE items SET length = NULL WHERE id = 2", "length"),
-        ("UPDATE items SET length = 'long' WHERE id = 2", "length"),
         ("UPDATE items SET length = -1 WHERE id = 2", "length"),
-        (
-            "INSERT INTO item_attributes (entity_id, key, value) VALUES (2, 'title', 'Shadow')",
-            "title",
-        ),
-        (
-            "INSERT INTO item_attributes (entity_id, key, value) VALUES (2, 'length', '1')",
-            "length",
-        ),
+        ("UPDATE items SET length = 9e999 WHERE id = 2", "length"),
     ],
 )
-def test_invalid_stored_values_raise_an_error_naming_item_and_field(
+def test_values_beets_returns_outside_the_model_raise_an_error_naming_item_and_field(
     database: Path, change: str, field: str
 ) -> None:
     _execute(database, change)
@@ -147,13 +170,51 @@ def test_invalid_stored_values_raise_an_error_naming_item_and_field(
     assert _snapshot(database.parent) == before
 
 
-def test_flexible_attributes_with_other_names_are_ignored(database: Path) -> None:
-    _execute(
-        database,
-        "INSERT INTO item_attributes (entity_id, key, value) VALUES (2, 'mood', 'calm')",
-    )
+_STORED = Track(id=2, title="Ðiếu Văn", artist="Björk", album=None, length=12.25)
 
-    assert [track.id for track in _read(database)] == [1, 2, 3]
+
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        ("UPDATE items SET title = NULL WHERE id = 2", _STORED.model_copy(update={"title": None})),
+        (
+            "UPDATE items SET artist = NULL WHERE id = 2",
+            _STORED.model_copy(update={"artist": None}),
+        ),
+        ("UPDATE items SET album = NULL WHERE id = 2", _STORED),
+        (
+            "UPDATE items SET title = x'00ff' WHERE id = 2",
+            _STORED.model_copy(update={"title": "b'\\x00\\xff'"}),
+        ),
+        ("UPDATE items SET length = NULL WHERE id = 2", _STORED.model_copy(update={"length": 0.0})),
+        (
+            "UPDATE items SET length = 'long' WHERE id = 2",
+            _STORED.model_copy(update={"length": 0.0}),
+        ),
+        (
+            "INSERT INTO item_attributes (entity_id, key, value) VALUES (2, 'title', 'Shadow')",
+            _STORED,
+        ),
+        (
+            "INSERT INTO item_attributes (entity_id, key, value) VALUES (2, 'length', '1')",
+            _STORED,
+        ),
+        (
+            "INSERT INTO item_attributes (entity_id, key, value) VALUES (2, 'mood', 'calm')",
+            _STORED,
+        ),
+    ],
+)
+def test_invalid_stored_values_read_as_beets_normalises_them(
+    database: Path, change: str, expected: Track
+) -> None:
+    """Pins what the pinned Beets version does with values written straight to SQLite.
+
+    A Beets upgrade that changes any of these fails here, so the change is seen.
+    """
+    _execute(database, change)
+
+    assert _read(database)[1] == expected
 
 
 _text = st.text(st.characters(exclude_categories=("Cs",)), max_size=30)

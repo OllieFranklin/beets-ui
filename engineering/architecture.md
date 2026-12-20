@@ -89,21 +89,36 @@ The boundary:
 
 Trust rules:
 
+- **Use the surfaces plugins use.** Beets has no formal public Python API.
+  Its de facto stable surface is what third-party plugins depend on:
+  `Library`, `Item`, `Album`, queries and config. The adapter reads through
+  `Library.items()`, not raw SQL on Beets' tables, so that a Beets upgrade
+  breaks as little as possible. The read-only connections (see below) are the
+  one protected hook it overrides.
 - **Opening never modifies or creates the file.** Before Beets sees the file,
-  its schema (tables, columns and declared types, indexes, and recorded data
-  migrations) is compared with the schema the pinned Beets version gives a new
-  library. Any difference, in either direction, is refused with
-  `LibrarySchemaMismatchError`, which lists it. Beets would otherwise add
-  tables or columns and run data migrations on opening. Beets then opens the
-  file through SQLite connections in read-only mode, so a write attempt fails
-  rather than changing the file.
-- **Every value is validated.** Beets' own loader silently turns NULL, a blob,
-  or text in a number column into a default value (`''` or `0.0`), and
-  ignores a flexible attribute named like a fixed field. The adapter
-  therefore validates the stored row with strict Pydantic models. The first
-  invalid value raises `InvalidTrackError`, naming the item and the field, and
-  no tracks are returned. Other flexible attributes are not read, so they are
-  ignored.
+  its schema is checked over a read-only SQLite connection, and the library is
+  refused with `LibrarySchemaMismatchError` if Beets would change it on
+  opening: a table, column (by name) or index that the pinned Beets version
+  creates is missing, or one of its data migrations is unrecorded. It is also
+  refused if it records a data migration the pinned version does not know,
+  because a newer Beets wrote it. Beets then opens the file through SQLite
+  connections in read-only mode, so a write attempt fails rather than
+  changing the file.
+- **What Beets leaves alone is accepted.** Extra columns, tables and indexes,
+  and a different declared type on an existing column, are not refused.
+  Libraries upgraded from older Beets versions have them, because Beets never
+  drops a column and SQLite cannot change a declared type. (Libraries created
+  by Beets 1.4.9, 1.6.0, 2.0.0 and 2.3.1 and then upgraded by 2.15 all have
+  some.)
+- **Values are validated as Beets returns them.** The fields of each `Item`
+  are validated with strict Pydantic models. A value outside the model (such
+  as a negative or infinite length), or a change in the type Beets returns,
+  raises `InvalidTrackError`, naming the item and the field, and no tracks are
+  returned. Values that Beets' loader normalises read as Beets interprets
+  them: NULL or text in a number column becomes `''` or `0.0`, a blob becomes
+  its `repr` string, and a flexible attribute named like a fixed field is
+  ignored. Tests pin each of these, so a Beets upgrade that changes one is
+  noticed.
 - **Missing values.** Beets stores a missing text field as an empty string.
   The adapter returns it as `None`.
 
@@ -114,27 +129,30 @@ when `BEETS_UI_LIBRARY` is unset, 503 `library_not_found`, 503
 
 Verifying a Beets upgrade: bump the pin, run `just verify`, and read the
 adapter's tests. They pin the behaviour relied on: opening leaves the file
-byte-for-byte unchanged, schema differences are refused, values written by
-Beets' API read back unchanged (a Hypothesis property test), invalid stored
-values are reported, and configuration in the environment has no effect. A
-new Beets schema changes the expected schema automatically, so libraries
-written by the previous version are refused until a migration story exists.
+byte-for-byte unchanged, libraries Beets would change are refused and others
+accepted, values written by Beets' API read back unchanged (a Hypothesis
+property test), Beets' normalisation of invalid stored values, and that
+configuration in the environment has no effect. The expected schema comes
+from the pinned Beets at runtime, so a Beets version that adds tables,
+columns or migrations refuses existing libraries until they are migrated.
+Migrating on startup, after an automatic backup, is planned (#22).
 
 Consequences and limitations:
 
-- A library written by any other Beets version is refused, including one
-  that older versions upgraded over time and that still holds columns current
-  Beets no longer defines (Beets never drops columns). Migrating, with a
-  backup, is a later story.
-- Tracks are read with plain SQL on the verified schema rather than through
-  Beets' `Item`, because Beets' loader hides invalid data. Beets' query
-  language is not used yet.
-- Each request opens and closes the library, and compares its schema. That is
+- A library last opened by an older Beets version is refused until it is
+  migrated. Until #22, the user can open it once with `beet` of the pinned
+  version.
+- Bad stored values that Beets normalises are not reported, because the
+  adapter validates Beets' view of the data rather than the bytes on disk.
+- Each request opens and closes the library, and checks its schema. That is
   cheap at this size; revisit if it shows up in profiling.
 - The schema check and the opening are two steps, so a file changed in
   between is caught only by the read-only connections.
 - The boundary test reads `import` statements. It does not see
   `importlib.import_module` or `__import__` with a string.
+- Plugins and beets-ui's own Beets config are not supported yet. The
+  configuration isolation would become "loaded from beets-ui's own config
+  file" rather than "built-in defaults only".
 
 ## Production image
 

@@ -54,23 +54,23 @@ def test_missing_library_is_503(tmp_path: Path) -> None:
     assert response.json()["error"] == "library_not_found"
 
 
-def test_library_with_a_different_schema_is_503(tmp_path: Path) -> None:
+def test_library_beets_would_change_is_503(tmp_path: Path) -> None:
     path = _library(tmp_path)
     with closing(sqlite3.connect(path)) as conn:
-        conn.execute("ALTER TABLE items ADD COLUMN mood TEXT")
+        conn.execute("ALTER TABLE items DROP COLUMN comments")
         conn.commit()
 
     response = _client(path).get("/api/tracks")
 
     assert response.status_code == 503
     assert response.json()["error"] == "library_schema_mismatch"
-    assert "unexpected column items/mood/TEXT" in response.json()["message"]
+    assert "missing column items/comments" in response.json()["message"]
 
 
 def test_invalid_data_is_500_naming_item_and_field_with_no_tracks(tmp_path: Path) -> None:
     path = _library(tmp_path)
     with closing(sqlite3.connect(path)) as conn:
-        conn.execute("UPDATE items SET length = 'long' WHERE id = 2")
+        conn.execute("UPDATE items SET length = -1 WHERE id = 2")
         conn.commit()
 
     response = _client(path).get("/api/tracks")
@@ -78,7 +78,7 @@ def test_invalid_data_is_500_naming_item_and_field_with_no_tracks(tmp_path: Path
     assert response.status_code == 500
     assert response.json() == {
         "error": "invalid_library_data",
-        "message": "Item 2 has an invalid 'length': Input should be a valid number",
+        "message": "Item 2 has an invalid 'length': Input should be greater than or equal to 0",
         "item_id": 2,
         "field": "length",
     }

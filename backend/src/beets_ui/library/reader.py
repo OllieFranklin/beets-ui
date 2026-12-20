@@ -1,12 +1,11 @@
-"""Open a Beets library without changing it, and read its tracks strictly."""
+"""Open a Beets library without changing it, and read its tracks through Beets."""
 
-import json
 import sqlite3
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from functools import cache
 from typing import Annotated, ClassVar
-lazy from collections.abc import Generator, Set
+lazy from collections.abc import Callable, Generator, Iterable, Set
 lazy from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
@@ -31,14 +30,24 @@ class Track(BaseModel):
     length: float = Field(ge=0, allow_inf_nan=False, description="Duration in seconds.")
 
 
-class _StoredItem(BaseModel):
-    """An item's row exactly as Beets stores it.
+class _ItemId(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, from_attributes=True)
 
-    Strict: Beets' own loader silently turns NULL, a blob or text in a number
-    column into a default value, so the raw row is validated here instead.
+    id: int
+
+
+class _BeetsItem(BaseModel):
+    """The fields of a Beets ``Item`` that make up a track, as Beets returns them.
+
+    Beets' loader has already normalised the stored values: NULL, a blob or
+    text in a number column come back as a default or a string (see the
+    "Beets integration" section of engineering/architecture.md). Validation
+    catches values outside the model, and any change in the types Beets returns.
     """
 
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        strict=True, extra="ignore", from_attributes=True
+    )
 
     id: int
     title: str
@@ -57,67 +66,63 @@ class _StoredItem(BaseModel):
         )
 
 
-# The columns read from the items table, in the order the query selects them.
-_TRACK_FIELDS = tuple(_StoredItem.model_fields)
-
-_Rows = TypeAdapter(list[tuple[object, ...]])
 _Pairs = TypeAdapter(list[tuple[str, str]])
 _Triples = TypeAdapter(list[tuple[str, str, str]])
-_ItemKeys = TypeAdapter(list[tuple[int, str]])
 
 
 @dataclass(frozen=True)
 class _Schema:
-    columns: frozenset[tuple[str, str, str]]
-    """(table, column, declared type) for every table."""
-    indexes: frozenset[tuple[str, str, str]]
-    """(index, table, column) for every index."""
+    columns: frozenset[tuple[str, str]]
+    """(table, column) for every table. Declared types are not compared."""
+    indexes: frozenset[tuple[str, str]]
+    """(index, table) for every index."""
     migrations: frozenset[tuple[str, str]]
     """(migration, table) for every data migration Beets has recorded."""
 
-    def differences_from(self, expected: _Schema) -> list[str]:
+    def refusals(self, expected: _Schema) -> list[str]:
+        """Why Beets would change this library on opening, or must not open it.
+
+        Beets creates missing tables, columns and indexes, and runs unrecorded
+        data migrations. A migration it does not know means a newer Beets wrote
+        the library. Extra columns, tables and indexes, and different declared
+        types, Beets leaves alone: libraries upgraded from older versions keep
+        them, because SQLite cannot change a declared type and Beets never
+        drops a column.
+        """
         return [
-            *_describe("column", expected.columns, self.columns),
-            *_describe("index", expected.indexes, self.indexes),
-            *_describe("migration", expected.migrations, self.migrations),
+            *_entries("missing column", expected.columns - self.columns),
+            *_entries("missing index", expected.indexes - self.indexes),
+            *_entries("unrecorded migration", expected.migrations - self.migrations),
+            *_entries("unknown migration", self.migrations - expected.migrations),
         ]
 
 
-def _describe(kind: str, expected: Set[tuple[str, ...]], actual: Set[tuple[str, ...]]) -> list[str]:
-    missing = [f"missing {kind} {'/'.join(entry)}" for entry in sorted(expected - actual)]
-    unexpected = [f"unexpected {kind} {'/'.join(entry)}" for entry in sorted(actual - expected)]
-    return missing + unexpected
+def _entries(kind: str, entries: Set[tuple[str, str]]) -> list[str]:
+    return [f"{kind} {'/'.join(entry)}" for entry in sorted(entries)]
 
 
-def _query(conn: sqlite3.Connection, sql: str, params: tuple[str, ...] = ()) -> list[object]:
+def _query(conn: sqlite3.Connection, sql: str) -> list[object]:
     cursor = conn.cursor()
     cursor.row_factory = None
-    rows: list[object] = cursor.execute(sql, params).fetchall()
+    rows: list[object] = cursor.execute(sql).fetchall()
     return rows
 
 
 def _read_schema(conn: sqlite3.Connection) -> _Schema:
-    columns = _Triples.validate_python(
+    columns = _Pairs.validate_python(
         _query(
             conn,
             """
-            SELECT t.name, c.name, c.type
+            SELECT t.name, c.name
             FROM sqlite_schema AS t JOIN pragma_table_info(t.name) AS c
             WHERE t.type = 'table' AND t.name NOT LIKE 'sqlite_%'
             """,
         )
     )
-    indexes = _Triples.validate_python(
-        _query(
-            conn,
-            """
-            SELECT i.name, i.tbl_name, coalesce(c.name, '')
-            FROM sqlite_schema AS i JOIN pragma_index_info(i.name) AS c
-            WHERE i.type = 'index'
-            """,
-        )
+    indexes = _Pairs.validate_python(
+        _query(conn, "SELECT name, tbl_name FROM sqlite_schema WHERE type = 'index'")
     )
-    has_migrations = any(table == "migrations" for table, _, _ in columns)
+    has_migrations = ("migrations", "name") in columns
     migrations = (
         _Pairs.validate_python(_query(conn, "SELECT name, table_name FROM migrations"))
         if has_migrations
@@ -145,54 +150,25 @@ def _schema_on_disk(path: Path) -> _Schema:
 class Library:
     """An open Beets library. Obtain one from :func:`open_library`."""
 
-    def __init__(self, connection: sqlite3.Connection) -> None:
-        self._connection: sqlite3.Connection = connection
+    def __init__(self, items: Callable[[], Iterable[object]]) -> None:
+        self._items: Callable[[], Iterable[object]] = items
 
     def tracks(self) -> list[Track]:
         """Every track in the library, ordered by id.
 
-        Raises :class:`InvalidTrackError` for the first item that is not a
-        valid track. No partial or defaulted data is returned.
+        Read through Beets' ``Item`` API. Raises :class:`InvalidTrackError` for
+        the first item that is not a valid track; no partial data is returned.
         """
-        # Beets ignores a flexible attribute named like a fixed field, so the
-        # stored value is ambiguous.
-        shadowing = _ItemKeys.validate_python(
-            _query(
-                self._connection,
-                """
-                SELECT a.entity_id, a.key
-                FROM item_attributes AS a JOIN items AS i ON i.id = a.entity_id
-                WHERE a.key IN (SELECT value FROM json_each(?))
-                ORDER BY a.entity_id, a.key
-                LIMIT 1
-                """,
-                (json.dumps(_TRACK_FIELDS),),
-            )
-        )
-        if shadowing:
-            item_id, key = shadowing[0]
-            raise InvalidTrackError(
-                item_id, key, "a flexible attribute has the same name as the field"
-            )
-
-        rows = _Rows.validate_python(
-            _query(
-                self._connection,
-                "SELECT id, title, artist, album, length FROM items ORDER BY id",
-            )
-        )
-        return [_to_track(row) for row in rows]
+        tracks = [_to_track(item) for item in self._items()]
+        return sorted(tracks, key=lambda track: track.id)
 
 
-def _to_track(row: tuple[object, ...]) -> Track:
-    values = dict(zip(_TRACK_FIELDS, row, strict=True))
+def _to_track(item: object) -> Track:
     try:
-        return _StoredItem.model_validate(values).to_track()
+        return _BeetsItem.model_validate(item).to_track()
     except ValidationError as error:
         first = error.errors()[0]
-        item_id = values["id"]
-        if not isinstance(item_id, int):
-            raise
+        item_id = _ItemId.model_validate(item).id
         raise InvalidTrackError(item_id, str(first["loc"][0]), first["msg"]) from error
 
 
@@ -202,13 +178,14 @@ def open_library(path: Path) -> Generator[Library]:
 
     The file is never modified or created. Raises
     :class:`LibraryNotFoundError` if it does not exist, and
-    :class:`LibrarySchemaMismatchError` if it is not in the schema of the
-    pinned Beets version (which Beets would otherwise migrate on opening).
+    :class:`LibrarySchemaMismatchError` if Beets would change it on opening
+    (it lacks tables, columns, indexes or data migrations of the pinned Beets
+    version), or if a newer Beets version wrote it.
     """
     if not path.is_file():
         raise LibraryNotFoundError(path)
-    # Compared before Beets sees the file, so Beets' schema setup and data
-    # migrations never start on a library that differs.
+    # Checked before Beets sees the file, so Beets' schema setup and data
+    # migrations never start.
     try:
         on_disk = _schema_on_disk(path)
     except sqlite3.DatabaseError as error:
@@ -218,12 +195,12 @@ def open_library(path: Path) -> Generator[Library]:
         if code == sqlite3.SQLITE_NOTADB:
             raise LibrarySchemaMismatchError(path, ["not an SQLite database"]) from error
         raise
-    differences = on_disk.differences_from(_expected_schema())
-    if differences:
-        raise LibrarySchemaMismatchError(path, differences)
+    refusals = on_disk.refusals(_expected_schema())
+    if refusals:
+        raise LibrarySchemaMismatchError(path, refusals)
 
     beets_library = ScopedBeetsLibrary(path, read_only=True)
     try:
-        yield Library(beets_library.sqlite_connection())
+        yield Library(beets_library.all_items)
     finally:
         beets_library.close()
