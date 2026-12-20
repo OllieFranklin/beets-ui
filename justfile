@@ -4,14 +4,19 @@
 #   just check    fast feedback while implementing
 #   just verify   everything CI runs, before submitting changes
 
-set dotenv-load := true
 set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
+
+# No `set dotenv-load`: just would also search parent directories, so a Claude
+# Code worktree (under .claude/worktrees/) would load the main checkout's .env
+# and its fixed ports. Docker Compose reads this checkout's own .env instead.
+dotenv := justfile_directory() / ".env"
+dotenv_text := if path_exists(dotenv) == "true" { read(dotenv) } else { "" }
 
 # Instances are isolated by Compose project name, always derived from this
 # checkout's path, so two checkouts or worktrees never share containers or
 # networks. Setting it is refused rather than silently ignored.
 # See engineering/architecture.md#instance-isolation.
-export COMPOSE_PROJECT_NAME := if env("COMPOSE_PROJECT_NAME", "") == "" { "beets-ui-" + replace_regex(sha256(justfile_directory()), '^(.{8}).*$', '$1') } else { error("COMPOSE_PROJECT_NAME is derived from the checkout path: remove it from .env and the environment") }
+export COMPOSE_PROJECT_NAME := if env("COMPOSE_PROJECT_NAME", "") != "" { error("COMPOSE_PROJECT_NAME is derived from the checkout path: remove it from the environment") } else if dotenv_text =~ '(?m)^\s*(export\s+)?COMPOSE_PROJECT_NAME\s*=' { error("COMPOSE_PROJECT_NAME is derived from the checkout path: remove it from .env") } else { "beets-ui-" + replace_regex(sha256(justfile_directory()), '^(.{8}).*$', '$1') }
 
 # List recipes.
 default:

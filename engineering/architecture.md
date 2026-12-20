@@ -128,8 +128,12 @@ running instance.
   in the ephemeral range, so they cannot take it. The bind address is
   `BIND_ADDRESS` (default `127.0.0.1`). Container ports are fixed: 8000 for
   the backend and prod, 5173 for Vite.
-- `.env` is per checkout and is not copied into Claude Code worktrees
-  (`.worktreeinclude`), because a copied fixed port would clash.
+- `.env` is per checkout. Docker Compose reads it from the checkout's own
+  folder. `just` does not load it, because just's dotenv loading also searches
+  parent folders, so a worktree under `.claude/worktrees/` would pick up the
+  main checkout's fixed ports (`dotenv-path` falls back to parents too). It is
+  not copied into Claude Code worktrees (`.worktreeinclude`) for the same
+  reason. `just` only reads it to refuse `COMPOSE_PROJECT_NAME`.
 - Only the entry point is published. The dev backend is reachable only on the
   project network, through Vite's proxy.
 - `just test-e2e` runs in a fresh `beets-ui-e2e-<uuid>` project. Its app

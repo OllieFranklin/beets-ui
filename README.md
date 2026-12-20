@@ -88,7 +88,8 @@ is safe to run while other instances are up.
 
 ## Configuration
 
-Instance settings are read from the environment or `.env` (see `.env.example`):
+Docker Compose reads instance settings from the environment or from this
+checkout's own `.env` (see `.env.example`):
 
 | Variable       | Default                      | Purpose                            |
 | -------------- | ---------------------------- | ---------------------------------- |
