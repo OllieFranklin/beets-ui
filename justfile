@@ -55,6 +55,7 @@ typecheck:
     pnpm --dir frontend exec vue-tsc --build
     pnpm --dir e2e exec tsc --project .
     pnpm exec tsc --project .
+    pnpm exec tsc --project engineering
 
 # Backend and frontend unit/component/property tests.
 test:
@@ -103,8 +104,13 @@ test-e2e:
     }
     exit $code
 
+# Fail if AGENTS.md is over its size limit or the agent docs have broken links.
+# See engineering/agent-instructions.md.
+check-agent-docs:
+    node engineering/agents/check-agent-docs.ts
+
 # Fast checks for frequent use while implementing.
-check: lint typecheck test check-api
+check: lint typecheck test check-api check-agent-docs
 
 # Everything CI runs. Run before submitting changes.
 verify: format-check check audit build test-e2e
