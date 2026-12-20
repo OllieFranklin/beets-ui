@@ -17,6 +17,26 @@ engineering policy and overrides anything here.
 
 Every command exits non-zero on failure.
 
+## Workflow
+
+Every change reaches `main` through a pull request
+([decision 0008](docs/decisions/0008-agent-identity-and-pr-workflow.md)).
+
+1. Start a branch from the latest `origin/main`. Name it `<type>/<short-topic>`,
+   where the type is one of `feat`, `fix`, `docs`, `chore`, `deps` or `ci`.
+2. Work as the agent identity. Never use the owner's credentials, and never
+   work around the agent identity.
+3. Run `just verify` before you open the PR.
+4. Push the branch and open the PR with `gh pr create`. The description must
+   - link the requirement or issue;
+   - say what was done and how it was verified;
+   - say what was not done, and give any failing output;
+   - list any protected paths touched.
+5. Never push to `main`, merge a PR, approve your own PR, or close another
+   person's PR unless asked to. The owner reviews and merges.
+6. Independent review is done by a separate session with fresh context, not by
+   the session that wrote the change.
+
 ## Rules
 
 - **Protected paths.** Do not modify the files listed in

@@ -18,24 +18,32 @@ and reviewed by a code owner.
 ## What is and is not enforced
 
 Repository files alone **do not** prevent changes to these paths. Enforcement
-requires these GitHub settings, which must be configured manually by a
-repository administrator:
+comes from GitHub settings that only an administrator can change. These were
+configured on 2026-12-20:
 
-1. A branch ruleset (or branch protection) on `main` that:
-   - requires a pull request before merging, with at least one approval;
-   - requires review from code owners;
+1. A ruleset named `main`, active on the default branch. It:
+   - requires a pull request with 1 approval and code-owner review;
    - dismisses stale approvals when new commits are pushed;
-   - requires the `verify` status check to pass, with branches up to date;
-   - blocks force pushes and deletion;
-   - applies to administrators too (no bypass list), if you want the rules to
-     bind everyone.
-2. Settings → Actions → General: workflow permissions set to "Read repository
-   contents" and "Allow GitHub Actions to create and approve pull requests"
-   disabled.
-3. Settings → Code security: enable Dependabot alerts, Dependabot security
-   updates and secret scanning (with push protection).
-4. Agents should run with credentials that cannot bypass the ruleset or
-   administer the repository.
+   - requires approval of the most recent push;
+   - requires conversation resolution;
+   - requires the `verify` check, with branches up to date;
+   - blocks deletion and force pushes, and requires linear history.
 
-Until these are configured, protection of these paths relies on review
-discipline only.
+   The only bypass is "Repository admin, for pull requests only", so the
+   owner can merge their own PRs. Nobody can push to `main` directly.
+
+2. Merge settings: squash merging only, and head branches are deleted after
+   merging.
+3. Actions: workflow permissions are read-only, Actions cannot create or
+   approve pull requests, and fork PR workflows from external contributors
+   need approval.
+4. Code security: Dependabot alerts, Dependabot security updates, and secret
+   scanning with push protection.
+5. Agents act as a separate machine user with write access and no admin
+   rights. Its token has no `workflow` scope, so it cannot change
+   `.github/workflows/`. See
+   [docs/decisions/0008-agent-identity-and-pr-workflow.md](../docs/decisions/0008-agent-identity-and-pr-workflow.md).
+
+Settings 1 and 2 were verified through the API. Settings 3 and 4, and the
+ruleset bypass list, are visible only to admins and were confirmed manually.
+If any of them is changed, update this section.
