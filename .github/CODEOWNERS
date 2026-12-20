@@ -1,8 +1,13 @@
-# Protected engineering policy, verification configuration and dependency
-# manifests. Changes require review from the owners below. This file has effect
-# only when branch protection requires code-owner review (see
-# engineering/protected-paths.md).
+# This file has effect only because the `main` ruleset requires code-owner
+# review (see engineering/protected-paths.md).
 
+# Default: the owner approves every change, whoever wrote or reviewed it.
+# Agents alone can never supply all the approvals a merge needs.
+*                         @OllieFranklin
+
+# Protected engineering policy, verification configuration and dependency
+# manifests (engineering/protected-paths.md). The owner already owns
+# everything; listing these keeps the protected set explicit.
 /CONSTITUTION.md          @OllieFranklin
 /AGENTS.md                @OllieFranklin
 /engineering/             @OllieFranklin
