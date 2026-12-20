@@ -7,9 +7,11 @@
 set dotenv-load := true
 set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
-# Instances are isolated by Compose project name. Default: derived from this
-# checkout's path, so two checkouts never share containers or networks.
-export COMPOSE_PROJECT_NAME := env("COMPOSE_PROJECT_NAME", "beets-ui-" + replace_regex(sha256(justfile_directory()), '^(.{8}).*$', '$1'))
+# Instances are isolated by Compose project name, always derived from this
+# checkout's path, so two checkouts or worktrees never share containers or
+# networks. Setting it is refused rather than silently ignored.
+# See engineering/architecture.md#instance-isolation.
+export COMPOSE_PROJECT_NAME := if env("COMPOSE_PROJECT_NAME", "") == "" { "beets-ui-" + replace_regex(sha256(justfile_directory()), '^(.{8}).*$', '$1') } else { error("COMPOSE_PROJECT_NAME is derived from the checkout path: remove it from .env and the environment") }
 
 # List recipes.
 default:
@@ -20,16 +22,26 @@ setup:
     pnpm install --frozen-lockfile
     uv sync --directory backend --locked
 
-# Ctrl+C exits non-zero (indistinguishable from a real failure on Windows), so
-# the exit code is kept but just's redundant failure message is suppressed.
-[doc("Run the development stack with hot reload (Ctrl+C to stop watching).")]
+# Starts detached so the published address can be printed (unless DEV_PORT is
+# set, Docker picks a free port), then watches for changes. Ctrl+C exits
+# non-zero (indistinguishable from a real failure on Windows), so the exit code
+# is kept but just's redundant failure message is suppressed.
+[doc("Run the development stack, print its address and hot reload (Ctrl+C stops watching; just stop stops the stack).")]
 [no-exit-message]
 dev:
-    docker compose --profile dev up --build --watch
+    docker compose --profile dev up --build --detach --wait
+    docker compose --profile dev port frontend 5173
+    docker compose --profile dev watch
 
-# Run the production image in the background and wait until it is healthy.
+# Run the production image in the background, wait until it is healthy and
+# print its address.
 prod:
     docker compose --profile prod up --build --detach --wait
+    docker compose --profile prod port app 8000
+
+# List this instance's containers and their published addresses.
+ps:
+    docker compose --profile dev --profile prod ps
 
 # Stop and remove this instance's containers and network.
 stop:

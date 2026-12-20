@@ -4,5 +4,5 @@
 # The worker or reviewer identity for this folder (AGENTS.md, Workflow).
 .claude/settings.local.json
 
-# Instance configuration (see .env.example).
-.env
+# .env is deliberately not copied: it holds per-instance settings such as
+# fixed host ports, which must differ between worktrees.
