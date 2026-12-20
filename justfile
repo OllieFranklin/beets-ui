@@ -20,7 +20,10 @@ setup:
     pnpm install --frozen-lockfile
     uv sync --directory backend --locked
 
-# Run the development stack with hot reload (Ctrl+C to stop watching).
+# Ctrl+C exits non-zero (indistinguishable from a real failure on Windows), so
+# the exit code is kept but just's redundant failure message is suppressed.
+[doc("Run the development stack with hot reload (Ctrl+C to stop watching).")]
+[no-exit-message]
 dev:
     docker compose --profile dev up --build --watch
 
