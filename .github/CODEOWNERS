@@ -1,0 +1,35 @@
+# Protected engineering policy, verification configuration and dependency
+# manifests. Changes require review from the owners below. This file has effect
+# only when branch protection requires code-owner review (see
+# engineering/protected-paths.md).
+
+/CONSTITUTION.md          @OllieFranklin
+/AGENTS.md                @OllieFranklin
+/engineering/             @OllieFranklin
+/docs/decisions/          @OllieFranklin
+/.github/                 @OllieFranklin
+
+/justfile                 @OllieFranklin
+/mise.toml                @OllieFranklin
+/Dockerfile               @OllieFranklin
+/compose.yaml             @OllieFranklin
+/.dockerignore            @OllieFranklin
+
+/eslint.config.ts         @OllieFranklin
+/tsconfig.base.json       @OllieFranklin
+/tsconfig.json            @OllieFranklin
+/.prettierrc.json         @OllieFranklin
+/.prettierignore          @OllieFranklin
+/frontend/tsconfig*.json  @OllieFranklin
+/frontend/vite.config.ts  @OllieFranklin
+/e2e/playwright.config.ts @OllieFranklin
+/e2e/tsconfig.json        @OllieFranklin
+
+/package.json             @OllieFranklin
+/pnpm-workspace.yaml      @OllieFranklin
+/pnpm-lock.yaml           @OllieFranklin
+/frontend/package.json    @OllieFranklin
+/e2e/package.json         @OllieFranklin
+/backend/pyproject.toml   @OllieFranklin
+/backend/uv.lock          @OllieFranklin
+/backend/.python-version  @OllieFranklin

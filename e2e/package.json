@@ -1,0 +1,10 @@
+{
+  "name": "beets-ui-e2e",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

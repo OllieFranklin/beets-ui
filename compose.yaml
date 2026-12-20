@@ -1,0 +1,85 @@
+# Every resource (containers, network, images) is namespaced by the Compose
+# project name, so independent instances can run side by side. Never add
+# container_name, fixed network/volume names or global image tags here.
+# See docs/decisions/0005-instance-isolation.md.
+#
+# Profiles:
+#   dev   backend + frontend dev servers with hot reload   (just dev)
+#   prod  the production image                             (just prod)
+#   e2e   production image + Playwright, no host ports     (just test-e2e)
+
+x-app: &app
+  build:
+    context: .
+    target: prod
+  stop_grace_period: 15s
+  restart: unless-stopped
+
+services:
+  backend:
+    profiles: [dev]
+    build:
+      context: .
+      target: backend-dev
+    init: true
+    develop:
+      watch:
+        - action: sync
+          path: ./backend/src
+          target: /workspace/backend/src
+        - action: rebuild
+          path: ./backend/pyproject.toml
+        - action: rebuild
+          path: ./backend/uv.lock
+
+  frontend:
+    profiles: [dev]
+    build:
+      context: .
+      target: frontend-dev
+    init: true
+    environment:
+      BEETS_UI_API_PROXY_TARGET: http://backend:8000
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${DEV_PORT:-5173}:5173"
+    depends_on:
+      - backend
+    develop:
+      watch:
+        - action: sync
+          path: ./frontend/src
+          target: /workspace/frontend/src
+        - action: sync
+          path: ./frontend/index.html
+          target: /workspace/frontend/index.html
+        - action: rebuild
+          path: ./frontend/vite.config.ts
+        - action: rebuild
+          path: ./frontend/package.json
+        - action: rebuild
+          path: ./pnpm-lock.yaml
+
+  app:
+    <<: *app
+    profiles: [prod]
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8000}:8000"
+
+  # Same image as `app`, reachable only on the project network.
+  e2e-app:
+    <<: *app
+    profiles: [e2e]
+    restart: "no"
+
+  e2e:
+    profiles: [e2e]
+    build:
+      context: .
+      target: e2e
+    init: true
+    ipc: host # recommended by Playwright for Chromium in Docker
+    environment:
+      E2E_BASE_URL: http://e2e-app:8000
+    depends_on:
+      e2e-app:
+        condition: service_healthy

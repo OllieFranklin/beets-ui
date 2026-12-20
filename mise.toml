@@ -1,0 +1,10 @@
+# Single source of truth for toolchain versions, used locally and in CI.
+# See docs/decisions/0002-toolchain-pinning-with-mise.md.
+# Python itself is pinned by backend/.python-version and installed by uv.
+min_version = "2026.12.7"
+
+[tools]
+node = "26.15.0"
+pnpm = "12.29.0"
+uv = "0.13.15"
+just = "1.59.0"

@@ -1,0 +1,39 @@
+# pnpm workspace and supply-chain policy. See engineering/dependency-policy.md.
+packages:
+  - frontend
+  - e2e
+
+# Versions shared by several workspace packages, defined once.
+catalog:
+  typescript: 6.0.3
+  "@types/node": 26.6.12
+
+# Release cooldown: never resolve a version published less than 7 days ago
+# (applies to transitive dependencies too). Strict: fail rather than fall back.
+minimumReleaseAge: 10080
+minimumReleaseAgeStrict: true
+
+# Fail if a package's publishing trust evidence regresses between releases.
+trustPolicy: no-downgrade
+
+# Transitive dependencies may only come from the registry, never git/tarballs.
+blockExoticSubdeps: true
+
+# Dependency install scripts are blocked unless explicitly approved here.
+# strictDepBuilds makes an unreviewed build script fail the install.
+strictDepBuilds: true
+allowBuilds: {}
+
+engineStrict: true
+saveExact: true
+
+overrides:
+  # openapi-typescript 7.x declares typescript ^5 but only uses the stable
+  # node-factory/printer API, unchanged in 6.0. Generated output is verified
+  # by `just check-api`. Remove when openapi-typescript widens its range.
+  "openapi-typescript>typescript:peer": "^5 || ~6.0"
+  # Security: patched glob/minimatch for GHSA-c6wh-w8c3-cv3g and related
+  # advisories. Dev-only path (@vue/test-utils > js-beautify, whose CLI is the
+  # only glob user). Remove once js-beautify depends on patched versions.
+  "js-beautify>glob": "^14.0.6"
+  "editorconfig>minimatch": "^11.0.8"

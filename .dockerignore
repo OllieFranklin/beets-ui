@@ -1,0 +1,19 @@
+# Build context allow-list: only what image builds need.
+*
+!mise.toml
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!backend/
+!frontend/
+!e2e/
+backend/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.ruff_cache/
+**/.hypothesis/
+**/node_modules/
+frontend/dist/
+e2e/test-results/
+e2e/playwright-report/

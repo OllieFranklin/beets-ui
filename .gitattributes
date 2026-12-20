@@ -1,0 +1,6 @@
+# Normalise line endings so checkouts are identical on Windows, macOS and Linux
+# (generated-file consistency checks compare bytes).
+* text=auto eol=lf
+
+# Stored byte-for-byte as authored; protected policy must not be rewritten.
+CONSTITUTION.md -text

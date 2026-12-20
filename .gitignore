@@ -1,0 +1,22 @@
+# Instance configuration (see .env.example)
+.env
+
+# Python
+backend/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+
+# Node
+node_modules/
+frontend/dist/
+
+# Playwright
+e2e/test-results/
+e2e/playwright-report/
+
+# Editors / OS
+.DS_Store
+Thumbs.db
