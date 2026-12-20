@@ -1,6 +1,5 @@
 // Rejects the suppression and override mechanisms that the tools themselves
-// cannot be configured to refuse. Rationale: engineering/lint-rules.md and
-// docs/decisions/0011-central-lint-exceptions-only.md.
+// cannot be configured to refuse. Rationale: engineering/lint-rules.md.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";

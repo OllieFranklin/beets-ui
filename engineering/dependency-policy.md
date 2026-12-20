@@ -25,10 +25,16 @@ Runtime dependencies need a stronger justification than development tools.
   and the lockfile changes are committed in the same PR.
 - `@playwright/test` (in `pnpm-lock.yaml`) and the Playwright image tag in
   `Dockerfile` must move together. A mismatch fails `just test-e2e` loudly.
-- Toolchain versions are changed only in `mise.toml` and `backend/.python-version`
-  (plus the mise version in `Dockerfile` and `.github/workflows/ci.yml`).
+- Toolchain versions (Node, pnpm, uv, just, Python, mise) are pinned as
+  described in [toolchain.md](toolchain.md#version-pinning).
 
-## Mechanisms in place
+## Supply-chain controls
+
+Dependencies, including transitive ones, run with developer, CI and
+production privileges. Many malicious releases are caught and removed within
+days of publication, which a release cooldown sits out. Install scripts run
+arbitrary code at install time, so they are blocked. The controls are the
+package managers' own, with no custom tooling:
 
 | Control                                     | JavaScript (pnpm)                                                                  | Python (uv)                                                      |
 | ------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
@@ -44,14 +50,27 @@ Runtime dependencies need a stronger justification than development tools.
 Docker base images are pinned by digest and updated by Dependabot. GitHub
 Actions are pinned by commit SHA.
 
+## Limitations
+
+- A new release cannot be adopted for 7 days. An urgent security fix needs a
+  documented, temporary exception (`minimumReleaseAgeExclude` or
+  `exclude-newer-package`).
+- `just audit`, and so `just verify`, needs network access. A newly published
+  advisory can fail CI without any code change. This is intended.
+- `uv audit` is a preview feature in uv 0.13; `just audit` opts in explicitly.
+
 ## Exceptions
 
-Every exception lives in `pnpm-workspace.yaml` or `backend/pyproject.toml` next
-to a comment that explains it and says when it can be removed. Current
-exceptions:
+Every exception lives in `pnpm-workspace.yaml`, `backend/pyproject.toml` or
+`.github/dependabot.yml`, next to a comment that explains it and says when it
+can be removed. Current exceptions:
 
 - `openapi-typescript>typescript:peer` is widened to allow TypeScript 6.0.
 - `js-beautify>glob` and `editorconfig>minimatch` are overridden to patched
   versions. This fixes moderate advisories on a development-only path.
-
-`uv audit` is a preview feature in uv 0.13; `just audit` opts in explicitly.
+- TypeScript is held at 6.0.x: Dependabot ignores 6.1 and later, because
+  `typescript-eslint` 8.x supports only `<6.1` and the peer override above
+  allows only `~6.0`. TypeScript 7 (the native port) is adopted once both are
+  widened.
+- Dependabot ignores `@playwright/test` and the Playwright image, which are
+  bumped together by hand.

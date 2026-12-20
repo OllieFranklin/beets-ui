@@ -7,7 +7,8 @@ Intended to run as a single self-hosted Docker container.
 > there is no Beets integration yet.
 
 Engineering policy: [CONSTITUTION.md](CONSTITUTION.md). Agent instructions:
-[AGENTS.md](AGENTS.md). Decisions: [docs/decisions/](docs/decisions/).
+[AGENTS.md](AGENTS.md). Engineering documentation:
+[engineering/README.md](engineering/README.md).
 
 ## Prerequisites
 
