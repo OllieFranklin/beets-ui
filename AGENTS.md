@@ -30,6 +30,12 @@ account. Find out which role you are from `gh api user --jq .login`.
 Never use the owner's credentials, and never work around the identity you
 have been given.
 
+These rules apply to both roles:
+
+- Never push to `main`.
+- Never close, reopen or edit another account's PR or issue unless the owner
+  asks you to.
+
 ### Worker (`OllieFranklinWorker`)
 
 1. Start a branch from the latest `origin/main`. Name it `<type>/<short-topic>`,
