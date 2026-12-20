@@ -10,7 +10,8 @@ beets-ui is a web frontend for Beets, a Python music library manager. It is
 self-hosted and maintained mostly by coding agents, so the stack has to catch
 defects mechanically and stay small.
 
-- **Backend:** Python with FastAPI, Pydantic and uvicorn. uv manages
+- **Backend:** Python with FastAPI, Pydantic and uvicorn, and Beets as a
+  library ([Beets integration](#beets-integration)). uv manages
   dependencies and Python itself. Ruff formats and lints, basedpyright
   type-checks in `all` mode, and tests use pytest with Hypothesis.
 - **Frontend:** Vue 3 (Composition API, `<script setup>`) with TypeScript and
@@ -64,6 +65,77 @@ Consequences and limitations:
   ([dependency-policy.md](dependency-policy.md#exceptions)). `check-api`
   verifies its output.
 
+## Beets integration
+
+beets-ui uses Beets (`beets==2.15.0`, pinned exactly) as a Python library, not
+through its command line. Beets' Python API is not a stable public interface,
+its item fields are typed `Any`, it keeps global configuration, and opening a
+library can change its schema. Beets is therefore treated as an untrusted
+dependency (constitution §1, §3, §4).
+
+The boundary:
+
+- `beets_ui.library` is the only package that imports `beets`, `mediafile` or
+  `confuse`. The one exception is `backend/tests/library_builder.py`, which
+  builds test libraries with Beets' own API. `tests/test_beets_boundary.py`
+  fails, naming the file and line, on any other import.
+- Its public interface (`open_library`, `Library.tracks`, `Track` and the
+  `LibraryError` subclasses) uses only beets-ui's own types. No Beets type or
+  exception, and no `Any`, crosses it.
+- `beets_db.py` holds the Beets-facing code. Importing it replaces Beets'
+  global configuration with Beets' built-in defaults, so `BEETSDIR` and
+  configuration in the home directory are never read, and turns off backups
+  before data migrations. Plugins are never loaded.
+
+Trust rules:
+
+- **Opening never modifies or creates the file.** Before Beets sees the file,
+  its schema (tables, columns and declared types, indexes, and recorded data
+  migrations) is compared with the schema the pinned Beets version gives a new
+  library. Any difference, in either direction, is refused with
+  `LibrarySchemaMismatchError`, which lists it. Beets would otherwise add
+  tables or columns and run data migrations on opening. Beets then opens the
+  file through SQLite connections in read-only mode, so a write attempt fails
+  rather than changing the file.
+- **Every value is validated.** Beets' own loader silently turns NULL, a blob,
+  or text in a number column into a default value (`''` or `0.0`), and
+  ignores a flexible attribute named like a fixed field. The adapter
+  therefore validates the stored row with strict Pydantic models. The first
+  invalid value raises `InvalidTrackError`, naming the item and the field, and
+  no tracks are returned. Other flexible attributes are not read, so they are
+  ignored.
+- **Missing values.** Beets stores a missing text field as an empty string.
+  The adapter returns it as `None`.
+
+`GET /api/tracks` maps these errors to responses: 503 `library_not_configured`
+when `BEETS_UI_LIBRARY` is unset, 503 `library_not_found`, 503
+`library_schema_mismatch`, and 500 `invalid_library_data` with `item_id` and
+`field`. `BEETS_UI_LIBRARY` is a stopgap until the configurable data folder.
+
+Verifying a Beets upgrade: bump the pin, run `just verify`, and read the
+adapter's tests. They pin the behaviour relied on: opening leaves the file
+byte-for-byte unchanged, schema differences are refused, values written by
+Beets' API read back unchanged (a Hypothesis property test), invalid stored
+values are reported, and configuration in the environment has no effect. A
+new Beets schema changes the expected schema automatically, so libraries
+written by the previous version are refused until a migration story exists.
+
+Consequences and limitations:
+
+- A library written by any other Beets version is refused, including one
+  that older versions upgraded over time and that still holds columns current
+  Beets no longer defines (Beets never drops columns). Migrating, with a
+  backup, is a later story.
+- Tracks are read with plain SQL on the verified schema rather than through
+  Beets' `Item`, because Beets' loader hides invalid data. Beets' query
+  language is not used yet.
+- Each request opens and closes the library, and compares its schema. That is
+  cheap at this size; revisit if it shows up in profiling.
+- The schema check and the opening are two steps, so a file changed in
+  between is caught only by the read-only connections.
+- The boundary test reads `import` statements. It does not see
+  `importlib.import_module` or `__import__` with a string.
+
 ## Production image
 
 beets-ui is distributed as a Docker image that users run themselves. The
@@ -92,8 +164,8 @@ Deferred until there is a requirement:
 - the image release workflow, registry, versioning and multi-arch builds;
 - the user-facing volume layout (`/config`, `/music`) and PUID/PGID user
   mapping;
-- reducing the image size (about 320 MB, mostly the standalone Python runtime
-  and Debian).
+- reducing the image size (about 440 MB, mostly the standalone Python runtime,
+  Debian, and numpy, which Beets requires through `lap`).
 
 ## Development environment
 

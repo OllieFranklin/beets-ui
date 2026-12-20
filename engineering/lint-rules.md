@@ -124,6 +124,10 @@ Intentional exclusions:
   class we observe. Where a write's return value is discarded on purpose, we
   assign it to `_`.
 - `S101` (assert) is allowed in `tests/` only, because it is the pytest idiom.
+- `S603` (subprocess) is allowed in `tests/test_beets_isolation.py` only. It
+  runs fixed scripts in a fresh interpreter with a controlled environment,
+  the only way to show that Beets' lazily read global configuration ignores
+  the environment. No untrusted input reaches the command.
 - Pylint conventions and refactoring families (`PLC`, `PLR`), docstring rules
   (`D`) and complexity limits are not enabled. They are style or architecture
   preferences, not correctness checks. Reconsider them when real code shows a

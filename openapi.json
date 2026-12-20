@@ -19,6 +19,121 @@
         ],
         "title": "Health",
         "type": "object"
+      },
+      "InvalidLibraryData": {
+        "description": "A stored item is not a valid track. No tracks are returned.",
+        "properties": {
+          "error": {
+            "const": "invalid_library_data",
+            "title": "Error",
+            "type": "string"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "integer"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "message",
+          "item_id",
+          "field"
+        ],
+        "title": "InvalidLibraryData",
+        "type": "object"
+      },
+      "LibraryUnavailable": {
+        "description": "The library cannot be opened. Nothing about its contents is known.",
+        "properties": {
+          "error": {
+            "enum": [
+              "library_not_configured",
+              "library_not_found",
+              "library_schema_mismatch"
+            ],
+            "title": "Error",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ],
+        "title": "LibraryUnavailable",
+        "type": "object"
+      },
+      "Track": {
+        "additionalProperties": false,
+        "description": "A track in the library.",
+        "properties": {
+          "album": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None when the track has no album.",
+            "title": "Album"
+          },
+          "artist": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None when the track has no artist.",
+            "title": "Artist"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "length": {
+            "description": "Duration in seconds.",
+            "minimum": 0.0,
+            "title": "Length",
+            "type": "number"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None when the track has no title.",
+            "title": "Title"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "artist",
+          "album",
+          "length"
+        ],
+        "title": "Track",
+        "type": "object"
       }
     }
   },
@@ -44,6 +159,48 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/api/tracks": {
+      "get": {
+        "operationId": "tracks_api_tracks_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Track"
+                  },
+                  "title": "Response Tracks Api Tracks Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidLibraryData"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryUnavailable"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Tracks"
       }
     }
   }
