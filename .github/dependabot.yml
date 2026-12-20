@@ -15,11 +15,19 @@ updates:
     cooldown: { default-days: 7 }
     groups:
       javascript: { patterns: ["*"] }
+    ignore:
+      # typescript-eslint supports TypeScript <7. Lift this when it adds support.
+      - dependency-name: typescript
+        versions: [">= 7"]
 
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
+    ignore:
+      # The Playwright image tag must match @playwright/test (see Dockerfile).
+      # Update it by hand in the same PR that bumps @playwright/test.
+      - dependency-name: playwright
 
   - package-ecosystem: github-actions
     directory: /
