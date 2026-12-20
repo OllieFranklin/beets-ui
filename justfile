@@ -104,7 +104,8 @@ test-e2e:
     }
     exit $code
 
-# Fail if AGENTS.md is over its size limit or the agent docs have broken links.
+# Fail if AGENTS.md is over its size limit, a document in engineering/ is not
+# in its index, or AGENTS.md, README.md or engineering/ has a broken link.
 # See engineering/agent-instructions.md.
 check-agent-docs:
     node engineering/agents/check-agent-docs.ts

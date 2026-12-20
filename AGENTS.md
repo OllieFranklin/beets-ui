@@ -4,9 +4,11 @@ Read [CONSTITUTION.md](CONSTITUTION.md) first. It is the authoritative
 engineering policy and overrides anything here.
 
 This file is loaded into every agent session, so it holds only what every
-agent needs every time. Detail lives in the files listed under
-[Where to read more](#where-to-read-more). Before changing this file or any
-of them, read [engineering/agent-instructions.md](engineering/agent-instructions.md).
+agent needs every time. Detail lives in the engineering documents listed under
+[Where to read more](#where-to-read-more), and
+[engineering/README.md](engineering/README.md) indexes all of them. Before
+changing this file or any of them, read
+[engineering/agent-instructions.md](engineering/agent-instructions.md).
 
 ## Commands
 
@@ -26,9 +28,8 @@ Every command exits non-zero on failure.
 
 Every change reaches `main` through a pull request. It needs two approvals:
 one from the reviewer agent and one from the owner. The owner gives the second
-approval and squash-merges. Agents never merge. See decisions
-[0008](docs/decisions/0008-agent-identity-and-pr-workflow.md) and
-[0009](docs/decisions/0009-separate-worker-and-reviewer-identities.md).
+approval and squash-merges. Agents never merge. Why, and what is enforced:
+[engineering/agent-workflow.md](engineering/agent-workflow.md).
 
 Each role has its own GitHub account. Each agent works in its own folder,
 where that folder's `.claude/settings.local.json` sets the account. Find out
@@ -65,9 +66,9 @@ These rules apply to both roles.
 - **API changes.** Change the Pydantic models, run `just gen-api`, and commit
   the regenerated files. Never hand-edit generated files.
 - **Patterns.** Follow the patterns established in the existing code and in
-  [docs/decisions/](docs/decisions/). When you introduce a significant new
-  pattern or technology, record it in a new decision record. Do not add
-  abstractions in advance of need.
+  the engineering documentation. When a change introduces or changes a
+  significant pattern or technology, update the document that describes it
+  in the same PR. Do not add abstractions in advance of need.
 - **Tests.** Assert observable behaviour, not implementation details.
 - **Honest reporting.** Report incomplete work, failing checks, skipped steps
   and known limitations explicitly, with the failing output. Never describe
@@ -79,8 +80,8 @@ These rules apply to both roles.
 | ---------------------------------------------------------------------- | ------------------------------------------------------ |
 | [engineering/agents/worker.md](engineering/agents/worker.md)           | you are the worker, before starting work               |
 | [engineering/agents/reviewer.md](engineering/agents/reviewer.md)       | you are the reviewer, before reviewing a PR            |
-| [engineering/agent-instructions.md](engineering/agent-instructions.md) | before changing this file or any file in this table    |
+| [engineering/agent-instructions.md](engineering/agent-instructions.md) | before changing this file or any engineering document  |
 | [engineering/protected-paths.md](engineering/protected-paths.md)       | before touching config, CI, policy or dependency files |
 | [engineering/dependency-policy.md](engineering/dependency-policy.md)   | before adding or upgrading a dependency                |
 | [engineering/lint-rules.md](engineering/lint-rules.md)                 | when a lint or type rule blocks you                    |
-| [docs/decisions/](docs/decisions/)                                     | before changing an established pattern or technology   |
+| [engineering/README.md](engineering/README.md)                         | before changing an established pattern or technology   |

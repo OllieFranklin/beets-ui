@@ -1,0 +1,99 @@
+# Agent workflow
+
+How a change reaches `main`, why agents work under separate identities, and
+which parts of that are enforced. Read this before changing the workflow, the
+roles, the agents' tokens or local setup, or the `main` ruleset.
+
+The step-by-step procedures are in [agents/worker.md](agents/worker.md) and
+[agents/reviewer.md](agents/reviewer.md). The roles table in
+[AGENTS.md](../AGENTS.md) is the only place that maps roles to GitHub
+accounts. The GitHub settings themselves are listed in
+[protected-paths.md](protected-paths.md#what-is-and-is-not-enforced).
+
+## Why agents have their own identities
+
+Constitution §5 requires work to be checked independently of the
+implementor's judgement, and §3 asks us to minimise who can change
+engineering enforcement.
+
+- An agent acting with the owner's credentials can bypass any rule the owner
+  can bypass. Its PRs cannot be approved by the owner either, because GitHub
+  does not let a PR's author approve it.
+- One machine account that both implements and reviews does not work either.
+  It cannot approve or request changes on its own PR, so its verdict can only
+  be a "Commented" review, which is not machine-readable. Implementer and
+  reviewer are also indistinguishable in the audit trail, including who
+  resolved each thread. The trial of that setup on PR #4 showed both problems.
+
+So there are three roles: owner, worker and reviewer. The worker and the
+reviewer are machine users with the Write role. They can push branches, open
+PRs and review, but cannot administer the repository or bypass the ruleset.
+
+## How a change reaches `main`
+
+1. **Requirement.** The owner states the requirement and acceptance criteria,
+   usually in an issue. This is the standard the work is judged against.
+2. **Implementation.** The worker implements the change on a branch, runs
+   `just verify` and opens a PR that reports what was done, what was not, and
+   any failed checks.
+3. **CI** runs `just verify` ([toolchain.md](toolchain.md#ci)).
+4. **Independent review.** The reviewer, in its own session with fresh
+   context, reviews the diff against the requirement. The PR description is
+   the worker's own account of the change, so it is a set of claims to check,
+   not the requirement. Reviewing is semi-automated, at the owner's request:
+   the reviewer drafts, and posts nothing to GitHub until the owner agrees.
+5. **Merge.** The owner gives the second approval and squash-merges.
+
+## What is enforced and what is convention
+
+Enforced by the `main` ruleset and `.github/CODEOWNERS`:
+
+- Every change needs a PR with 2 approvals and code-owner review, and the
+  owner owns every path. The worker cannot approve its own PR, so a worker PR
+  needs both the reviewer's approval and the owner's. Agents alone can never
+  meet the merge requirements, and a Dependabot PR still needs the owner.
+- Stale approvals are dismissed on every push, and the most recent push needs
+  approval from someone other than its pusher. The reviewer therefore
+  re-approves the final code, and a "changes requested" review blocks merging
+  until the reviewer approves.
+- The agents' tokens have no `workflow` scope, so agents cannot change
+  `.github/workflows/`.
+
+Conventions, which the platform does not enforce:
+
+- **The reviewer posts only what the owner agreed to.** This is set out in the
+  reviewer procedure.
+- **Only the reviewer resolves its threads.** GitHub lets anyone with write
+  access resolve any thread, but the audit trail shows which account did.
+- **The reviewer does not edit, commit, push or merge.** Classic tokens cannot
+  separate reviewing from pushing, so the reviewer's token could push. Local
+  deny rules (below) make that unlikely, and the ruleset makes it harmless:
+  the last pusher's approval does not count, and the owner's approval is still
+  required.
+- **The owner's own PRs are merged after the reviewer's approval.** The owner
+  is the only code owner, so their PRs cannot get a code-owner approval. They
+  are merged through the admin "pull requests only" bypass.
+
+## Local setup
+
+- Each role works in its own folder: the main checkout for the worker, a
+  `git worktree` for the reviewer. Each folder has its own git-ignored
+  `.claude/settings.local.json`, which sets `GH_TOKEN` and the git author and
+  committer identity.
+- Git fetches credentials through `gh auth git-credential`, so each agent
+  session acts as its folder's account, while the owner's own terminals act as
+  the owner.
+- Tokens are classic, with only the `public_repo` scope and a 90-day expiry.
+  Fine-grained tokens cannot reach a repository the account only collaborates
+  on. Rotate each token before it expires.
+- The reviewer's settings also deny the edit tools, `git commit`, `git push`,
+  `git merge` and `gh pr merge`.
+
+## Known limitations
+
+- The tokens sit in plain text on the owner's machine.
+- The owner's review effort is the bottleneck. Auto-merge for low-risk PRs
+  (green CI, reviewer approval, no protected paths touched) could be
+  introduced once the review stage has proven reliable.
+- The owner starts each role's session and passes work between them.
+  Automating that hand-off has not been decided.

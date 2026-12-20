@@ -12,6 +12,11 @@ approval) until the owner has seen the draft in your session and agreed to it.
    PR description as the worker's claims to check, not as the requirement. If
    there is no requirement written independently of the worker, say so in the
    review.
+   Also flag documentation that breaks the
+   [living documentation policy](../agent-instructions.md#living-documentation):
+   duplicated engineering knowledge, documentation that contradicts the
+   implementation or policy, documentation the change has made obsolete, and a
+   new document that should have been part of an existing one.
 2. Check out the PR detached: `gh pr checkout <n> --detach`. Your folder is a
    worktree of the worker's repository, so a branch checkout would fail while
    the worker has that branch checked out, and would give you a branch you

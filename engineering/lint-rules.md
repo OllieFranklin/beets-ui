@@ -3,15 +3,25 @@
 Rules are chosen for the defect classes they prevent (constitution §1, §4).
 We avoid speculative, application-specific restrictions until real features
 show they are needed (§7). Configuration files are protected (see
-`protected-paths.md`).
+[protected-paths.md](protected-paths.md)).
 
 ## Exceptions
 
 Source files contain no suppressions. Every exception to a rule lives in the
 protected configuration, scoped as narrowly as the tool allows (a file glob or
 a path), with a comment giving the reason. Changing it needs the owner's
-review. See decision
-[0011](../docs/decisions/0011-central-lint-exceptions-only.md).
+review.
+
+Why: an inline suppression is reviewed only by the reviewer agent, while a
+change to protected configuration also needs the owner
+([agent-workflow.md](agent-workflow.md)). Allowing both would give the same
+exception weaker review when written inline. With every exception in
+configuration, "the checks passed" means the same on every PR: no exception
+exists that the owner has not reviewed.
+
+Each tool is made to ignore inline suppressions where it can. Where it cannot,
+`check-suppressions` fails on the mechanism itself. Every route in the table
+below was confirmed by experiment.
 
 | Tool                           | Mechanism                                                                                                                       | Enforced by                                                  |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
@@ -40,11 +50,22 @@ review. See decision
 - a tool config file (ESLint, Ruff, pyright, pytest, TypeScript, Vite,
   Vitest, Playwright) at a path other than the protected ones it lists.
 
-It matches text, not syntax, so such a string inside a Python string literal
-or a script string in a `.vue` file also fails. Rephrase the string.
+Costs and limitations:
 
-Editors may still honour inline suppressions (for example Ruff in VS Code
-ignores `--ignore-noqa`). The gate does not.
+- Exceptions are per file, not per line. One justified exception exempts the
+  whole file (or glob) from that rule, so a later violation in the same file
+  goes unflagged. Keep exception globs as narrow as the tool allows, and
+  prefer restructuring code over adding an exception.
+- Every exception needs the owner's review, which costs owner time and slows
+  changes that genuinely need one. That is intended, but it is a real cost.
+- `check-suppressions` matches text, not syntax, so a forbidden string inside
+  a Python string literal or a script string in a `.vue` file also fails.
+  Rephrase the string.
+- Editors may still honour inline suppressions (for example Ruff in VS Code,
+  because `--ignore-noqa` exists only on the command line). The gate does not.
+- Adding a tool config file (a new TypeScript project, say) means updating
+  the allow-list in `check-suppressions.ts`, which is itself protected. This
+  keeps config files and [protected-paths.md](protected-paths.md) in step.
 
 `@ts-expect-error` has no exception for type tests, because there are none.
 Add a file-scoped exception when dedicated type tests exist (§7).
@@ -226,6 +247,5 @@ only. They are still type-checked.
   `skipLibCheck: true`, overriding the shared setting. Issue #7 did not
   authorise changes to them; removing the line from each makes them follow
   `tsconfig.base.json`.
-- TypeScript is pinned to 6.0.x because `typescript-eslint` 8.x supports
-  `<6.1`. TypeScript 7 (the native port) is not yet supported by the lint
-  toolchain.
+- TypeScript is held at 6.0.x for the lint toolchain; see
+  [dependency-policy.md](dependency-policy.md#exceptions).

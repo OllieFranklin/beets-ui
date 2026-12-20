@@ -7,7 +7,7 @@ and reviewed by a code owner.
 
 | Area                     | Paths                                                                                                                                                                                                                                                                                                                 |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Engineering policy       | `CONSTITUTION.md`, `AGENTS.md`, `engineering/`, `docs/decisions/`                                                                                                                                                                                                                                                     |
+| Engineering policy       | `CONSTITUTION.md`, `AGENTS.md`, `engineering/` (all engineering documentation, procedures and scripts)                                                                                                                                                                                                                |
 | CI and repository config | `.github/`                                                                                                                                                                                                                                                                                                            |
 | Verification config      | `justfile`, `eslint.config.ts`, `tsconfig.base.json`, `tsconfig.json`, `frontend/tsconfig*.json`, `.prettierrc.json`, `.prettierignore`, `e2e/playwright.config.ts`, `e2e/tsconfig.json`, `[tool.ruff]`/`[tool.basedpyright]`/`[tool.pytest]` in `backend/pyproject.toml`, `frontend/vite.config.ts` (`test` section) |
 | Toolchain and build      | `mise.toml`, `backend/.python-version`, `Dockerfile`, `compose.yaml`, `.dockerignore`                                                                                                                                                                                                                                 |
@@ -40,12 +40,10 @@ configured on 2026-12-20:
    need approval.
 4. Code security: Dependabot alerts, Dependabot security updates, and secret
    scanning with push protection.
-5. Agents act as two machine users, `OllieFranklinWorker` and
-   `OllieFranklinReviewer`, each with write access and no admin rights. Their
-   tokens have no `workflow` scope, so they cannot change
-   `.github/workflows/`. See decisions
-   [0008](../docs/decisions/0008-agent-identity-and-pr-workflow.md) and
-   [0009](../docs/decisions/0009-separate-worker-and-reviewer-identities.md).
+5. The worker and the reviewer act as two machine users, each with write
+   access and no admin rights. Their tokens have no `workflow` scope, so they
+   cannot change `.github/workflows/`. Why, and how these settings combine
+   into the review workflow: [agent-workflow.md](agent-workflow.md).
 
 Settings 1 and 2 were verified through the API. Settings 3 and 4, and the
 ruleset bypass list, are visible only to admins and were confirmed manually.
