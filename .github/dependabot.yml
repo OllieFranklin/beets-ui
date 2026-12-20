@@ -15,11 +15,24 @@ updates:
     cooldown: { default-days: 7 }
     groups:
       javascript: { patterns: ["*"] }
+    ignore:
+      # typescript-eslint 8.75 supports TypeScript <6.1, and the
+      # openapi-typescript peer override in pnpm-workspace.yaml allows ~6.0.
+      # Lift this only when both are widened.
+      - dependency-name: typescript
+        versions: [">= 6.1"]
+      # Must move with the Playwright image in Dockerfile; see the docker
+      # entry below. Bump both by hand in one PR.
+      - dependency-name: "@playwright/test"
 
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
+    ignore:
+      # The Playwright image tag must match @playwright/test (see Dockerfile
+      # and engineering/dependency-policy.md). Bump both by hand in one PR.
+      - dependency-name: playwright
 
   - package-ecosystem: github-actions
     directory: /
