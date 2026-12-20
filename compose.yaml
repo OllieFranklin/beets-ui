@@ -41,7 +41,7 @@ services:
     environment:
       BEETS_UI_API_PROXY_TARGET: http://backend:8000
     ports:
-      - "${BIND_ADDRESS:-127.0.0.1}:${DEV_PORT:-5173}:5173"
+      - "${BIND_ADDRESS:-127.0.0.1}:${DEV_PORT:-}:5173"
     depends_on:
       - backend
     develop:
@@ -63,7 +63,7 @@ services:
     <<: *app
     profiles: [prod]
     ports:
-      - "${BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8000}:8000"
+      - "${BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-}:8000"
 
   # Same image as `app`, reachable only on the project network.
   e2e-app:

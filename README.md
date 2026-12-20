@@ -37,9 +37,12 @@ Optionally, `cp .env.example .env` and adjust the values (see
 ## Development
 
 ```sh
-just dev    # backend + frontend with hot reload, http://localhost:5173
+just dev    # backend + frontend with hot reload; prints the address
+just ps     # this instance's containers and their addresses
 just stop   # stop this instance's containers
 ```
+
+Ctrl+C stops watching for changes; the stack keeps running until `just stop`.
 
 Edits under `backend/src` and `frontend/src` are synced into the containers and
 reloaded. Changes to dependencies or configuration trigger a rebuild.
@@ -59,7 +62,7 @@ Run `just` to list all recipes.
 
 ```sh
 just build  # build the image (named <project>-app)
-just prod   # run it detached on http://127.0.0.1:${APP_PORT:-8000}, wait for healthy
+just prod   # run it detached, wait for healthy, print its address
 just stop
 ```
 
@@ -68,33 +71,34 @@ user, and has a health check on `/api/health`.
 
 ## Running multiple instances
 
-Each checkout gets its own Compose project name (`beets-ui-<hash of path>`), so
-containers, networks and images never collide. Give each instance different
-host ports. For example, to run two production instances from one checkout:
+Run one instance per checkout or git worktree (for example
+`git worktree add` or `claude --worktree <name>`). Each gets its own Compose
+project name (`beets-ui-<hash of path>`), so containers, networks and images
+never collide. Unless `DEV_PORT` or `APP_PORT` is set, Docker publishes on a
+free port, so instances do not clash on ports either. `just dev` and
+`just prod` print the address, and `just ps` shows it later.
 
-```sh
-COMPOSE_PROJECT_NAME=beets-ui-a APP_PORT=8101 just prod
-COMPOSE_PROJECT_NAME=beets-ui-b APP_PORT=8102 just prod
-COMPOSE_PROJECT_NAME=beets-ui-a just stop   # instance b keeps running
-```
-
-In PowerShell, set the variables first, for example
-`$env:COMPOSE_PROJECT_NAME="beets-ui-a"; $env:APP_PORT="8101"; just prod`.
-For a long-lived checkout, put the values in its `.env`.
+For a stable address to bookmark, set `DEV_PORT=5173` and `APP_PORT=8000` in
+the `.env` of your main checkout. Worktrees do not get a copy of `.env`, so
+they stay on Docker-chosen ports, which are in the ephemeral range and never
+take yours. Two instances given the same fixed port fail at startup.
 
 `just test-e2e` always uses a throwaway project with no published ports, so it
 is safe to run while other instances are up.
 
 ## Configuration
 
-Instance settings are read from the environment or `.env` (see `.env.example`):
+Docker Compose reads instance settings from the environment or from this
+checkout's own `.env` (see `.env.example`):
 
-| Variable               | Default           | Purpose                                        |
-| ---------------------- | ----------------- | ---------------------------------------------- |
-| `COMPOSE_PROJECT_NAME` | derived from path | namespaces all Docker resources of an instance |
-| `BIND_ADDRESS`         | `127.0.0.1`       | host interface for published ports             |
-| `DEV_PORT`             | `5173`            | host port for `just dev`                       |
-| `APP_PORT`             | `8000`            | host port for `just prod`                      |
+| Variable       | Default                      | Purpose                            |
+| -------------- | ---------------------------- | ---------------------------------- |
+| `BIND_ADDRESS` | `127.0.0.1`                  | host interface for published ports |
+| `DEV_PORT`     | a free port chosen by Docker | host port for `just dev`           |
+| `APP_PORT`     | a free port chosen by Docker | host port for `just prod`          |
+
+The Compose project name is always derived from the checkout path, and `just`
+refuses to run if `COMPOSE_PROJECT_NAME` is set.
 
 The application image reads one variable, `BEETS_UI_STATIC_DIR` (set inside the
 image), which is the directory of built frontend assets.
@@ -106,8 +110,10 @@ image), which is the directory of built frontend assets.
   installing mise.
 - **`mise ERROR ... not trusted`:** run `mise trust` in the repository root.
 - **`failed to connect to the docker API`:** start Docker Desktop.
-- **`port is already allocated`:** another instance is using that port. Set
-  `DEV_PORT`/`APP_PORT` in `.env`.
+- **`port is already allocated`:** another instance is using that port.
+  Change or remove `DEV_PORT`/`APP_PORT` in `.env`.
+- **`COMPOSE_PROJECT_NAME is derived from the checkout path`:** remove
+  `COMPOSE_PROJECT_NAME` from `.env` and from the environment.
 - **`ERR_PNPM_..._MINIMUM_RELEASE_AGE` or uv `exclude-newer` resolution
   errors:** the version you asked for is less than 7 days old. See
   [engineering/dependency-policy.md](engineering/dependency-policy.md).

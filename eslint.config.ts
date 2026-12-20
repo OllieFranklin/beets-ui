@@ -14,6 +14,8 @@ export default defineConfig(
       "frontend/dist/",
       "e2e/test-results/",
       "e2e/playwright-report/",
+      // Claude Code worktrees: full checkouts of the repo, each checked in its own folder.
+      ".claude/worktrees/",
       // Python package: linted by Ruff.
       "backend/",
       // Generated from openapi.json by `just gen-api`; checked by `just check-api`.

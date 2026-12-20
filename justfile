@@ -4,12 +4,19 @@
 #   just check    fast feedback while implementing
 #   just verify   everything CI runs, before submitting changes
 
-set dotenv-load := true
 set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
-# Instances are isolated by Compose project name. Default: derived from this
-# checkout's path, so two checkouts never share containers or networks.
-export COMPOSE_PROJECT_NAME := env("COMPOSE_PROJECT_NAME", "beets-ui-" + replace_regex(sha256(justfile_directory()), '^(.{8}).*$', '$1'))
+# No `set dotenv-load`: just would also search parent directories, so a Claude
+# Code worktree (under .claude/worktrees/) would load the main checkout's .env
+# and its fixed ports. Docker Compose reads this checkout's own .env instead.
+dotenv := justfile_directory() / ".env"
+dotenv_text := if path_exists(dotenv) == "true" { read(dotenv) } else { "" }
+
+# Instances are isolated by Compose project name, always derived from this
+# checkout's path, so two checkouts or worktrees never share containers or
+# networks. Setting it is refused rather than silently ignored.
+# See engineering/architecture.md#instance-isolation.
+export COMPOSE_PROJECT_NAME := if env("COMPOSE_PROJECT_NAME", "") != "" { error("COMPOSE_PROJECT_NAME is derived from the checkout path: remove it from the environment") } else if dotenv_text =~ '(?m)^\s*(export\s+)?COMPOSE_PROJECT_NAME\s*=' { error("COMPOSE_PROJECT_NAME is derived from the checkout path: remove it from .env") } else { "beets-ui-" + replace_regex(sha256(justfile_directory()), '^(.{8}).*$', '$1') }
 
 # List recipes.
 default:
@@ -20,16 +27,26 @@ setup:
     pnpm install --frozen-lockfile
     uv sync --directory backend --locked
 
-# Ctrl+C exits non-zero (indistinguishable from a real failure on Windows), so
-# the exit code is kept but just's redundant failure message is suppressed.
-[doc("Run the development stack with hot reload (Ctrl+C to stop watching).")]
+# Starts detached so the published URL can be printed (unless DEV_PORT is
+# set, Docker picks a free port), then watches for changes. Ctrl+C exits
+# non-zero (indistinguishable from a real failure on Windows), so the exit code
+# is kept but just's redundant failure message is suppressed.
+[doc("Run the development stack, print its address and hot reload (Ctrl+C stops watching; just stop stops the stack).")]
 [no-exit-message]
 dev:
-    docker compose --profile dev up --build --watch
+    docker compose --profile dev up --build --detach --wait
+    @docker compose --profile dev ps frontend --format 'http://{{{{(index .Publishers 0).URL}}:{{{{(index .Publishers 0).PublishedPort}}'
+    docker compose --profile dev watch --no-up
 
-# Run the production image in the background and wait until it is healthy.
+# Run the production image in the background, wait until it is healthy and
+# print its URL.
 prod:
     docker compose --profile prod up --build --detach --wait
+    @docker compose --profile prod ps app --format 'http://{{{{(index .Publishers 0).URL}}:{{{{(index .Publishers 0).PublishedPort}}'
+
+# List this instance's containers and their published addresses.
+ps:
+    docker compose --profile dev --profile prod ps
 
 # Stop and remove this instance's containers and network.
 stop:
