@@ -114,13 +114,20 @@ running instance.
 - Every Docker resource is namespaced by the Compose project name. There are
   no `container_name`s, fixed network or volume names, or global image tags.
   Images are named `<project>-<service>`.
-- `just` exports `COMPOSE_PROJECT_NAME`. It comes from `.env` when set, and
-  otherwise is `beets-ui-` plus the first 8 hex digits of the SHA-256 of the
-  checkout path. Separate checkouts are therefore isolated by default, and
-  the name is stable across runs.
-- Published host ports (`DEV_PORT`, `APP_PORT`) and the bind address
-  (`BIND_ADDRESS`, default `127.0.0.1`) are configurable per instance.
-  Container ports are fixed: 8000 for the backend and prod, 5173 for Vite.
+- `just` exports `COMPOSE_PROJECT_NAME` as `beets-ui-` plus the first 8 hex
+  digits of the SHA-256 of the checkout path. Every checkout and git worktree
+  is therefore isolated, and the name is stable across runs. It cannot be
+  overridden: `just` refuses to run when `COMPOSE_PROJECT_NAME` is set,
+  because an override copied between checkouts (for example in `.env`) would
+  merge their instances, and silently ignoring it would hide that.
+- Unless `DEV_PORT` or `APP_PORT` is set, Docker publishes the entry point on
+  a free host port, so instances never clash on ports. `just dev` and
+  `just prod` print the address after start-up, and `just ps` lists it. A
+  fixed port is opt-in, for a stable address. The bind address is
+  `BIND_ADDRESS` (default `127.0.0.1`). Container ports are fixed: 8000 for
+  the backend and prod, 5173 for Vite.
+- `.env` is per checkout and is not copied into Claude Code worktrees
+  (`.worktreeinclude`), because a copied fixed port would clash.
 - Only the entry point is published. The dev backend is reachable only on the
   project network, through Vite's proxy.
 - `just test-e2e` runs in a fresh `beets-ui-e2e-<uuid>` project. Its app
@@ -131,7 +138,15 @@ running instance.
 
 Consequences and limitations:
 
-- Two checkouts can run `just dev` or `just prod` at once if their ports
-  differ. A port clash fails loudly at startup.
-- Plain `docker compose` commands (without `just`) fall back to the directory
-  name as the project name, unless `COMPOSE_PROJECT_NAME` is set in `.env`.
+- Any number of checkouts and worktrees can run `just dev` or `just prod` at
+  once. Two instances given the same fixed port fail loudly at startup.
+- Without a fixed port the address changes each time the container is
+  recreated: on every `just dev` or `just prod`, and when `just dev` rebuilds
+  the frontend after a dependency or Vite config change. `just ps` shows the
+  current address.
+- `just dev` starts the stack detached and then watches, so Ctrl+C stops
+  watching but leaves the stack running until `just stop`.
+- Plain `docker compose` commands (without `just`) use the directory name as
+  the project name, so they do not see the instance `just` started. Use the
+  `just` recipes, or pass `--project-name` with the name from
+  `just --evaluate COMPOSE_PROJECT_NAME`.

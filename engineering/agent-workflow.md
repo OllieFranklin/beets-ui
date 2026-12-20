@@ -80,6 +80,12 @@ Conventions, which the platform does not enforce:
   `git worktree` for the reviewer. Each folder has its own git-ignored
   `.claude/settings.local.json`, which sets `GH_TOKEN` and the git author and
   committer identity.
+- Claude Code worktrees (`claude --worktree <name>`, under
+  `.claude/worktrees/`) give one session its own checkout inside a role's
+  folder. `.worktreeinclude` copies the folder's `.claude/settings.local.json`
+  into each new worktree, so the session keeps the folder's account. Check
+  with `gh api user --jq .login`. `.env` is not copied; see
+  [architecture.md](architecture.md#instance-isolation).
 - Git fetches credentials through `gh auth git-credential`, so each agent
   session acts as its folder's account, while the owner's own terminals act as
   the owner.
