@@ -31,7 +31,7 @@ setup:
 dev:
     docker compose --profile dev up --build --detach --wait
     docker compose --profile dev port frontend 5173
-    docker compose --profile dev watch
+    docker compose --profile dev watch --no-up
 
 # Run the production image in the background, wait until it is healthy and
 # print its address.
