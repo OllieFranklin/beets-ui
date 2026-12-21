@@ -1,9 +1,14 @@
 """GET /api/tracks: the library adapter as seen by API clients."""
 
+import os
+import platform
 import sqlite3
-from contextlib import closing
+import subprocess
+from contextlib import closing, contextmanager
+lazy from collections.abc import Generator
 lazy from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from beets_ui.locations import Locations
@@ -105,6 +110,48 @@ def test_config_dir_that_is_a_file_is_503(tmp_path: Path) -> None:
     not_a_dir.write_text("", encoding="utf-8")
 
     response = _client(not_a_dir).get("/api/tracks")
+
+    assert response.status_code == 503
+    assert response.json()["error"] == "config_dir_not_found"
+
+
+_ICACLS = Path(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", "icacls.exe")
+
+
+@contextmanager
+def _unreadable(directory: Path) -> Generator[None]:
+    """Deny this process permission to list ``directory``, then restore it.
+
+    As when a host folder is mounted without permissions for the container's
+    user. Windows ignores POSIX modes, so there it adds a deny entry instead.
+    """
+    if platform.system() == "Windows":
+        user = f"{os.environ['USERDOMAIN']}\\{os.environ['USERNAME']}"
+        _ = subprocess.run(
+            [_ICACLS, directory, "/deny", f"{user}:(RD)"], check=True, capture_output=True
+        )
+        try:
+            yield
+        finally:
+            _ = subprocess.run(
+                [_ICACLS, directory, "/remove:d", user], check=True, capture_output=True
+            )
+    else:
+        directory.chmod(0)
+        try:
+            yield
+        finally:
+            directory.chmod(0o700)
+
+
+def test_config_dir_that_cannot_be_read_is_503_not_library_missing(tmp_path: Path) -> None:
+    config_dir = _config_dir(tmp_path)
+
+    with _unreadable(config_dir):
+        # Control: fails if permissions are not enforced, e.g. when run as root.
+        with pytest.raises(PermissionError):
+            _ = list(config_dir.iterdir())
+        response = _client(config_dir).get("/api/tracks")
 
     assert response.status_code == 503
     assert response.json()["error"] == "config_dir_not_found"

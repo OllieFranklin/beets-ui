@@ -187,11 +187,16 @@ downloads folder shared with other tools.
   failure has its own 503 error from `GET /api/tracks`:
   `config_dir_not_configured` (the variable is unset or empty),
   `config_dir_not_found` (the path does not exist, is not a directory, or
-  cannot be accessed) and `library_not_found` (no `library.db` in it).
-  `/api/health` does not depend on them.
+  cannot be listed) and `library_not_found` (no `library.db` in it).
+  `/api/health` does not depend on them. The folder is opened with
+  `os.scandir` rather than checked with `Path.is_dir()`: a host folder the
+  container's user cannot read still passes `is_dir()`, and the database
+  inside it would then look missing.
 - **In the image** the variables are fixed to `/config`, `/music` and
   `/inbox`, directories owned by the `beets-ui` user. The operator mounts a
-  host folder or volume onto each (`-v /srv/beets-ui/config:/config`). Fixed
+  host folder or volume onto each (`-v /srv/beets-ui/config:/config`).
+  Music and inbox can be mounted read-only (`:ro`) until a story writes to
+  them. Fixed
   container paths keep the absolute file paths Beets stores in its database
   valid whatever host folder is mounted. Without mounts the app starts, and
   `/api/tracks` reports `library_not_found`.
@@ -199,9 +204,16 @@ downloads folder shared with other tools.
   without mounts three anonymous volumes that `docker compose down` (and so
   `just stop` and `just test-e2e`) leaves behind.
 - **`just prod`** mounts each area from `CONFIG_HOST_DIR`, `MUSIC_HOST_DIR`
-  and `INBOX_HOST_DIR` when set in the checkout's `.env`, and otherwise from a
-  named volume namespaced by the Compose project. `e2e-app` mounts none, so
+  and `INBOX_HOST_DIR` when set in the checkout's `.env` (or the
+  environment), and otherwise from a named volume namespaced by the Compose
+  project. Music and inbox are mounted read-only. `e2e-app` mounts none, so
   end-to-end runs never see the owner's library.
+- Docker creates a missing bind-mount source, as root, so a mistyped host
+  folder would be mounted as a new empty folder. Compose's long syntax can
+  refuse that (`create_host_path: false`) but cannot fall back to a named
+  volume when the variable is unset. Instead `just prod` first runs
+  `engineering/check-host-dirs.ts`, which reads `docker compose config` and
+  fails, naming the folder, if a bind source is not an existing folder.
 
 Consequences and limitations:
 
@@ -211,6 +223,8 @@ Consequences and limitations:
   match `/music`. Rewriting them is a later story.
 - The named volumes `just prod` creates persist after `just stop` and after a
   worktree is removed; remove them with `docker volume rm`.
+- Only `just prod` checks host folders. Plain `docker compose up` still lets
+  Docker create a missing one.
 
 ## Production image
 

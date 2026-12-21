@@ -83,19 +83,22 @@ example the music can live on a NAS and the database on local disk:
 ```sh
 docker run -p 8000:8000 \
   -v /srv/beets-ui/config:/config \
-  -v /mnt/nas/music:/music \
-  -v ~/Downloads/music:/inbox \
+  -v /mnt/nas/music:/music:ro \
+  -v ~/Downloads/music:/inbox:ro \
   <image>
 ```
 
 beets-ui never creates a library: without `library.db` in `/config`,
 `/api/tracks` reports that the library is missing. The container runs as uid
 10001, which must be able to read and write the host folders; there is no
-user mapping yet.
+user mapping yet. Music and inbox are not used yet, so they can be mounted
+read-only.
 
 With `just prod`, set `CONFIG_HOST_DIR`, `MUSIC_HOST_DIR` and
-`INBOX_HOST_DIR` in `.env` to mount host folders. Each one left unset is a
-Docker volume belonging to this checkout, which `just stop` keeps.
+`INBOX_HOST_DIR` in `.env` to mount host folders (music and inbox
+read-only). `just prod` refuses to start if one of them does not exist, rather
+than letting Docker create it. Each one left unset is a Docker volume
+belonging to this checkout, which `just stop` keeps.
 
 ## Running multiple instances
 

@@ -103,7 +103,7 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
             )
         # Checked here so that a mistyped path is reported as such, and never
         # mistaken for an empty library. Nothing is created.
-        if not config_dir.is_dir():
+        if not _is_accessible_dir(config_dir):
             logger.warning("GET /api/tracks: no config directory at %s", config_dir)
             return _unavailable(
                 "config_dir_not_found",
@@ -121,6 +121,21 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
         app.mount("/", StaticFiles(directory=static_dir, html=True), name="frontend")
 
     return app
+
+
+def _is_accessible_dir(path: Path) -> bool:
+    """Whether ``path`` is a directory this process can open and list.
+
+    Opening it, rather than ``Path.is_dir()``, also catches a directory that
+    exists but cannot be read, such as a host folder mounted without
+    permissions for the container's user. Otherwise the database inside it
+    would look missing.
+    """
+    try:
+        with os.scandir(path):
+            return True
+    except OSError:
+        return False
 
 
 def _library_error_response(error: LibraryError) -> JSONResponse:
