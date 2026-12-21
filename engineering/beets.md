@@ -96,6 +96,27 @@ TestClient(app)`). Building a _new_ library (the test builder, the seeded
   file per migration, and skips empty tables. Backups are never pruned.
 - **Forward only.** A library a newer Beets wrote is neither migrated nor
   read: `library_newer_than_beets`.
+- **Migrations that depend on Beets config beets-ui does not give it.** Some
+  Beets migrations read the music folder or the user's Beets config, which
+  beets-ui does not pass to Beets yet. Each is decided explicitly:
+  - `relative_path` makes stored paths relative to the music folder. Without
+    one, Beets leaves absolute paths unchanged and still records the
+    migration as done, so they would never be made relative. While it is
+    pending and any `items/path` or `albums/artpath` is absolute (as Beets'
+    migration decides, with `os.path.isabs`), nothing is backed up or
+    migrated: `library_migration_unsupported`, naming the column. A later
+    story that maps a `beet` library's paths to `/music` lifts this. With no
+    absolute paths it runs.
+  - `multi_genre_field` splits `genre` into `genres` on `"; "`, `", "` and
+    `" / "`, and on a custom `lastgenre.separator` from the user's Beets
+    config, which beets-ui does not read. It runs anyway, and the server log
+    warns about it: a custom separator is rare, `lastgenre`'s default
+    (`", "`) is covered, and the backup undoes it. Genres split on a custom
+    separator stay one value, and `beet` would have split them.
+
+  A Beets upgrade that adds a migration should be checked for the same
+  dependence (see "Verifying a Beets upgrade").
+
 - **Failures** leave the app running and `/api/health` unaffected.
   `GET /api/tracks` then reports the failure until the app restarts:
   `library_backup_failed` (nothing was changed; for example the config folder
@@ -118,7 +139,8 @@ TestClient(app)`). Building a _new_ library (the test builder, the seeded
 ([data-locations.md](data-locations.md)) and maps the outcome to responses: 503
 `config_dir_not_configured`, 503 `config_dir_not_found`, 503
 `library_not_found`, 503 `library_schema_mismatch`, 503
-`library_newer_than_beets`, 503 `library_backup_failed`, 503
+`library_newer_than_beets`, 503 `library_migration_unsupported`, 503
+`library_backup_failed`, 503
 `library_migration_failed`, 503 `library_unreadable`, and 500
 `invalid_library_data` with `item_id` and `field` (each null when unknown). Messages never include a host path, which would reveal the host's
 filesystem layout to API clients; the full error is logged on the server.
@@ -132,6 +154,9 @@ configuration in the environment has no effect. The expected schema comes
 from the pinned Beets at runtime, so a Beets version that adds tables,
 columns or migrations has existing libraries migrated, after a backup, the
 next time the app starts; the startup tests in `test_api_tracks.py` pin that.
+Read each new data migration in Beets' `library/migrations.py`: if it
+depends on the music folder or on Beets config, decide whether it runs, as
+above, before bumping.
 
 Consequences and limitations:
 

@@ -18,6 +18,7 @@ from beets_ui.library import (
     LibraryBackupError,
     LibraryError,
     LibraryMigrationError,
+    LibraryMigrationUnsupportedError,
     LibraryNewerThanBeetsError,
     LibraryNotFoundError,
     LibrarySchemaMismatchError,
@@ -43,12 +44,13 @@ UnavailableReason = Literal[
     "library_not_found",
     "library_schema_mismatch",
     "library_newer_than_beets",
+    "library_migration_unsupported",
     "library_backup_failed",
     "library_migration_failed",
     "library_unreadable",
 ]
 
-type StartupFailure = LibraryBackupError | LibraryMigrationError
+type StartupFailure = LibraryMigrationUnsupportedError | LibraryBackupError | LibraryMigrationError
 
 
 class Health(BaseModel):
@@ -161,7 +163,11 @@ def migrate_on_startup(locations: Locations) -> StartupFailure | None:
         return None
     try:
         migrated = migrate_library(config_dir / LIBRARY_DATABASE)
-    except (LibraryBackupError, LibraryMigrationError) as error:
+    except (
+        LibraryMigrationUnsupportedError,
+        LibraryBackupError,
+        LibraryMigrationError,
+    ) as error:
         logger.exception("Startup: the library was not migrated")
         return error
     except LibraryError as error:
@@ -180,6 +186,8 @@ def migrate_on_startup(locations: Locations) -> StartupFailure | None:
             "; ".join(migrated.changes),
             migrated.backup,
         )
+        for warning in migrated.warnings:
+            logger.warning("Startup: %s", warning)
     return None
 
 
@@ -217,6 +225,13 @@ def _library_error_response(error: LibraryError) -> JSONResponse:
                 "library_schema_mismatch",
                 "The library cannot be opened without Beets changing it: "
                 + "; ".join(error.differences),
+            )
+        case LibraryMigrationUnsupportedError():
+            return _unavailable(
+                "library_migration_unsupported",
+                "The library needs a migration that beets-ui cannot run yet, so it was not "
+                + "changed: "
+                + "; ".join(error.reasons),
             )
         case LibraryBackupError():
             return _unavailable(

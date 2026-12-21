@@ -4,21 +4,50 @@ The only code that lets Beets change an existing library's schema. Reading
 (``reader.py``) never does. See ``engineering/beets.md``.
 """
 
+import os
 import sqlite3
 from contextlib import closing, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
-lazy from pathlib import Path
+from pathlib import Path
+
+from pydantic import TypeAdapter, ValidationError
 
 from beets_ui.library.beets_db import BEETS_VERSION, ScopedBeetsLibrary
 from beets_ui.library.errors import (
     LibraryBackupError,
     LibraryError,
     LibraryMigrationError,
+    LibraryMigrationUnsupportedError,
     LibrarySchemaMismatchError,
     LibraryUnreadableError,
 )
-from beets_ui.library.schema import pending_changes
+from beets_ui.library.schema import pending_changes, unrecorded_migration
+
+RELATIVE_PATH_MIGRATION = "relative_path"
+"""Beets' data migration that makes stored paths relative to the music folder.
+
+It needs that folder, which beets-ui does not give Beets yet. Without it,
+Beets leaves absolute paths unchanged and still records the migration as
+done, so they would never be made relative. Not run while there are any.
+"""
+
+_PATH_COLUMNS: dict[str, tuple[str, str]] = {
+    # table: (column, query). The column and table names are constants.
+    "items": ("path", "SELECT path FROM items WHERE path IS NOT NULL"),
+    "albums": ("artpath", "SELECT artpath FROM albums WHERE artpath IS NOT NULL"),
+}
+
+_PathValues = TypeAdapter(list[tuple[str | bytes]])
+_Flag = TypeAdapter(list[tuple[int]])
+
+_GENRE_MIGRATION = "multi_genre_field"
+"""Beets' data migration that splits ``genre`` into ``genres``.
+
+Beets splits on a ``lastgenre.separator`` from the user's Beets config as
+well as on its defaults. beets-ui does not read that config, so a custom
+separator is not used. Run anyway; see engineering/beets.md.
+"""
 
 
 @dataclass(frozen=True)
@@ -29,6 +58,8 @@ class Migrated:
     """What Beets changed, as reported before migrating."""
     backup: Path
     """The copy of the database taken before any change."""
+    warnings: tuple[str, ...]
+    """What the user should know about how Beets migrated it."""
 
 
 def migrate_library(path: Path) -> Migrated | None:
@@ -40,7 +71,9 @@ def migrate_library(path: Path) -> Migrated | None:
     library for writing, which creates missing tables, columns and indexes and
     runs unrecorded data migrations.
 
-    Raises :class:`LibraryBackupError` if the backup could not be written (the
+    Raises :class:`LibraryMigrationUnsupportedError`, before writing anything,
+    if a pending migration cannot be run correctly yet,
+    :class:`LibraryBackupError` if the backup could not be written (the
     library is then unchanged) and :class:`LibraryMigrationError` if Beets
     failed or left changes pending (the backup is kept). Raises the errors of
     :func:`~beets_ui.library.schema.pending_changes` unchanged, so a library a
@@ -49,6 +82,9 @@ def migrate_library(path: Path) -> Migrated | None:
     changes = pending_changes(path)
     if not changes:
         return None
+    unsupported = _unsupported(path, changes)
+    if unsupported:
+        raise LibraryMigrationUnsupportedError(path, unsupported)
     backup = _backup(path)
     try:
         ScopedBeetsLibrary(path, read_only=False).close()
@@ -63,7 +99,64 @@ def migrate_library(path: Path) -> Migrated | None:
         raise LibraryMigrationError(path, backup, type(error).__name__) from error
     if remaining:
         raise LibraryMigrationError(path, backup, "Beets left " + "; ".join(remaining))
-    return Migrated(changes=tuple(changes), backup=backup)
+    return Migrated(changes=tuple(changes), backup=backup, warnings=_warnings(changes))
+
+
+def _warnings(changes: list[str]) -> tuple[str, ...]:
+    genre_tables = [
+        table
+        for table in ("items", "albums")
+        if unrecorded_migration(_GENRE_MIGRATION, table) in changes
+    ]
+    if not genre_tables:
+        return ()
+    return (
+        f"Beets' {_GENRE_MIGRATION} migration split genres only on its default "
+        + "separators ('; ', ', ' and ' / '), not on a custom lastgenre separator "
+        + "from a beet config. If one was set, restore the backup to undo it.",
+    )
+
+
+def _unsupported(path: Path, changes: list[str]) -> list[str]:
+    """Why the pending ``changes`` cannot be made correctly yet; empty if they can.
+
+    Read over a read-only connection. Absolute paths are found as Beets'
+    relative-path migration finds them (``os.path.isabs``, on this platform).
+    """
+    pending = [
+        (table, column, query)
+        for table, (column, query) in _PATH_COLUMNS.items()
+        if unrecorded_migration(RELATIVE_PATH_MIGRATION, table) in changes
+    ]
+    if not pending:
+        return []
+    reasons: list[str] = []
+    uri = f"{path.absolute().as_uri()}?mode=ro"
+    try:
+        with closing(sqlite3.connect(uri, uri=True)) as conn:
+            for table, column, query in pending:
+                cursor = conn.cursor()
+                cursor.row_factory = None
+                [(has_column,)] = _Flag.validate_python(
+                    cursor.execute(
+                        "SELECT count(*) FROM pragma_table_info(?) WHERE name = ?",
+                        (table, column),
+                    ).fetchall()
+                )
+                if not has_column:
+                    continue
+                values = _PathValues.validate_python(cursor.execute(query).fetchall())
+                if any(value and Path(os.fsdecode(value)).is_absolute() for (value,) in values):
+                    reasons.append(
+                        f"{table}/{column} holds absolute paths, which Beets' "
+                        + f"{RELATIVE_PATH_MIGRATION} migration needs the music folder "
+                        + "to convert"
+                    )
+    except sqlite3.Error as error:
+        raise LibraryUnreadableError(path, str(error)) from error
+    except ValidationError as error:
+        raise LibraryUnreadableError(path, f"{error.error_count()} unexpected paths") from error
+    return reasons
 
 
 def _backup_name(database: Path, now: datetime) -> str:

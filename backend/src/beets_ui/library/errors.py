@@ -39,6 +39,21 @@ class LibraryNewerThanBeetsError(LibrarySchemaMismatchError):
     """
 
 
+class LibraryMigrationUnsupportedError(LibraryError):
+    """The library needs a migration that beets-ui cannot run correctly yet.
+
+    Nothing was backed up or migrated: the library is unchanged.
+    """
+
+    def __init__(self, path: Path, reasons: Sequence[str]) -> None:
+        self.path: Path = path
+        self.reasons: tuple[str, ...] = tuple(reasons)
+        super().__init__(
+            f"The library at {path} needs a migration beets-ui cannot run yet: "
+            + "; ".join(self.reasons)
+        )
+
+
 class LibraryBackupError(LibraryError):
     """The library needs migrating, but its backup could not be written.
 

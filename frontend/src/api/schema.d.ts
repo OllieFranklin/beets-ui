@@ -83,7 +83,7 @@ export interface components {
              * Error
              * @enum {string}
              */
-            error: "config_dir_not_configured" | "config_dir_not_found" | "library_not_found" | "library_schema_mismatch" | "library_newer_than_beets" | "library_backup_failed" | "library_migration_failed" | "library_unreadable";
+            error: "config_dir_not_configured" | "config_dir_not_found" | "library_not_found" | "library_schema_mismatch" | "library_newer_than_beets" | "library_migration_unsupported" | "library_backup_failed" | "library_migration_failed" | "library_unreadable";
             /** Message */
             message: string;
         };

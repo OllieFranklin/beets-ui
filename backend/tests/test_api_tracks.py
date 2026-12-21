@@ -267,7 +267,9 @@ def _backups(config_dir: Path) -> list[Path]:
     return sorted(config_dir.glob("library.db.*.bak"))
 
 
-def test_startup_migrates_an_older_library_after_backing_it_up(tmp_path: Path) -> None:
+def test_startup_migrates_an_older_library_after_backing_it_up(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     config_dir = _config_dir(tmp_path)
     database = config_dir / "library.db"
     _make_older(database)
@@ -275,6 +277,8 @@ def test_startup_migrates_an_older_library_after_backing_it_up(tmp_path: Path) -
 
     with _client(config_dir) as client:
         response = client.get("/api/tracks")
+
+    assert "split genres only on its default separators" in caplog.text
 
     assert response.status_code == 200
     assert response.json() == EXPECTED_TRACKS
@@ -397,3 +401,45 @@ def test_an_unexpected_migrations_table_does_not_stop_the_app_starting(tmp_path:
         ),
     }
     assert _snapshot(config_dir) == before
+
+
+def _forget_relative_path_migration(database: Path, item_path: bytes) -> None:
+    """As in a library from a Beets that stored absolute paths."""
+    with closing(sqlite3.connect(database)) as conn:
+        _ = conn.execute("UPDATE items SET path = ? WHERE id = 1", (item_path,))
+        _ = conn.execute("DELETE FROM migrations WHERE name = 'relative_path'")
+        conn.commit()
+
+
+def test_startup_refuses_to_make_absolute_paths_relative_without_a_music_dir(
+    tmp_path: Path,
+) -> None:
+    config_dir = _config_dir(tmp_path)
+    absolute = os.fsencode(tmp_path / "music" / "Hey Jude.mp3")
+    _forget_relative_path_migration(config_dir / "library.db", absolute)
+    before = _snapshot(config_dir)
+
+    with _client(config_dir) as client:
+        response = client.get("/api/tracks")
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "error": "library_migration_unsupported",
+        "message": (
+            "The library needs a migration that beets-ui cannot run yet, so it was not "
+            "changed: items/path holds absolute paths, which Beets' relative_path "
+            "migration needs the music folder to convert"
+        ),
+    }
+    assert _snapshot(config_dir) == before
+
+
+def test_startup_runs_the_path_migration_when_no_path_is_absolute(tmp_path: Path) -> None:
+    config_dir = _config_dir(tmp_path)
+    _forget_relative_path_migration(config_dir / "library.db", b"Hey Jude.mp3")
+
+    with _client(config_dir) as client:
+        response = client.get("/api/tracks")
+
+    assert response.status_code == 200
+    assert len(_backups(config_dir)) == 1

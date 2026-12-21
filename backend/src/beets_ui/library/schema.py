@@ -57,6 +57,12 @@ def _entries(kind: str, entries: Set[tuple[str, str]]) -> list[str]:
     return [f"{kind} {'/'.join(entry)}" for entry in sorted(entries)]
 
 
+def unrecorded_migration(name: str, table: str) -> str:
+    """How :func:`pending_changes` lists data migration ``name`` on ``table``."""
+    [entry] = _entries("unrecorded migration", {(name, table)})
+    return entry
+
+
 def _query(conn: sqlite3.Connection, sql: str) -> list[object]:
     cursor = conn.cursor()
     cursor.row_factory = None
