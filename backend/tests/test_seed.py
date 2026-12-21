@@ -1,0 +1,68 @@
+"""The demo library that development and end-to-end stacks are seeded with."""
+
+lazy from pathlib import Path
+
+import pytest
+
+from beets_ui.library import Track, open_library
+from tests.library_builder import TrackSpec, build_library
+from tests.seed import DEMO_TRACKS, seed
+
+
+def _tracks(config_dir: Path) -> list[Track]:
+    with open_library(config_dir / "library.db") as library:
+        return library.tracks()
+
+
+def _as_spec(track: Track) -> TrackSpec:
+    return TrackSpec(
+        title=track.title or "",
+        artist=track.artist or "",
+        album=track.album or "",
+        length=track.length,
+    )
+
+
+def test_seeds_the_demo_tracks_into_an_empty_config_dir(tmp_path: Path) -> None:
+    assert seed(tmp_path, replace=False)
+
+    assert [_as_spec(track) for track in _tracks(tmp_path)] == list(DEMO_TRACKS)
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["library.db"]
+
+
+def test_the_demo_library_has_several_albums_a_non_ascii_title_and_a_missing_field(
+    tmp_path: Path,
+) -> None:
+    seed(tmp_path, replace=False)
+    tracks = _tracks(tmp_path)
+
+    assert len({track.album for track in tracks if track.album is not None}) >= 3
+    assert any(track.title is not None and not track.title.isascii() for track in tracks)
+    assert any(track.album is None for track in tracks)
+
+
+def test_keeps_an_existing_library(tmp_path: Path) -> None:
+    build_library(tmp_path / "library.db", [TrackSpec(title="Mine")])
+    before = (tmp_path / "library.db").read_bytes()
+
+    assert not seed(tmp_path, replace=False)
+
+    assert (tmp_path / "library.db").read_bytes() == before
+
+
+def test_replace_restores_the_demo_library(tmp_path: Path) -> None:
+    build_library(tmp_path / "library.db", [TrackSpec(title="Mine")])
+
+    assert seed(tmp_path, replace=True)
+
+    assert [_as_spec(track) for track in _tracks(tmp_path)] == list(DEMO_TRACKS)
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["library.db"]
+
+
+def test_a_missing_config_dir_is_refused_and_not_created(tmp_path: Path) -> None:
+    missing = tmp_path / "config"
+
+    with pytest.raises(NotADirectoryError):
+        seed(missing, replace=False)
+
+    assert not missing.exists()

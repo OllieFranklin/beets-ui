@@ -44,6 +44,14 @@ On Windows, `just` runs recipes in PowerShell, because `sh` is not reliably on
 the `PATH` there. Recipes are kept to one tool invocation per line so that they
 behave the same in both shells. Only `test-e2e` needs per-OS variants.
 
+## Instance recipes
+
+`dev`, `prod`, `ps`, `stop` and `reseed` act on this checkout's own Compose
+project ([architecture.md](architecture.md#instance-isolation)). `reseed`
+replaces the development library with a fresh demo library
+([architecture.md](architecture.md#seeded-libraries)). It is the only recipe
+that deletes data, and only that volume's library. `stop` keeps volumes.
+
 ## The gate
 
 - `just check` is the fast gate for use while working: lint, suppression

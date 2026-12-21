@@ -37,12 +37,17 @@ Optionally, `cp .env.example .env` and adjust the values (see
 ## Development
 
 ```sh
-just dev    # backend + frontend with hot reload; prints the address
-just ps     # this instance's containers and their addresses
-just stop   # stop this instance's containers
+just dev     # backend + frontend with hot reload; prints the address
+just ps      # this instance's containers and their addresses
+just stop    # stop this instance's containers
+just reseed  # replace this instance's library with a fresh demo library
 ```
 
 Ctrl+C stops watching for changes; the stack keeps running until `just stop`.
+
+The development backend reads a small demo library (defined in
+`backend/tests/seed.py`), seeded into this instance's own Docker volume on
+first start. It persists across restarts until `just reseed`.
 
 Edits under `backend/src` and `frontend/src` are synced into the containers and
 reloaded. Changes to dependencies or configuration trigger a rebuild.

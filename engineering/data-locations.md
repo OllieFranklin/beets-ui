@@ -48,8 +48,10 @@ downloads folder shared with other tools.
 - **`just prod`** mounts each area from `CONFIG_HOST_DIR`, `MUSIC_HOST_DIR`
   and `INBOX_HOST_DIR` when set in the checkout's `.env` (or the
   environment), and otherwise from a named volume namespaced by the Compose
-  project. Music and inbox are mounted read-only. `e2e-app` mounts none, so
-  end-to-end runs never see the owner's library.
+  project. Music and inbox are mounted read-only. `just dev` and `e2e-app`
+  mount none of these: they read a seeded demo library from a volume of
+  their own ([architecture.md](architecture.md#seeded-libraries)), so they
+  never see the owner's library, and `just prod` never sees the demo one.
 - Docker creates a missing bind-mount source, as root, so a mistyped host
   folder would be mounted as a new empty folder. Compose's long syntax can
   refuse that (`create_host_path: false`) but cannot fall back to a named
