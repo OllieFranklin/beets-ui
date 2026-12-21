@@ -40,31 +40,39 @@ backup first. The config, music and inbox folders these build on are in
 ### Import
 
 The core of beets-ui: importing new music from the inbox, with tagging. It
-follows `beet import`. You start an import on purpose, albums come one at a
-time, and each is saved to the library when you apply it, then reviewed with
-keep, edit or undo. The flow, what happens underneath and the decisions are in
-[docs/design/import.md](docs/design/import.md).
+follows `beet import`. You choose albums from the inbox on purpose, and they
+come one at a time in Beets' order. For each album you first choose which
+release it is, then add it to the library, and then review every tag, fix
+anything, and keep or remove it. The flow, what happens underneath and the
+decisions are in [docs/design/import.md](docs/design/import.md).
 
-Roughly 17 stories, in this order:
+Roughly 20 stories, in this order:
 
 1. **Foundations (2):**
    - a fixed Beets config owned by beets-ui, with paths from the mounted
      folders
    - generated audio files for tests, and a fake metadata source
 2. **Core import (6):**
-   - import a folder as-is: the write path, one import at a time
-   - autotagging with decisions (apply, skip, as-is, abort). This first story
-     also proves the pause mechanism, so it is the spike.
-   - match detail: the tag diff, the file-to-track mapping and the score
-     explanation
-   - search, enter a release ID, rescan
-   - duplicates
-   - editing tags before applying
-3. **Review and progress (3):**
-   - review after saving, with keep and undo
+   - import one album with its own tags: the write path, one import at a time
+   - autotagging with decisions (add to library, skip or cancel, own tags,
+     stop). This first story also proves the pause mechanism, so it is the
+     spike.
+   - match detail: what the release sets, the file-to-track mapping and the
+     score explanation
+   - search or release ID, and rescan
+   - duplicates, decided before adding if the spike shows it can be done
+   - editing the files' own tags before adding them
+3. **Choosing albums (2):**
+   - the inbox as albums, using Beets' own grouping
+   - importing several albums in one import, including dropping albums you
+     didn't choose
+4. **Review and progress (5):**
+   - review after saving, with keep and remove
+   - editing any tag in the review, and looking up lyrics and art again
    - holding the next album until the review is finished
-   - live progress for each step
-4. **Plugins (5):**
+   - live progress while saving, and the position in a several-album import
+   - the end of an import, with importing again
+5. **Plugins (5):**
    - running plugins safely, plus `fromfilename`, `zero`, `scrub` and
      `titlecase`
    - `fetchart` and `embedart`
