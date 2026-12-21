@@ -13,6 +13,7 @@ See engineering/architecture.md#seeded-libraries.
 """
 
 import sys
+import tempfile
 from pathlib import Path
 
 from beets_ui.locations import LIBRARY_DATABASE
@@ -33,9 +34,11 @@ DEMO_TRACKS = (
 def seed(config_dir: Path, *, replace: bool) -> bool:
     """Put the demo library in ``config_dir``. Return whether it was written.
 
-    The library is built next to its final name and then renamed over it, so
-    an interrupted run never leaves a partial library behind. ``config_dir``
-    must exist: like the app, seeding never creates a config area.
+    The library is built in a staging directory of its own inside
+    ``config_dir``, and then renamed over the final name. An interrupted run never leaves a partial
+    library, and concurrent runs never share a staging file or its SQLite
+    journal. ``config_dir`` must exist: like the app, seeding never creates
+    a config area.
     """
     if not config_dir.is_dir():
         msg = f"{config_dir} is not a directory"
@@ -43,10 +46,13 @@ def seed(config_dir: Path, *, replace: bool) -> bool:
     database = config_dir / LIBRARY_DATABASE
     if database.exists() and not replace:
         return False
-    staging = config_dir / f".{LIBRARY_DATABASE}.seeding"
-    staging.unlink(missing_ok=True)
-    build_library(staging, DEMO_TRACKS)
-    staging.replace(database)
+    # A directory, not mkstemp: SQLite then creates the file with the usual
+    # permissions, which the app's own user needs to read it, and removing
+    # the directory also removes any journal SQLite left in it.
+    with tempfile.TemporaryDirectory(prefix=".seeding-", dir=config_dir) as staging_dir:
+        staging = Path(staging_dir) / LIBRARY_DATABASE
+        build_library(staging, DEMO_TRACKS)
+        staging.replace(database)
     return True
 
 

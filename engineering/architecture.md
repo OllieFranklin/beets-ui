@@ -96,9 +96,10 @@ real data can be seen and tested with no setup.
   `e2e/tests/library.spec.ts` checks the same tracks through the API.
 - **The `seed` service** (profiles `dev` and `e2e`, `backend-dev` image)
   runs `python -m tests.seed /config` and exits. It writes `library.db`
-  into the project's `seeded-config` volume only if there is none, building
-  it under a temporary name and renaming it, so an interrupted run leaves no
-  partial library. The dev `backend` and `e2e-app` mount that volume as
+  into the project's `seeded-config` volume only if there is none. Each run
+  builds it in a staging directory of its own and renames it into place, so an
+  interrupted or concurrent run (`just reseed` while `just dev` starts)
+  leaves no partial library. The dev `backend` and `e2e-app` mount that volume as
   `/config` and start only after `seed` succeeds.
 - **Development.** The library persists across `just dev` and `just stop`.
   `just reseed` replaces it with a fresh copy (`--replace`); the running
@@ -118,6 +119,13 @@ Consequences and limitations:
 - The seeded library is written by root in the `backend-dev` image. The
   `prod` image's user (uid 10001) in `e2e-app` can read it but not write to
   the volume; a story that writes to the config area must change that.
+- `just dev` relies on `docker compose up --wait` accepting the exited
+  `seed` container as a `service_completed_successfully` dependency.
+  Compose v2.40.3 does; some Compose releases have made `--wait` fail on a
+  container that exited 0. No Compose version is pinned, and CI does not run
+  `just dev`, so a Compose that fails this is not caught.
+- A run killed outright (not interrupted by an error) leaves a hidden
+  `.seeding-*` directory in the volume. It is never read.
 - A dev library left by an older Beets version is refused
   (`library_schema_mismatch`) after a Beets upgrade, until `just reseed`.
 - The `seeded-config` volume outlives `just stop` and the worktree. Remove it

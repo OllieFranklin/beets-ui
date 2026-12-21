@@ -1,5 +1,6 @@
 """The demo library that development and end-to-end stacks are seeded with."""
 
+from concurrent.futures import ThreadPoolExecutor
 lazy from pathlib import Path
 
 import pytest
@@ -55,6 +56,16 @@ def test_replace_restores_the_demo_library(tmp_path: Path) -> None:
 
     assert seed(tmp_path, replace=True)
 
+    assert [_as_spec(track) for track in _tracks(tmp_path)] == list(DEMO_TRACKS)
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["library.db"]
+
+
+def test_concurrent_seeds_each_leave_the_demo_library(tmp_path: Path) -> None:
+    """For example `just reseed` while `just dev` is starting its seed."""
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        runs = [pool.submit(seed, tmp_path, replace=True) for _ in range(4)]
+
+    assert [run.result() for run in runs] == [True] * 4
     assert [_as_spec(track) for track in _tracks(tmp_path)] == list(DEMO_TRACKS)
     assert sorted(path.name for path in tmp_path.iterdir()) == ["library.db"]
 
