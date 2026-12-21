@@ -14,7 +14,8 @@ backend port is exposed separately.
   on `/api/health`. Uvicorn runs as PID 1 in exec form, so SIGTERM triggers a
   graceful shutdown.
 - It is configured by environment variables only, and depends on no
-  Compose-only services.
+  Compose-only services. Its data lives in mounted folders
+  ([data-locations.md](data-locations.md)).
 
 Consequences and limitations:
 
@@ -28,8 +29,7 @@ Consequences and limitations:
 Deferred until there is a requirement:
 
 - the image release workflow, registry, versioning and multi-arch builds;
-- the user-facing volume layout (`/config`, `/music`) and PUID/PGID user
-  mapping.
+- PUID/PGID user mapping.
 
 ## Image size
 

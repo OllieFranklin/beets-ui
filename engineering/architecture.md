@@ -4,8 +4,9 @@ What the application is built from and how it runs in development. Read this
 before changing the technology stack, the API layer, the development
 environment, `compose.yaml`, or how instances are run side by side.
 
-How beets-ui uses Beets is in [beets.md](beets.md), and the production image
-is in [production-image.md](production-image.md).
+How beets-ui uses Beets is in [beets.md](beets.md), where it keeps its data
+is in [data-locations.md](data-locations.md), and the production image is in
+[production-image.md](production-image.md).
 
 ## Technology stack
 
@@ -112,8 +113,10 @@ running instance.
 - `just test-e2e` runs in a fresh `beets-ui-e2e-<uuid>` project. Its app
   service (`e2e-app`) publishes no ports, and the recipe removes its
   containers, network and images afterwards, including on failure.
-- There is no persistent state yet. Future Beets library or music mounts must
-  be explicit per-instance configuration, never implicit host paths.
+- State lives only in the data areas ([data-locations.md](data-locations.md)).
+  `just prod` mounts a host folder only when the checkout's own `.env` names
+  it; otherwise each area is a volume namespaced by the project. Host paths
+  are never implicit.
 
 Consequences and limitations:
 

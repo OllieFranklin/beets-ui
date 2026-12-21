@@ -59,11 +59,20 @@ services:
         - action: rebuild
           path: ./pnpm-lock.yaml
 
+  # Each data area is a host folder when its variable is set (in .env), and
+  # otherwise this instance's own named volume. `just prod` refuses a host
+  # folder that does not exist, because Docker would create it. Music and
+  # inbox are read-only until a story writes to them. e2e-app mounts none of
+  # them, so end-to-end runs never see the owner's library.
   app:
     <<: *app
     profiles: [prod]
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-}:8000"
+    volumes:
+      - "${CONFIG_HOST_DIR:-config}:/config"
+      - "${MUSIC_HOST_DIR:-music}:/music:ro"
+      - "${INBOX_HOST_DIR:-inbox}:/inbox:ro"
 
   # Same image as `app`, reachable only on the project network.
   e2e-app:
@@ -83,3 +92,9 @@ services:
     depends_on:
       e2e-app:
         condition: service_healthy
+
+# Named without a fixed `name:`, so Compose prefixes each with the project name.
+volumes:
+  config:
+  music:
+  inbox:

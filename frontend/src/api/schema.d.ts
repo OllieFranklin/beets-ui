@@ -76,14 +76,14 @@ export interface components {
          * LibraryUnavailable
          * @description The library cannot be opened. Nothing about its contents is known.
          *
-         *     Messages never include the library's path; it is logged on the server.
+         *     Messages never include a host path; it is logged on the server.
          */
         LibraryUnavailable: {
             /**
              * Error
              * @enum {string}
              */
-            error: "library_not_configured" | "library_not_found" | "library_schema_mismatch" | "library_unreadable";
+            error: "config_dir_not_configured" | "config_dir_not_found" | "library_not_found" | "library_schema_mismatch" | "library_unreadable";
             /** Message */
             message: string;
         };

@@ -63,13 +63,13 @@ Trust rules:
   held past SQLite's 5 s timeout, a corrupt file, a journal left by a crashed
   writer) becomes `LibraryUnreadableError`.
 
-`GET /api/tracks` maps these errors to responses: 503 `library_not_configured`
-when `BEETS_UI_LIBRARY` is unset, 503 `library_not_found`, 503
-`library_schema_mismatch`, 503 `library_unreadable`, and 500
-`invalid_library_data` with `item_id` and `field` (each null when unknown).
-Messages never include the library's path, which would reveal the host's
+`GET /api/tracks` opens the library database in the config area
+([data-locations.md](data-locations.md)) and maps the outcome to responses: 503
+`config_dir_not_configured`, 503 `config_dir_not_found`, 503
+`library_not_found`, 503 `library_schema_mismatch`, 503 `library_unreadable`,
+and 500 `invalid_library_data` with `item_id` and `field` (each null when
+unknown). Messages never include a host path, which would reveal the host's
 filesystem layout to API clients; the full error is logged on the server.
-`BEETS_UI_LIBRARY` is a stopgap until the configurable data folder.
 
 Verifying a Beets upgrade: bump the pin, run `just verify`, and read the
 adapter's tests. They pin the behaviour relied on: opening leaves the file

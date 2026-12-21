@@ -128,6 +128,10 @@ Intentional exclusions:
   runs fixed scripts in a fresh interpreter with a controlled environment,
   the only way to show that Beets' lazily read global configuration ignores
   the environment. No untrusted input reaches the command.
+- `S603` is also allowed in `tests/test_api_tracks.py`. On Windows, which
+  ignores POSIX modes, it runs `icacls` by absolute path with fixed arguments
+  to make a temporary folder unreadable, the only standard-library way to test
+  an unreadable config folder there. No untrusted input reaches the command.
 - Pylint conventions and refactoring families (`PLC`, `PLR`), docstring rules
   (`D`) and complexity limits are not enabled. They are style or architecture
   preferences, not correctness checks. Reconsider them when real code shows a

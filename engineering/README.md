@@ -14,6 +14,7 @@ The [constitution](../CONSTITUTION.md) is the authoritative policy, and
 | [agents/reviewer.md](agents/reviewer.md)       | you are the reviewer, before reviewing a PR                                                             |
 | [agent-workflow.md](agent-workflow.md)         | changing the PR workflow, roles, tokens, local agent setup or the ruleset                               |
 | [architecture.md](architecture.md)             | changing the stack, the API contract, the development environment, `compose.yaml` or instance isolation |
+| [data-locations.md](data-locations.md)         | changing where data lives: the data areas and their variables, their mounts, or host-folder checks      |
 | [beets.md](beets.md)                           | changing the library adapter, the Beets version or Beets configuration                                  |
 | [production-image.md](production-image.md)     | changing the `prod` or `prod-runtime` stages of `Dockerfile`, or how the image is distributed           |
 | [toolchain.md](toolchain.md)                   | changing a tool version, a `just` recipe or CI                                                          |
