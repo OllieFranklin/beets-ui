@@ -38,6 +38,11 @@ dev:
     @docker compose --profile dev ps frontend --format 'http://{{{{(index .Publishers 0).URL}}:{{{{(index .Publishers 0).PublishedPort}}'
     docker compose --profile dev watch --no-up
 
+# Replace this instance's development library with a fresh demo library. A
+# running `just dev` stack reads the new one on its next request.
+reseed:
+    docker compose --profile dev run --build --rm seed --replace /config
+
 # Run the production image in the background, wait until it is healthy and
 # print its URL. Refuses a host folder from .env that does not exist, which
 # Docker would otherwise create (engineering/data-locations.md).
@@ -50,7 +55,8 @@ prod:
 ps:
     docker compose --profile dev --profile prod ps
 
-# Stop and remove this instance's containers and network.
+# Stop and remove this instance's containers and network. Volumes, and so the
+# development library and `just prod`'s data, are kept.
 stop:
     docker compose --profile dev --profile prod down --remove-orphans
 
@@ -100,14 +106,16 @@ audit:
 build:
     docker compose --profile prod build app
 
-# Browser acceptance tests against the production image, in a throwaway
-# Compose project with no published ports. Safe alongside running instances.
+# Browser acceptance tests against the production image, on a freshly seeded
+# library, in a throwaway Compose project with no published ports. Safe
+# alongside running instances. Its containers, network, images and volumes
+# are removed afterwards, also on failure.
 [unix]
 [script("bash")]
 test-e2e:
     set -euo pipefail
     project="beets-ui-e2e-{{ uuid() }}"
-    trap 'docker compose --project-name "$project" --profile e2e down --remove-orphans --rmi local' EXIT
+    trap 'docker compose --project-name "$project" --profile e2e down --remove-orphans --rmi local --volumes' EXIT
     docker compose --project-name "$project" --profile e2e run --build --rm e2e
 
 [windows]
@@ -119,7 +127,7 @@ test-e2e:
         docker compose --project-name $project --profile e2e run --build --rm e2e
         $code = $LASTEXITCODE
     } finally {
-        docker compose --project-name $project --profile e2e down --remove-orphans --rmi local
+        docker compose --project-name $project --profile e2e down --remove-orphans --rmi local --volumes
     }
     exit $code
 

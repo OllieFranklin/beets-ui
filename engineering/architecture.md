@@ -79,6 +79,60 @@ Hot reload uses `docker compose watch` (file sync), not bind mounts. File
 events from bind mounts are unreliable on Docker Desktop for Windows, and
 avoiding bind mounts keeps host filesystem access out of the containers.
 
+The dev backend reads a demo library from its config area, a volume of its
+own ([Seeded libraries](#seeded-libraries)).
+
+## Seeded libraries
+
+`just dev` and `just test-e2e` each run on a small, known Beets library, so
+real data can be seen and tested with no setup.
+
+- **One definition.** `DEMO_TRACKS` in `backend/tests/seed.py` describes the
+  demo library: a few albums, a non-ASCII title and a track with no album.
+  It is built with `tests/library_builder.py`, the builder the tests use, so
+  there is one way to build a library. Its schema is whatever the pinned
+  Beets version writes ([beets.md](beets.md)); no database file is
+  committed. `tests/test_seed.py` checks the library it builds, and
+  `e2e/tests/library.spec.ts` checks the same tracks through the API.
+- **The `seed` service** (profiles `dev` and `e2e`, `backend-dev` image)
+  runs `python -m tests.seed /config` and exits. It writes `library.db`
+  into the project's `seeded-config` volume only if there is none. Each run
+  builds it in a staging directory of its own and renames it into place, so an
+  interrupted or concurrent run (`just reseed` while `just dev` starts)
+  leaves no partial library. The dev `backend` and `e2e-app` mount that volume as
+  `/config` and start only after `seed` succeeds.
+- **Development.** The library persists across `just dev` and `just stop`.
+  `just reseed` replaces it with a fresh copy (`--replace`); the running
+  backend sees it on the next request, since it opens the library per
+  request. Nothing is written to the host filesystem.
+- **End-to-end.** Each run's project has its own new `seeded-config`
+  volume, removed with the project afterwards, including on failure.
+- **Never in production.** Seeding code lives under `backend/tests/`, and the
+  `prod` image contains only `backend/src`, so it cannot seed; the app itself
+  never creates a library ([data-locations.md](data-locations.md)). The
+  `prod` profile mounts the `config` volume, never `seeded-config`, so a dev
+  library does not appear in `just prod`. This is enforced by the image
+  contents and `compose.yaml`; no test checks it.
+
+Consequences and limitations:
+
+- The seeded library is written by root in the `backend-dev` image. The
+  `prod` image's user (uid 10001) in `e2e-app` can read it but not write to
+  the volume; a story that writes to the config area must change that.
+- `just dev` relies on `docker compose up --wait` accepting the exited
+  `seed` container as a `service_completed_successfully` dependency.
+  Compose v2.40.3 does; some Compose releases have made `--wait` fail on a
+  container that exited 0. No Compose version is pinned, and CI does not run
+  `just dev`, so a Compose that fails this is not caught.
+- A run killed outright (not interrupted by an error) leaves a hidden
+  `.seeding-*` directory in the volume. It is never read.
+- A dev library left by an older Beets version is refused
+  (`library_schema_mismatch`) after a Beets upgrade, until `just reseed`.
+- The `seeded-config` volume outlives `just stop` and the worktree. Remove it
+  with `docker volume rm <project>_seeded-config`.
+- The demo library has no audio files, and the music and inbox areas are not
+  seeded.
+
 ## Instance isolation
 
 Several instances must be able to run on one host at once (different
@@ -112,11 +166,14 @@ running instance.
   project network, through Vite's proxy.
 - `just test-e2e` runs in a fresh `beets-ui-e2e-<uuid>` project. Its app
   service (`e2e-app`) publishes no ports, and the recipe removes its
-  containers, network and images afterwards, including on failure.
+  containers, network, images and volumes afterwards, including on failure.
 - State lives only in the data areas ([data-locations.md](data-locations.md)).
   `just prod` mounts a host folder only when the checkout's own `.env` names
   it; otherwise each area is a volume namespaced by the project. Host paths
-  are never implicit.
+  are never implicit. The dev and end-to-end libraries are in a separate
+  volume, also namespaced by the project
+  ([Seeded libraries](#seeded-libraries)), so a library belongs to exactly
+  one instance.
 
 Consequences and limitations:
 
