@@ -8,7 +8,8 @@ keeps only what is still to come.
 
 Beets details were checked against the Beets 2.15.0 source, the version
 beets-ui pins. How beets-ui reads the library today is in
-[architecture.md](../../engineering/architecture.md#beets-integration).
+[beets.md](../../engineering/beets.md), and where it keeps its config, music
+and inbox is in [data-locations.md](../../engineering/data-locations.md).
 
 ## What we decided
 
@@ -255,7 +256,12 @@ last two snapshots. Both are in [ROADMAP.md](../../ROADMAP.md#later).
 4. `chroma` working inside the web server.
 5. `autobpm` needs `librosa`, which needs `numba`. These may have no build for
    Python 3.15 yet. If so, drop `autobpm` for now.
-6. Synced lyrics: during an import, `lyrics` saves the LRC text to the database
+6. Where the fixed Beets config lives: committed in the repo and built into the
+   image, or the Beets config file that
+   [data-locations.md](../../engineering/data-locations.md) reserves in the
+   config folder, where the operator could edit it. The owner wants no
+   settings page for now, but has not decided between these two.
+7. Synced lyrics: during an import, `lyrics` saves the LRC text to the database
    but doesn't write the separate synced-lyrics tag (SYLT). Only its own
    command does that. Check what ends up in the files compared with what
    `beet import` produces today.

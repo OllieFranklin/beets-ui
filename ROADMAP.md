@@ -25,20 +25,15 @@ each story teaches us more.
 
 ## Now
 
-### Library locations and lifecycle
+### Library lifecycle
 
-Give beets-ui explicit, separately mounted folders for its config and
-database, its music and its import inbox. Give every development and
-end-to-end instance its own seeded library. Bring a library up to date with
-the pinned Beets version at startup, taking a backup first.
+Give every development and end-to-end instance its own seeded library, and
+bring a library up to date with the pinned Beets version at startup, taking a
+backup first. The config, music and inbox folders these build on are in
+[data-locations.md](engineering/data-locations.md).
 
-- #19: separate config, music and inbox folders (PR #24)
 - #20: a seeded library for each instance
 - #22: migrate the library on startup, after a backup
-
-### Engineering documentation structure
-
-- #26: split engineering documents by subject, with a size check (PR #27)
 
 ## Next
 
@@ -109,7 +104,7 @@ Not committed and not sized.
 - Switching from `beet`: pointing beets-ui at an existing library and its
   config.
 - Releasing the image: workflow, registry, versioning and multi-arch builds
-  (deferred in [architecture.md](engineering/architecture.md)).
+  (deferred in [production-image.md](engineering/production-image.md)).
 
 ## Not doing
 
