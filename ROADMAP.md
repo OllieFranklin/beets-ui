@@ -1,0 +1,131 @@
+# Roadmap
+
+Where beets-ui is going: the current plan, grouped into themes. Like the
+engineering documents, it describes the plan as it is now, and git history
+holds how it changed.
+
+## How this works
+
+- **This file holds the direction.** Themes are listed under Now, Next and
+  Later. Each has a goal, its key decisions (or a link to a design note in
+  [docs/design/](docs/design/)), a rough size and its open questions.
+- **GitHub issues hold the work.** Only stories that are ready to implement
+  become issues, about three to five at a time, written to the standard of
+  #18–#22 and endorsed by the owner. When the ready ones run low, the next
+  stories are written from this file. Bugs and small chores go straight into
+  issues.
+- **Ideas go under [Ideas](#ideas)**, one line each, not as placeholder
+  issues.
+- **A planning decision changes this file in a PR**, together with any design
+  note it affects. When a theme is finished, it is removed from here, and how
+  the feature works is described in [engineering/](engineering/README.md).
+
+Sizes are rough counts of stories (one story is one PR). They will change as
+each story teaches us more.
+
+## Now
+
+### Library locations and lifecycle
+
+Give beets-ui explicit, separately mounted folders for its config and
+database, its music and its import inbox. Give every development and
+end-to-end instance its own seeded library. Bring a library up to date with
+the pinned Beets version at startup, taking a backup first.
+
+- #19: separate config, music and inbox folders (PR #24)
+- #20: a seeded library for each instance
+- #22: migrate the library on startup, after a backup
+
+### Engineering documentation structure
+
+- #26: split engineering documents by subject, with a size check (PR #27)
+
+## Next
+
+### Import
+
+The core of beets-ui: importing new music from the inbox, with tagging. It
+follows `beet import`. You start an import on purpose, albums come one at a
+time, and each is saved to the library when you apply it, then reviewed with
+keep, edit or undo. The flow, what happens underneath and the decisions are in
+[docs/design/import.md](docs/design/import.md).
+
+Roughly 17 stories, in this order:
+
+1. **Foundations (2):**
+   - a fixed Beets config owned by beets-ui, with paths from the mounted
+     folders
+   - generated audio files for tests, and a fake metadata source
+2. **Core import (6):**
+   - import a folder as-is: the write path, one import at a time
+   - autotagging with decisions (apply, skip, as-is, abort). This first story
+     also proves the pause mechanism, so it is the spike.
+   - match detail: the tag diff, the file-to-track mapping and the score
+     explanation
+   - search, enter a release ID, rescan
+   - duplicates
+   - editing tags before applying
+3. **Review and progress (3):**
+   - review after saving, with keep and undo
+   - holding the next album until the review is finished
+   - live progress for each step
+4. **Plugins (5):**
+   - running plugins safely, plus `fromfilename`, `zero`, `scrub` and
+     `titlecase`
+   - `fetchart` and `embedart`
+   - `lyrics`
+   - `chroma`
+   - `autobpm`, if it can be installed on Python 3.15
+
+Open questions are listed in the design note. The pause mechanism is the main
+technical risk.
+
+## Later
+
+### Import refinements
+
+- Reordering files within an album by hand, rescored as you go.
+- Singletons (importing loose tracks), low priority.
+
+### File history
+
+A git-like history of each file's tags. After every write, and whenever an
+external change is noticed (from the file's modification time), store a
+snapshot of the tags actually in the file. History is then the differences
+between snapshots, labelled with the operation that caused each one.
+Embedded art is stored as a fingerprint, and long values such as lyrics are
+stored once and shared between snapshots. The import review would become "the
+last two snapshots", and restoring old tags would follow.
+
+Built inside beets-ui first, written as a Beets plugin with its own storage so
+it can be split out later. Check whether a Beets plugin like this already
+exists before starting. Roughly 5–6 stories.
+
+## Ideas
+
+Not committed and not sized.
+
+- Editing the tags of tracks already in the library.
+- Switching from `beet`: pointing beets-ui at an existing library and its
+  config.
+- Releasing the image: workflow, registry, versioning and multi-arch builds
+  (deferred in [architecture.md](engineering/architecture.md)).
+
+## Not doing
+
+Ruled out on purpose. Each could be revisited, but only as a new decision
+here.
+
+- **Automatic imports from a watched inbox.** Importing is something you do on
+  purpose.
+- **A separate staging library.** Review after saving, with undo, gives nearly
+  the same result with far less code around Beets' internals.
+- **Surviving a restart in the middle of an import.** As with `beet`, albums
+  already kept stay in the library and the current one is lost.
+- **A Picard-style workspace**: working on albums in any order, dragging
+  files between albums, grouping albums automatically.
+- **Move, link or hardlink imports.** Copy only, so the inbox originals stay
+  untouched for review and undo.
+- **A settings page.** Beets settings come from a fixed config file.
+- **Using `beet` and beets-ui on the same library at once.** beets-ui replaces
+  `beet`.
