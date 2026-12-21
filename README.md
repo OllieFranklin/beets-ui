@@ -6,7 +6,8 @@ Intended to run as a single self-hosted Docker container.
 > Status: early. The app shows the backend's health and version, and the API
 > lists the tracks of an existing Beets library (`GET /api/tracks`).
 
-Engineering policy: [CONSTITUTION.md](CONSTITUTION.md). Agent instructions:
+Where it is going: [ROADMAP.md](ROADMAP.md). Engineering policy:
+[CONSTITUTION.md](CONSTITUTION.md). Agent instructions:
 [AGENTS.md](AGENTS.md). Engineering documentation:
 [engineering/README.md](engineering/README.md).
 
