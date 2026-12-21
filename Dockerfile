@@ -106,7 +106,8 @@ CMD ["pnpm", "exec", "playwright", "test"]
 # --- Production ---------------------------------------------------------------
 
 # Removes what the running app never uses from the Python runtime and the
-# virtualenv. Only `prod` copies from this stage. See engineering/architecture.md.
+# virtualenv. Only `prod` copies from this stage. See
+# engineering/production-image.md#image-size.
 FROM backend-build AS prod-runtime
 RUN py="$(dirname "$(dirname "$(readlink -f /opt/venv/bin/python)")")" \
  && stdlib="$(/opt/venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')" \
@@ -120,7 +121,7 @@ RUN py="$(dirname "$(dirname "$(readlink -f /opt/venv/bin/python)")")" \
 
 FROM debian AS prod
 # /config, /music and /inbox are the data areas, mount points for the
-# operator's folders (see engineering/architecture.md#data-locations). They are
+# operator's folders (see engineering/data-locations.md). They are
 # not declared with VOLUME, which would leave an anonymous volume behind for
 # every container run without mounts.
 RUN groupadd --system --gid 10001 beets-ui \

@@ -1,8 +1,8 @@
 """Only the library adapter may import Beets.
 
 Beets' Python API is not a stable interface, so all of its use is confined
-to one package (and one test helper that builds libraries with it). See the
-"Beets integration" section of engineering/architecture.md.
+to one package (and one test helper that builds libraries with it). See
+engineering/beets.md.
 """
 
 import ast

@@ -1,8 +1,7 @@
 // Fails if a host folder that `just prod` would bind-mount does not exist.
 // Docker creates a missing bind source (as root), so a mistyped
 // CONFIG_HOST_DIR, MUSIC_HOST_DIR or INBOX_HOST_DIR would otherwise be
-// mounted as a new empty folder. Rationale: engineering/architecture.md,
-// "Data locations".
+// mounted as a new empty folder. Rationale: engineering/data-locations.md.
 //
 // Reads Compose's own resolved configuration, so values come from the
 // environment and this checkout's .env exactly as `docker compose` sees them.

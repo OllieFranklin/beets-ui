@@ -40,7 +40,7 @@ dev:
 
 # Run the production image in the background, wait until it is healthy and
 # print its URL. Refuses a host folder from .env that does not exist, which
-# Docker would otherwise create (engineering/architecture.md#data-locations).
+# Docker would otherwise create (engineering/data-locations.md).
 prod:
     node engineering/check-host-dirs.ts
     docker compose --profile prod up --build --detach --wait

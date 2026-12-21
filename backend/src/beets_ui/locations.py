@@ -1,8 +1,7 @@
 """Where beets-ui keeps its data: three areas, each set by its own variable.
 
 This module is the only definition of the areas, their environment variables
-and the library database's file name. See the "Data locations" section of
-``engineering/architecture.md``.
+and the library database's file name. See ``engineering/data-locations.md``.
 """
 
 from dataclasses import dataclass

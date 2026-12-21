@@ -17,6 +17,12 @@ approval) until the owner has seen the draft in your session and agreed to it.
    duplicated engineering knowledge, documentation that contradicts the
    implementation or policy, documentation the change has made obsolete, and a
    new document that should have been part of an existing one.
+   Flag the opposite too, by the
+   [splitting rule](../agent-instructions.md#when-to-split-a-document): a
+   document grown beyond what its "Read when" entry in the
+   [index](../README.md) describes, a new section with a read trigger of its
+   own, and a document cut short to stay under the line limit instead of
+   split.
 2. Check out the PR detached: `gh pr checkout <n> --detach`. Your folder is a
    worktree of the worker's repository, so a branch checkout would fail while
    the worker has that branch checked out, and would give you a branch you
