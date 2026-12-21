@@ -32,10 +32,13 @@ and inbox is in [data-locations.md](../../engineering/data-locations.md).
   album is in the library, and the only way back is to remove it.
 - **Copy only.** Files are copied from the inbox into the music folder. The
   inbox originals are never changed, which is what makes the review and
-  removal possible.
+  removal possible. (One Beets behaviour breaks this for files without an
+  extension; see the open questions.)
 - **Restarts work like `beet`.** If beets-ui restarts or the import is stopped,
-  albums you already kept stay in the library and the current one is lost.
-  You import it again from the inbox.
+  albums you already kept stay in the library. An album that hasn't been
+  added yet is lost, and you import it again from the inbox. A restart while
+  an album is saving leaves it half-imported, as with `beet` (see
+  [Saving](#5-saving)).
 - **Settings come from a fixed YAML file**, a Beets config committed in the
   repo. There is no settings page.
 - **Plugins** are those in the owner's own Beets config: `musicbrainz`
@@ -109,6 +112,8 @@ Your choices map onto Beets' answers:
     for its own tracks and one for each subfolder.
   - A folder of unrelated loose tracks is one album to Beets. It is shown
     with a warning (see the open questions).
+  - A folder with no audio in it, such as `Scans` with the artwork, is not
+    an album and is not offered.
 
   You choose a folder to take every album under it, or choose albums one by
   one. You see how many albums and tracks you have chosen, and they are
@@ -116,10 +121,20 @@ Your choices map onto Beets' answers:
   whether it imports one album or several. If an import is already running,
   you are told so and can go to it.
 
-- **Underneath:** beets-ui lists the albums with Beets' own `albums_in_dir`,
-  the function `beet import` uses to find them. It only looks at folder and
-  file names, so it is fast, and the grouping always matches what the import
-  will do.
+- **Underneath:** beets-ui finds the albums in the same two steps as
+  `beet import`'s read stage:
+  1. `albums_in_dir` groups the files into candidate albums by folder. It
+     looks only at folder and file names, and it does not filter by file
+     type, so on its own it would also list folders such as `Scans`.
+  2. Each file is then opened as Beets would open it (`Item.from_path`).
+     Files Beets can't read as audio are left out, and so is any folder left
+     with none, as Beets' own task factory does.
+
+  The track counts and formats shown come from the second step, not from
+  names. Because both steps are Beets' own, the albums listed are the albums
+  the import will find. The second step opens every file in the inbox, so
+  for a large inbox it is slower than a folder listing (see the open
+  questions).
 
   The chosen albums become **one** Beets import session, like
   `beet import a b c`, so the pipeline can look ahead across all of them.
@@ -262,6 +277,21 @@ for perfecting tags; that comes in the review.
   (beets-flask does the same). Plugin messages are captured and shown
   against the album.
 
+  **The album is half-imported while it saves.** Beets adds it to the
+  database when the choice is applied (`_apply_choice`), before the plugins
+  run, and only copies the files at the very end (`manipulate_files`). The
+  plugin steps can take a while (network lookups, BPM analysis). If
+  beets-ui stops in between, by a restart, a crash or the container
+  stopping, the library keeps an album whose tracks point at the inbox
+  originals, or at partly copied files in the music folder. Importing it
+  again would then flag it as a duplicate of that broken album. `beet import`
+  has the same gap. How beets-ui finds and cleans these up is an open
+  question.
+
+  Stop, pressed while an album is saving, takes effect when saving has
+  finished, at the review, so beets-ui itself never leaves an album
+  half-imported.
+
 ### 6. Review ⏸
 
 This is where you make the tags perfect, with the plugins' results in front
@@ -327,15 +357,16 @@ of you.
 
 ## What happens when…
 
-| Situation                                        | Result                                                                                                                                     |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| You close the browser tab                        | The import keeps waiting at its current stage. Reopen the page to carry on, or stop it.                                                    |
-| beets-ui restarts                                | Same as killing `beet import`. Albums already kept stay in the library. The album in progress is lost, and you start again from the inbox. |
-| You cancel or skip before Add to library         | Nothing was written for that album.                                                                                                        |
-| You stop during the review                       | Not decided yet (see the open questions).                                                                                                  |
-| A plugin fails, e.g. the lyrics site is down     | The album still imports. The failure is shown while saving and in the review.                                                              |
-| A plugin tries to ask a question in the terminal | It fails with a clear error instead of hanging the server.                                                                                 |
-| You start a second import                        | Refused until the first one ends.                                                                                                          |
+| Situation                                        | Result                                                                                                                                      |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| You close the browser tab                        | The import keeps waiting at its current stage. Reopen the page to carry on, or stop it.                                                     |
+| beets-ui restarts                                | Same as killing `beet import`. Albums already kept stay in the library. An album not yet added is lost; you import it again from the inbox. |
+| beets-ui restarts while an album is saving       | The album is left half-imported: in the library, but with its files not (fully) copied. Finding and cleaning it up is an open question.     |
+| You cancel or skip before Add to library         | Nothing was written for that album.                                                                                                         |
+| You stop during the review                       | Not decided yet (see the open questions).                                                                                                   |
+| A plugin fails, e.g. the lyrics site is down     | The album still imports. The failure is shown while saving and in the review.                                                               |
+| A plugin tries to ask a question in the terminal | It fails with a clear error instead of hanging the server.                                                                                  |
+| You start a second import                        | Refused until the first one ends.                                                                                                           |
 
 ## Considered and set aside
 
@@ -414,3 +445,20 @@ comparison of the last two snapshots. Both are in
 13. `beet mbsync` (refreshing albums from MusicBrainz) would overwrite tags
     you edited in the review. Decide whether beets-ui needs to remember which
     fields you changed, or just warn.
+14. Half-imported albums, left by a restart while an album was saving (see
+    [Saving](#5-saving)). Decide how beets-ui finds them and what it does:
+    - **Finding them:** albums whose tracks point into the inbox or at
+      missing files, or a marker beets-ui writes when an album starts saving
+      and removes when it is saved, which names exactly the album to check.
+    - **Handling them, at startup:** remove them (the library rows and any
+      partial copies in the music folder), since the originals are still in
+      the inbox; or report them and let you choose.
+15. Listing the inbox opens every file in it (stage 1). Measure how long that
+    takes for a large inbox, and decide whether the list needs caching, for
+    example refreshed when the inbox's folders change.
+16. Files without an extension: while reading, Beets probes them with
+    `ffprobe` and writes a copy with the extension added next to the
+    original, in the inbox (or renames the original, if `fix_ext_inplace` is
+    set). That changes the inbox, and fails if the inbox is mounted
+    read-only. Decide whether beets-ui leaves such files out and says so, or
+    asks you to rename them.

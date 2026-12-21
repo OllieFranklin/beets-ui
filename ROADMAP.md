@@ -124,7 +124,9 @@ here.
 - **A separate staging library.** Review after saving, with undo, gives nearly
   the same result with far less code around Beets' internals.
 - **Surviving a restart in the middle of an import.** As with `beet`, albums
-  already kept stay in the library and the current one is lost.
+  already kept stay in the library and an album not yet added is lost. A
+  restart while an album is saving leaves it half-imported; finding and
+  cleaning that up is an open question in the design note.
 - **A Picard-style workspace**: working on albums in any order, dragging
   files between albums, grouping albums automatically.
 - **Move, link or hardlink imports.** Copy only, so the inbox originals stay
