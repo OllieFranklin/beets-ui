@@ -27,12 +27,13 @@ each story teaches us more.
 
 ### Library lifecycle
 
-Give every development and end-to-end instance its own seeded library, and
-bring a library up to date with the pinned Beets version at startup, taking a
-backup first. The config, music and inbox folders these build on are in
+Bring a library up to date with the pinned Beets version at startup, taking a
+backup first. Seeded development and end-to-end libraries (#20) are done and
+described in
+[architecture.md](engineering/architecture.md#seeded-libraries). The config, music
+and inbox folders this builds on are in
 [data-locations.md](engineering/data-locations.md).
 
-- #20: a seeded library for each instance
 - #22: migrate the library on startup, after a backup
 
 ## Next

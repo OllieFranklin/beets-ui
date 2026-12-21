@@ -296,13 +296,45 @@ for perfecting tags; that comes in the review.
   again would then flag it as a duplicate of that broken album. `beet import`
   has the same gap.
 
-  beets-ui cleans these up at the next startup. Beets stores the new paths
-  only after every file is copied, in one transaction, so a half-imported
-  album's tracks all still point into the inbox. Because beets-ui only copies
-  and never writes to the inbox, nothing else can leave a track pointing
-  there. At startup, beets-ui takes a backup (as for a migration, #22),
-  removes each such album and the files its copy left in the music folder,
-  and reports which albums to import again.
+  The album is still not finished once its paths are stored. The
+  `import_task_files` handlers run after that: `fetchart` saves `cover.jpg`,
+  `embedart` embeds the art and `scrub` cleans the tags. A restart there
+  leaves an album whose tracks point into the music folder, but without its
+  art or scrubbing.
+
+  **beets-ui keeps a record of the album while it saves**, in a small file in
+  the config area, next to the library. It writes the record before Beets
+  adds the album to the library, naming its inbox folder. As saving goes on,
+  it adds:
+  - the album's ID, once Beets has added it;
+  - any album the duplicate decision removed;
+  - the destination of each file, as Beets reports it copied (`item_copied`).
+
+  It deletes the record when saving has finished, after the last
+  `import_task_files` handler, just before the review.
+
+  At startup, a record that is still there names the one interrupted album,
+  whether the restart came before or after Beets stored the new paths.
+  beets-ui then:
+  1. takes a backup, as for a migration (#22);
+  2. removes the album from the library;
+  3. deletes the copies the record lists, and the album's cover art file if
+     it has one;
+  4. reports which album to import again from the inbox.
+
+  Two limits:
+  - **beets-ui never deletes a file by working out where Beets would have
+    put it.** Beets adds a suffix when a path is taken (`01 title.1.mp3`), so
+    a worked-out path could be another album's file. Beets reports a copy
+    only once it has finished, so a copy cut off half-way isn't in the
+    record. That copy is left in place, and the report names its folder.
+  - **Importing again needs the inbox unchanged.** #30 makes sure Beets never
+    writes to it (question 16).
+
+  If the duplicate decision had already removed an older album (replace or
+  merge), that album is gone. The backup holds its library rows but not its
+  files. The report says so, and question 11 decides whether beets-ui should
+  do better.
 
   Stop, pressed while an album is saving, takes effect when saving has
   finished, at the review, so beets-ui itself never leaves an album
@@ -377,7 +409,7 @@ of you.
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | You close the browser tab                        | The import keeps waiting at its current stage. Reopen the page to carry on, or stop it.                                                     |
 | beets-ui restarts                                | Same as killing `beet import`. Albums already kept stay in the library. An album not yet added is lost; you import it again from the inbox. |
-| beets-ui restarts while an album is saving       | The album is left half-imported. The next startup removes it, after a backup, and tells you to import it again.                             |
+| beets-ui restarts while an album is saving       | The album is left half-imported. The next startup removes it, after a backup, and tells you to import it again. See [Saving](#5-saving).    |
 | You cancel or skip before Add to library         | Nothing was written for that album.                                                                                                         |
 | You stop during the review                       | Not decided yet (see the open questions).                                                                                                   |
 | A plugin fails, e.g. the lyrics site is down     | The album still imports. The failure is shown while saving and in the review.                                                               |
@@ -498,14 +530,16 @@ There is no `paths:` section, so Beets' default path formats apply.
     the old album is already gone, and removing can't bring it back. Options:
     warn, or only carry out the replace or merge when you keep the album.
     Also decide whether **merge** is worth offering at all, since it is the
-    hardest to explain and to undo.
+    hardest to explain and to undo. The same applies to a restart while the
+    new album is saving: the startup cleanup removes the new album, and the
+    old one is already gone.
 12. Folders of unrelated loose tracks, which Beets treats as one album: warn
     and allow them, or refuse them until singletons are supported.
 13. `beet mbsync` (refreshing albums from MusicBrainz) would overwrite tags
     you edited in the review. Decide whether beets-ui needs to remember which
     fields you changed, or just warn.
-14. **Decided:** half-imported albums are those with a track that points into
-    the inbox, and beets-ui removes them at startup, after a backup (see
+14. **Decided:** beets-ui keeps a record of the album while it saves, and at
+    startup removes the album a leftover record names, after a backup (see
     [Saving](#5-saving)). Tracks whose files are missing for other reasons
     are not touched. The number is kept so that references from issues stay
     valid.
