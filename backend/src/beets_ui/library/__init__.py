@@ -2,8 +2,7 @@
 
 This package is the only code that imports Beets (``beets``, ``mediafile``,
 ``confuse``). Its public interface uses only beets-ui's own types, and every
-value read from a library is validated. See the "Beets integration" section of
-``engineering/architecture.md``.
+value read from a library is validated. See ``engineering/beets.md``.
 """
 
 from beets_ui.library.errors import (

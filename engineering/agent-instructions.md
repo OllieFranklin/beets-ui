@@ -23,7 +23,9 @@ before adding a document. It is the one policy for engineering documentation.
   them. If a comment next to a setting explains it, link to the file rather
   than restating the setting.
 - **Add a document only when it clearly helps** discoverability or separation
-  of concerns. Otherwise extend the existing document for that subject.
+  of concerns. Otherwise extend the existing document for that subject. A
+  section with a read trigger of its own clearly helps; see
+  [when to split a document](#when-to-split-a-document).
 - **Say whether a rule is enforced, and by what, or is a convention.** Prefer
   making it enforced (constitution §4).
 
@@ -53,6 +55,32 @@ constitution §7: the structure agents find is the one they extend.
 
 Test each line with: would an agent make a mistake without it? If not, delete
 it. If yes, but only in some tasks, move it to a linked file.
+
+## When to split a document
+
+One document per read trigger. Each document in `engineering/` has one "Read
+when" entry in [README.md](README.md), and an agent reads the whole document
+when it meets that trigger. Split a document when
+
+- its "Read when" entry has to list situations that are unrelated, so that an
+  agent in one of them reads sections it does not need; or
+- one of its sections has a read trigger of its own, or a change adds such a
+  section.
+
+Move the section into its own document, give that document its own "Read
+when" row, and link to it from the original. Update every link and every
+plain-text reference to the moved section in the same PR.
+
+Length alone is not a reason to split. A long document that covers one
+subject with one trigger, such as [lint-rules.md](lint-rules.md), stays whole.
+This is the test for "clearly helps" above: a section with its own trigger
+gets its own document, and anything else extends the document for its
+subject.
+
+Agents extend whatever document they find, so check this when you add to a
+document, not only when you create one. The line limit in
+[the check](#the-check) catches a document that grew without anyone asking
+the question.
 
 ## Linked files
 
@@ -84,19 +112,33 @@ relies on Node's type stripping, which needs Node 23.6 or later.
 `just check` runs `node engineering/agents/check-agent-docs.ts`. It fails when
 
 - `AGENTS.md` is longer than 120 lines;
+- a Markdown file under `engineering/` is longer than 300 lines;
 - a relative link in `AGENTS.md`, `README.md` or any Markdown file under
   `engineering/` points to a file that does not exist; or
 - a Markdown file under `engineering/` is not linked from
   [README.md](README.md).
 
-If `AGENTS.md` hits the limit, move detail out as described above. Do not
-raise the limit to make a change pass: the limit is protected policy, and
-changing it needs the owner's explicit request.
+If `AGENTS.md` hits the limit, move detail out as described above. If a
+document in `engineering/` hits its limit, apply
+[when to split a document](#when-to-split-a-document) in the same PR, or stop
+and ask the owner. Do not raise either limit to make a change pass: the
+limits are protected policy, and changing them needs the owner's explicit
+request.
+
+The document limit is a tripwire, not the splitting rule. Agents extend the
+document they find without asking whether it still has one subject, and
+nothing else makes them stop to ask. 300 lines is above any single-subject
+document today ([lint-rules.md](lint-rules.md) is the longest), so reaching it
+means a document has grown unnoticed. A lower limit would force splits that
+the rule does not call for.
 
 Limitations, which review has to cover:
 
-- The line limit is a proxy. An agent could still put the wrong things in a
-  short file, or write very long lines.
+- The line limits are proxies. An agent could still put the wrong things in a
+  short file, write very long lines, or cut prose to get under a limit instead
+  of splitting.
+- A document under the limit can still cover several subjects. The check
+  cannot tell whether a split follows subjects.
 - The check does not follow anchors or external URLs, and does not see paths
   written as plain text, for example in comments in configuration files.
 - It cannot tell whether a document is duplicated, contradicts the

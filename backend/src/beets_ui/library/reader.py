@@ -42,7 +42,7 @@ class _BeetsItem(BaseModel):
 
     Beets' loader has already normalised the stored values: NULL, a blob or
     text in a number column come back as a default or a string (see the
-    "Beets integration" section of engineering/architecture.md). Validation
+    trust rules in engineering/beets.md). Validation
     catches values outside the model, and any change in the types Beets returns.
     """
 

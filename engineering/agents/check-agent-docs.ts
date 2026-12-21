@@ -1,9 +1,11 @@
-// Keeps the agent entry point short, the engineering documentation indexed,
-// and the links in both working. Rationale: engineering/agent-instructions.md.
+// Keeps the agent entry point and the engineering documents short, the
+// engineering documentation indexed, and the links in both working.
+// Rationale: engineering/agent-instructions.md.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
 const MAX_ENTRY_LINES = 120;
+const MAX_DOC_LINES = 300;
 
 const root = resolve(import.meta.dirname, "..", "..");
 const entry = join(root, "AGENTS.md");
@@ -42,14 +44,18 @@ for (const file of files) {
       problems.push(`${display(file)}: link to ${target} points to a file that does not exist`);
     }
   }
-  if (file === entry) {
-    const lines = lineCount(text);
-    if (lines > MAX_ENTRY_LINES) {
-      problems.push(
-        `${display(file)}: ${String(lines)} lines, over the limit of ${String(MAX_ENTRY_LINES)}. ` +
-          "Move detail into a linked file; see engineering/agent-instructions.md.",
-      );
-    }
+  const lines = lineCount(text);
+  if (file === entry && lines > MAX_ENTRY_LINES) {
+    problems.push(
+      `${display(file)}: ${String(lines)} lines, over the limit of ${String(MAX_ENTRY_LINES)}. ` +
+        "Move detail into a linked file; see engineering/agent-instructions.md.",
+    );
+  }
+  if (docs.includes(file) && lines > MAX_DOC_LINES) {
+    problems.push(
+      `${display(file)}: ${String(lines)} lines, over the limit of ${String(MAX_DOC_LINES)}. ` +
+        "Split it by subject; see the splitting rule in engineering/agent-instructions.md.",
+    );
   }
 }
 

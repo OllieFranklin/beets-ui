@@ -106,7 +106,8 @@ CMD ["pnpm", "exec", "playwright", "test"]
 # --- Production ---------------------------------------------------------------
 
 # Removes what the running app never uses from the Python runtime and the
-# virtualenv. Only `prod` copies from this stage. See engineering/architecture.md.
+# virtualenv. Only `prod` copies from this stage. See
+# engineering/production-image.md#image-size.
 FROM backend-build AS prod-runtime
 RUN py="$(dirname "$(dirname "$(readlink -f /opt/venv/bin/python)")")" \
  && stdlib="$(/opt/venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')" \
