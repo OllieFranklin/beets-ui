@@ -90,6 +90,10 @@ select = [
 # only way to show Beets' lazily read global config ignores the environment.
 # No untrusted input reaches the command.
 "tests/test_beets_isolation.py" = ["S603"]
+# Runs icacls (by absolute path, fixed arguments) to deny access to a temporary
+# folder on Windows, which ignores POSIX modes. The only standard-library way
+# to test an unreadable config folder there. No untrusted input reaches it.
+"tests/test_api_tracks.py" = ["S603"]
 
 # Escape hatches from type checking and ways to hide a failing test.
 [tool.ruff.lint.flake8-tidy-imports.banned-api]

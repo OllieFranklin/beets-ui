@@ -65,11 +65,12 @@
         "type": "object"
       },
       "LibraryUnavailable": {
-        "description": "The library cannot be opened. Nothing about its contents is known.\n\nMessages never include the library's path; it is logged on the server.",
+        "description": "The library cannot be opened. Nothing about its contents is known.\n\nMessages never include a host path; it is logged on the server.",
         "properties": {
           "error": {
             "enum": [
-              "library_not_configured",
+              "config_dir_not_configured",
+              "config_dir_not_found",
               "library_not_found",
               "library_schema_mismatch",
               "library_unreadable"

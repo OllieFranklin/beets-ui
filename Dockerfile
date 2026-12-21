@@ -119,15 +119,23 @@ RUN py="$(dirname "$(dirname "$(readlink -f /opt/venv/bin/python)")")" \
  && find /opt/venv -type d -name tests -prune -exec rm -rf {} +
 
 FROM debian AS prod
+# /config, /music and /inbox are the data areas, mount points for the
+# operator's folders (see engineering/architecture.md#data-locations). They are
+# not declared with VOLUME, which would leave an anonymous volume behind for
+# every container run without mounts.
 RUN groupadd --system --gid 10001 beets-ui \
- && useradd --system --uid 10001 --gid beets-ui --no-create-home --shell /usr/sbin/nologin beets-ui
+ && useradd --system --uid 10001 --gid beets-ui --no-create-home --shell /usr/sbin/nologin beets-ui \
+ && install --directory --owner=beets-ui --group=beets-ui /config /music /inbox
 COPY --from=prod-runtime /opt/python /opt/python
 COPY --from=prod-runtime /opt/venv /opt/venv
 COPY --from=frontend-build /workspace/frontend/dist /opt/beets-ui/static
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    BEETS_UI_STATIC_DIR=/opt/beets-ui/static
+    BEETS_UI_STATIC_DIR=/opt/beets-ui/static \
+    BEETS_UI_CONFIG_DIR=/config \
+    BEETS_UI_MUSIC_DIR=/music \
+    BEETS_UI_INBOX_DIR=/inbox
 USER beets-ui
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

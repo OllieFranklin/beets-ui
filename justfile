@@ -39,8 +39,10 @@ dev:
     docker compose --profile dev watch --no-up
 
 # Run the production image in the background, wait until it is healthy and
-# print its URL.
+# print its URL. Refuses a host folder from .env that does not exist, which
+# Docker would otherwise create (engineering/architecture.md#data-locations).
 prod:
+    node engineering/check-host-dirs.ts
     docker compose --profile prod up --build --detach --wait
     @docker compose --profile prod ps app --format 'http://{{{{(index .Publishers 0).URL}}:{{{{(index .Publishers 0).PublishedPort}}'
 

@@ -9,11 +9,14 @@ import json
 import sys
 from pathlib import Path
 
+from beets_ui.locations import Locations
 from beets_ui.main import create_app
+
+_NO_LOCATIONS = Locations(config_dir=None, music_dir=None, inbox_dir=None)
 
 
 def render() -> str:
-    schema = create_app(static_dir=None, library_path=None).openapi()
+    schema = create_app(static_dir=None, locations=_NO_LOCATIONS).openapi()
     return json.dumps(schema, indent=2, sort_keys=True) + "\n"
 
 
