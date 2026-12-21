@@ -11,7 +11,7 @@ from functools import cache
 lazy from collections.abc import Set
 lazy from pathlib import Path
 
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from beets_ui.library.beets_db import ScopedBeetsLibrary
 from beets_ui.library.errors import (
@@ -109,6 +109,11 @@ def _schema_on_disk(path: Path) -> _Schema:
         if code == sqlite3.SQLITE_NOTADB:
             raise LibrarySchemaMismatchError(path, ["not an SQLite database"]) from error
         raise LibraryUnreadableError(path, str(error)) from error
+    except ValidationError as error:
+        # For example a NULL migration name, in a table Beets did not create.
+        raise LibraryUnreadableError(
+            path, "its schema or migrations table has unexpected contents"
+        ) from error
 
 
 def pending_changes(path: Path) -> list[str]:

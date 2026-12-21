@@ -167,6 +167,13 @@ def migrate_on_startup(locations: Locations) -> StartupFailure | None:
     except LibraryError as error:
         logger.warning("Startup: the library was not migrated: %s", error)
         return None
+    except Exception:
+        # A safety net: an unexpected error must not stop the app from
+        # starting (and so from serving /api/health). Nothing was changed:
+        # migrate_library reports every failure after its backup itself.
+        # Reading the library then reports whatever is wrong with it.
+        logger.exception("Startup: checking the library failed unexpectedly")
+        return None
     if migrated is not None:
         logger.warning(
             "Startup: migrated the library (%s). It was backed up first to %s",

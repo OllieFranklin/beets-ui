@@ -5,7 +5,7 @@ The only code that lets Beets change an existing library's schema. Reading
 """
 
 import sqlite3
-from contextlib import closing
+from contextlib import closing, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 lazy from pathlib import Path
@@ -58,7 +58,9 @@ def migrate_library(path: Path) -> Migrated | None:
     except Exception as error:
         # Beets' migration code is not beets-ui's, and may raise anything. A
         # failure must leave the app running and be reported, not crash it.
-        raise LibraryMigrationError(path, backup, repr(error)) from error
+        # Only the type is reported: the message may name a host path. The
+        # full exception is chained, for the server log.
+        raise LibraryMigrationError(path, backup, type(error).__name__) from error
     if remaining:
         raise LibraryMigrationError(path, backup, "Beets left " + "; ".join(remaining))
     return Migrated(changes=tuple(changes), backup=backup)
@@ -89,9 +91,20 @@ def _backup(path: Path) -> Path:
         ):
             source.backup(target)
     except sqlite3.Error as error:
-        destination.unlink(missing_ok=True)
+        _remove_partial(destination)
         raise LibraryBackupError(path, str(error)) from error
+    except OSError as error:
+        _remove_partial(destination)
+        raise LibraryBackupError(path, _os_reason(error)) from error
     return destination
+
+
+def _remove_partial(backup: Path) -> None:
+    """Remove a partial backup. If that fails too, it is left: never worse
+    than the backup error being reported.
+    """
+    with suppress(OSError):
+        backup.unlink(missing_ok=True)
 
 
 def _library_reason(error: LibraryError) -> str:

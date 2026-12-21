@@ -370,3 +370,30 @@ def test_a_failed_migration_is_503_and_keeps_the_backup(tmp_path: Path) -> None:
         ),
     }
     assert _dump(backup) == original
+
+
+def test_an_unexpected_migrations_table_does_not_stop_the_app_starting(tmp_path: Path) -> None:
+    config_dir = _config_dir(tmp_path)
+    with closing(sqlite3.connect(config_dir / "library.db")) as conn:
+        conn.executescript(
+            """
+            DROP TABLE migrations;
+            CREATE TABLE migrations (name TEXT, table_name TEXT);
+            INSERT INTO migrations VALUES (NULL, 'items');
+            """
+        )
+    before = _snapshot(config_dir)
+
+    with _client(config_dir) as client:
+        health = client.get("/api/health")
+        response = client.get("/api/tracks")
+
+    assert health.status_code == 200
+    assert response.status_code == 503
+    assert response.json() == {
+        "error": "library_unreadable",
+        "message": (
+            "The library could not be read: its schema or migrations table has unexpected contents"
+        ),
+    }
+    assert _snapshot(config_dir) == before

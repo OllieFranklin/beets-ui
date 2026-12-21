@@ -101,9 +101,12 @@ TestClient(app)`). Building a _new_ library (the test builder, the seeded
   `library_backup_failed` (nothing was changed; for example the config folder
   is read-only) or `library_migration_failed` (the library may be partly
   migrated; the message names the backup file). Any exception from Beets'
-  migration code counts as a migration failure. A missing config area or
-  library, or an unreadable one, is not a startup failure: startup does
-  nothing, and reading reports it as usual.
+  migration code counts as a migration failure, and only its type reaches
+  the API, since its message may name a host path; the server log has it in
+  full. A missing config area or library, or an unreadable one, is not a
+  startup failure: startup does nothing, and reading reports it as usual. An
+  unexpected error before the backup is logged and also leaves the app
+  running.
 - **Restoring a backup.** Stop beets-ui, replace `library.db` in the config
   folder with the backup file (copy it, keeping the backup), and start a
   beets-ui whose Beets version matches the one the backup was taken before
