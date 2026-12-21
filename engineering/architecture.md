@@ -104,7 +104,10 @@ real data can be seen and tested with no setup.
 - **Development.** The library persists across `just dev` and `just stop`.
   `just reseed` replaces it with a fresh copy (`--replace`); the running
   backend sees it on the next request, since it opens the library per
-  request. Nothing is written to the host filesystem.
+  request. Nothing is written to the host filesystem. A fresh seed is current,
+  so startup leaves it alone; after a Beets upgrade, a persisted dev library
+  is migrated at the next start, with a backup beside it in the volume, like
+  any other ([beets.md](beets.md#migration-on-startup)).
 - **End-to-end.** Each run's project has its own new `seeded-config`
   volume, removed with the project afterwards, including on failure.
 - **Never in production.** Seeding code lives under `backend/tests/`, and the
