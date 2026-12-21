@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tracks */
+        get: operations["tracks_api_tracks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -34,6 +51,69 @@ export interface components {
             status: "ok";
             /** Version */
             version: string;
+        };
+        /**
+         * InvalidLibraryData
+         * @description An item is not a valid track. No tracks are returned.
+         *
+         *     ``item_id`` is null when the id itself is invalid, and ``field`` is null
+         *     when the error is not about one field.
+         */
+        InvalidLibraryData: {
+            /**
+             * Error
+             * @constant
+             */
+            error: "invalid_library_data";
+            /** Field */
+            field: string | null;
+            /** Item Id */
+            item_id: number | null;
+            /** Message */
+            message: string;
+        };
+        /**
+         * LibraryUnavailable
+         * @description The library cannot be opened. Nothing about its contents is known.
+         *
+         *     Messages never include the library's path; it is logged on the server.
+         */
+        LibraryUnavailable: {
+            /**
+             * Error
+             * @enum {string}
+             */
+            error: "library_not_configured" | "library_not_found" | "library_schema_mismatch" | "library_unreadable";
+            /** Message */
+            message: string;
+        };
+        /**
+         * Track
+         * @description A track in the library.
+         */
+        Track: {
+            /**
+             * Album
+             * @description None when the track has no album.
+             */
+            album: string | null;
+            /**
+             * Artist
+             * @description None when the track has no artist.
+             */
+            artist: string | null;
+            /** Id */
+            id: number;
+            /**
+             * Length
+             * @description Duration in seconds.
+             */
+            length: number;
+            /**
+             * Title
+             * @description None when the track has no title.
+             */
+            title: string | null;
         };
     };
     responses: never;
@@ -60,6 +140,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    tracks_api_tracks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Track"][];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidLibraryData"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryUnavailable"];
                 };
             };
         };

@@ -13,7 +13,7 @@ from beets_ui.main import create_app
 
 
 def render() -> str:
-    schema = create_app(static_dir=None).openapi()
+    schema = create_app(static_dir=None, library_path=None).openapi()
     return json.dumps(schema, indent=2, sort_keys=True) + "\n"
 
 

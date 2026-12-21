@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Web frontend for the Beets music library manager"
 requires-python = "==3.15.*"
 dependencies = [
+    "beets==2.15.0",
     "fastapi>=0.168.0",
     "pydantic>=2.14.4",
     "uvicorn>=0.56.0",
@@ -85,6 +86,10 @@ select = [
 [tool.ruff.lint.per-file-ignores]
 # assert is the pytest idiom.
 "tests/**" = ["S101"]
+# Runs fixed scripts in a fresh interpreter with a controlled environment, the
+# only way to show Beets' lazily read global config ignores the environment.
+# No untrusted input reaches the command.
+"tests/test_beets_isolation.py" = ["S603"]
 
 # Escape hatches from type checking and ways to hide a failing test.
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
