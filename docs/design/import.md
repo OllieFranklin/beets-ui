@@ -32,8 +32,9 @@ and inbox is in [data-locations.md](../../engineering/data-locations.md).
   album is in the library, and the only way back is to remove it.
 - **Copy only.** Files are copied from the inbox into the music folder. The
   inbox originals are never changed, which is what makes the review and
-  removal possible. (One Beets behaviour breaks this for files without an
-  extension; see the open questions.)
+  removal possible. (Beets breaks this for two kinds of file while reading
+  them: files without an extension, and WAV files that contain MP3 audio.
+  See the open questions.)
 - **Restarts work like `beet`.** If beets-ui restarts or the import is stopped,
   albums you already kept stay in the library. An album that hasn't been
   added yet is lost, and you import it again from the inbox. A restart while
@@ -456,9 +457,23 @@ comparison of the last two snapshots. Both are in
 15. Listing the inbox opens every file in it (stage 1). Measure how long that
     takes for a large inbox, and decide whether the list needs caching, for
     example refreshed when the inbox's folders change.
-16. Files without an extension: while reading, Beets probes them with
-    `ffprobe` and writes a copy with the extension added next to the
-    original, in the inbox (or renames the original, if `fix_ext_inplace` is
-    set). That changes the inbox, and fails if the inbox is mounted
-    read-only. Decide whether beets-ui leaves such files out and says so, or
-    asks you to rename them.
+16. Beets writes into the inbox while reading some files. The import's read
+    step (`read_item`) does two things to the files it reads:
+    - **Files without an extension:** it probes them with `ffprobe` and
+      writes a copy with the extension added next to the original (or renames
+      the original, if `fix_ext_inplace` is set). There is no setting to turn
+      this off.
+    - **WAV files that contain MP3 audio:** with `remux_mp3_in_wav`, which is
+      on by default, it writes the MP3 stream to a new `.mp3` next to the
+      original and then **deletes the original WAV**.
+
+    Both change the inbox, and both fail if the inbox is mounted read-only.
+    Both happen while Beets builds the album, before `import_task_created`,
+    so beets-ui can't stop them with that event. Listing the inbox in
+    stage 1 uses `Item.from_path`, which does neither. Options:
+    - set `remux_mp3_in_wav: no` in beets-ui's fixed Beets config, and decide
+      how such WAV files are shown (left out with a reason, or read as WAV);
+    - check the chosen albums before starting, and leave out (or refuse)
+      files without an extension, saying why;
+    - replace `read_item` in beets-ui's session, which avoids both but means
+      more code around Beets' internals.
