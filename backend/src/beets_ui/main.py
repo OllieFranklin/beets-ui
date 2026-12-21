@@ -2,8 +2,10 @@
 
 import logging
 import os
+from contextlib import asynccontextmanager
 from importlib.metadata import version
 from typing import Literal
+lazy from collections.abc import AsyncGenerator
 lazy from pathlib import Path
 
 from fastapi import FastAPI, status
@@ -13,11 +15,15 @@ from pydantic import BaseModel
 
 from beets_ui.library import (
     InvalidTrackError,
+    LibraryBackupError,
     LibraryError,
+    LibraryMigrationError,
+    LibraryNewerThanBeetsError,
     LibraryNotFoundError,
     LibrarySchemaMismatchError,
     LibraryUnreadableError,
     Track,
+    migrate_library,
     open_library,
 )
 from beets_ui.locations import (
@@ -36,8 +42,13 @@ UnavailableReason = Literal[
     "config_dir_not_found",
     "library_not_found",
     "library_schema_mismatch",
+    "library_newer_than_beets",
+    "library_backup_failed",
+    "library_migration_failed",
     "library_unreadable",
 ]
+
+type StartupFailure = LibraryBackupError | LibraryMigrationError
 
 
 class Health(BaseModel):
@@ -79,8 +90,20 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
     When ``static_dir`` is given (production), the built frontend is served
     from the same origin as the API. ``locations`` are the data areas; library
     endpoints report an area that is not configured or does not exist.
+
+    Starting the app (its lifespan) migrates the library first, if it needs
+    it: see :func:`migrate_on_startup`. A backup or migration failure is then
+    reported by library endpoints until the app is restarted.
     """
-    app = FastAPI(title="beets-ui", version=APP_VERSION)
+    startup_failure: StartupFailure | None = None
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+        nonlocal startup_failure
+        startup_failure = migrate_on_startup(locations)
+        yield
+
+    app = FastAPI(title="beets-ui", version=APP_VERSION, lifespan=lifespan)
 
     @app.get("/api/health")
     def health() -> Health:
@@ -95,6 +118,8 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
         },
     )
     def tracks() -> list[Track] | JSONResponse:
+        if startup_failure is not None:
+            return _library_error_response(startup_failure)
         config_dir = locations.config_dir
         if config_dir is None:
             return _unavailable(
@@ -123,6 +148,34 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
     return app
 
 
+def migrate_on_startup(locations: Locations) -> StartupFailure | None:
+    """Migrate the library in the config area if the pinned Beets would change it.
+
+    The only place an existing library is migrated. Returns a backup or
+    migration failure, for library endpoints to report. Every other problem
+    (no config area or library, a library a newer Beets wrote, an unreadable
+    one) is left for library endpoints to find when they read it.
+    """
+    config_dir = locations.config_dir
+    if config_dir is None or not _is_accessible_dir(config_dir):
+        return None
+    try:
+        migrated = migrate_library(config_dir / LIBRARY_DATABASE)
+    except (LibraryBackupError, LibraryMigrationError) as error:
+        logger.exception("Startup: the library was not migrated")
+        return error
+    except LibraryError as error:
+        logger.warning("Startup: the library was not migrated: %s", error)
+        return None
+    if migrated is not None:
+        logger.warning(
+            "Startup: migrated the library (%s). It was backed up first to %s",
+            "; ".join(migrated.changes),
+            migrated.backup,
+        )
+    return None
+
+
 def _is_accessible_dir(path: Path) -> bool:
     """Whether ``path`` is a directory this process can open and list.
 
@@ -146,11 +199,29 @@ def _library_error_response(error: LibraryError) -> JSONResponse:
                 "library_not_found",
                 f"The config directory has no library database ({LIBRARY_DATABASE}).",
             )
+        case LibraryNewerThanBeetsError():
+            return _unavailable(
+                "library_newer_than_beets",
+                "A newer Beets version wrote the library, so it is neither read nor migrated: "
+                + "; ".join(error.differences),
+            )
         case LibrarySchemaMismatchError():
             return _unavailable(
                 "library_schema_mismatch",
                 "The library cannot be opened without Beets changing it: "
                 + "; ".join(error.differences),
+            )
+        case LibraryBackupError():
+            return _unavailable(
+                "library_backup_failed",
+                "The library needs migrating but could not be backed up, so it was not "
+                + f"changed: {error.reason}",
+            )
+        case LibraryMigrationError():
+            return _unavailable(
+                "library_migration_failed",
+                f"Migrating the library failed: {error.reason}. The backup taken before "
+                + f"migrating is in the config directory: {error.backup.name}",
             )
         case LibraryUnreadableError():
             return _unavailable(

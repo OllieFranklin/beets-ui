@@ -24,8 +24,13 @@ downloads folder shared with other tools.
   validated until a story needs it (constitution §7). The Beets config file is
   not read: Beets' configuration stays isolated
   ([beets.md](beets.md)).
-- **Nothing is created.** beets-ui never creates an area, a directory or an
-  empty library, so a mistyped path cannot look like an empty library. Each
+- **Backups.** Before migrating the library at startup, beets-ui writes a
+  backup file next to `library.db` in the config area
+  (`library.db.<time>.before-beets-<version>.bak`, see
+  [beets.md](beets.md#migration-on-startup)), so the config area must be
+  writable when a migration is needed. Backups are not pruned.
+- **Nothing is created.** Apart from those backups, beets-ui never creates
+  an area, a directory or an empty library, so a mistyped path cannot look like an empty library. Each
   failure has its own 503 error from `GET /api/tracks`:
   `config_dir_not_configured` (the variable is unset or empty),
   `config_dir_not_found` (the path does not exist, is not a directory, or
