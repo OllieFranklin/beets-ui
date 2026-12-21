@@ -38,13 +38,21 @@ and inbox is in [data-locations.md](../../engineering/data-locations.md).
 - **Restarts work like `beet`.** If beets-ui restarts or the import is stopped,
   albums you already kept stay in the library. An album that hasn't been
   added yet is lost, and you import it again from the inbox. A restart while
-  an album is saving leaves it half-imported, as with `beet` (see
-  [Saving](#5-saving)).
+  an album is saving leaves it half-imported, as with `beet`, but beets-ui
+  removes it at the next startup (see [Saving](#5-saving)).
 - **Settings come from a fixed YAML file**, a Beets config committed in the
-  repo. There is no settings page.
+  repo and built into the image. beets-ui loads Beets' defaults, then this
+  file, then the values it forces: the library and music folder from the
+  mounted areas, and copy only. It is not read from the config area, and
+  there is no settings page. The Beets config file that
+  [data-locations.md](../../engineering/data-locations.md) reserves in the
+  config area stays reserved, for switching from `beet` (an idea in
+  [ROADMAP.md](../../ROADMAP.md#ideas)).
 - **Plugins** are those in the owner's own Beets config: `musicbrainz`
   (genres on), `chroma`, `fromfilename`, `fetchart`, `embedart`, `lyrics`
   (LRCLib and Genius, synced), `autobpm`, `titlecase`, `zero` and `scrub`.
+  Their settings are in [Plugin settings](#plugin-settings). Each story that
+  adds a plugin adds it and its settings to the fixed file.
 
 ## The flow at a glance
 
@@ -286,8 +294,15 @@ for perfecting tags; that comes in the review.
   stopping, the library keeps an album whose tracks point at the inbox
   originals, or at partly copied files in the music folder. Importing it
   again would then flag it as a duplicate of that broken album. `beet import`
-  has the same gap. How beets-ui finds and cleans these up is an open
-  question.
+  has the same gap.
+
+  beets-ui cleans these up at the next startup. Beets stores the new paths
+  only after every file is copied, in one transaction, so a half-imported
+  album's tracks all still point into the inbox. Because beets-ui only copies
+  and never writes to the inbox, nothing else can leave a track pointing
+  there. At startup, beets-ui takes a backup (as for a migration, #22),
+  removes each such album and the files its copy left in the music folder,
+  and reports which albums to import again.
 
   Stop, pressed while an album is saving, takes effect when saving has
   finished, at the review, so beets-ui itself never leaves an album
@@ -362,7 +377,7 @@ of you.
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | You close the browser tab                        | The import keeps waiting at its current stage. Reopen the page to carry on, or stop it.                                                     |
 | beets-ui restarts                                | Same as killing `beet import`. Albums already kept stay in the library. An album not yet added is lost; you import it again from the inbox. |
-| beets-ui restarts while an album is saving       | The album is left half-imported: in the library, but with its files not (fully) copied. Finding and cleaning it up is an open question.     |
+| beets-ui restarts while an album is saving       | The album is left half-imported. The next startup removes it, after a backup, and tells you to import it again.                             |
 | You cancel or skip before Add to library         | Nothing was written for that album.                                                                                                         |
 | You stop during the review                       | Not decided yet (see the open questions).                                                                                                   |
 | A plugin fails, e.g. the lyrics site is down     | The album still imports. The failure is shown while saving and in the review.                                                               |
@@ -406,6 +421,51 @@ later. The file history idea would turn the review in stage 6 into a
 comparison of the last two snapshots. Both are in
 [ROADMAP.md](../../ROADMAP.md#later).
 
+## Plugin settings
+
+The owner's own settings, from the Beets config they use with `beet` today.
+Each plugin story copies its plugin's part into the fixed config. The
+owner's `directory` and `import: log` are host paths, so they are not used.
+Their command-line plugins (`info`, `edit`, `mbsync`, `duplicates`,
+`missing`, `unimported`) are not part of the import. Their `lastgenre`
+settings are not used either, because the plugin isn't enabled.
+
+```yaml
+import:
+  copy: yes # leave the inbox originals alone
+  write: yes
+
+musicbrainz:
+  genres: yes # genres from MusicBrainz, like Picard's
+
+fetchart:
+  minwidth: 500 # skip small art
+  sources: [filesystem, coverart, itunes, amazon, albumart] # iTunes often has larger art than the Cover Art Archive
+
+embedart:
+  remove_art_file: no # keep cover.jpg next to the files too; Navidrome uses it
+  maxwidth: 1000 # shrink the copy embedded in each track; cover.jpg stays full size
+
+lyrics:
+  sources: [lrclib, genius]
+  synced: yes # prefer time-synced lyrics when LRCLib has them
+
+autobpm:
+  auto: yes
+  force: no # don't replace if already set
+
+titlecase:
+  fields: [genres]
+
+zero:
+  update_database: yes # clear them in the library too, so it matches the files
+  fields:
+    - albumdisambig # "MusicBrainz Album Comment", e.g. "HD Tracks"
+    - grouping # Grouping / Content Group (ID3 TIT1)
+```
+
+There is no `paths:` section, so Beets' default path formats apply.
+
 ## Open questions and things the spike must prove
 
 1. The pause mechanism: a Beets import thread waiting in `choose_match` and in
@@ -424,11 +484,9 @@ comparison of the last two snapshots. Both are in
 6. `chroma` working inside the web server.
 7. `autobpm` needs `librosa`, which needs `numba`. These may have no build for
    Python 3.15 yet. If so, drop `autobpm` for now.
-8. Where the fixed Beets config lives: committed in the repo and built into the
-   image, or the Beets config file that
-   [data-locations.md](../../engineering/data-locations.md) reserves in the
-   config folder, where the operator could edit it. The owner wants no
-   settings page for now, but has not decided between these two.
+8. **Decided:** the fixed Beets config is committed in the repo and built into
+   the image (see [What we decided](#what-we-decided)). The number is kept so
+   that references from issues stay valid.
 9. Synced lyrics: during an import, `lyrics` saves the LRC text to the database
    but doesn't write the separate synced-lyrics tag (SYLT). Only its own
    command does that. Check what ends up in the files compared with what
@@ -446,14 +504,11 @@ comparison of the last two snapshots. Both are in
 13. `beet mbsync` (refreshing albums from MusicBrainz) would overwrite tags
     you edited in the review. Decide whether beets-ui needs to remember which
     fields you changed, or just warn.
-14. Half-imported albums, left by a restart while an album was saving (see
-    [Saving](#5-saving)). Decide how beets-ui finds them and what it does:
-    - **Finding them:** albums whose tracks point into the inbox or at
-      missing files, or a marker beets-ui writes when an album starts saving
-      and removes when it is saved, which names exactly the album to check.
-    - **Handling them, at startup:** remove them (the library rows and any
-      partial copies in the music folder), since the originals are still in
-      the inbox; or report them and let you choose.
+14. **Decided:** half-imported albums are those with a track that points into
+    the inbox, and beets-ui removes them at startup, after a backup (see
+    [Saving](#5-saving)). Tracks whose files are missing for other reasons
+    are not touched. The number is kept so that references from issues stay
+    valid.
 15. Listing the inbox opens every file in it (stage 1). Measure how long that
     takes for a large inbox, and decide whether the list needs caching, for
     example refreshed when the inbox's folders change.
@@ -477,3 +532,11 @@ comparison of the last two snapshots. Both are in
       files without an extension, saying why;
     - replace `read_item` in beets-ui's session, which avoids both but means
       more code around Beets' internals.
+
+    #30 must answer this, because it is the first story to read
+    the inbox through Beets.
+
+17. Beets 2.15 has a fourth duplicate action, **upgrade**, as well as replace,
+    keep both and merge. It keeps whichever tracks are better and removes the
+    ones they supersede. Decide, in the duplicates story, whether to offer it,
+    and how it fits with removal in the review (question 11).
