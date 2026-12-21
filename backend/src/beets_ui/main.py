@@ -3,8 +3,8 @@
 import logging
 import os
 from importlib.metadata import version
-from pathlib import Path
 from typing import Literal
+lazy from pathlib import Path
 
 from fastapi import FastAPI, status
 from fastapi.responses import JSONResponse
@@ -20,13 +20,20 @@ from beets_ui.library import (
     Track,
     open_library,
 )
+from beets_ui.locations import (
+    CONFIG_DIR_VARIABLE,
+    LIBRARY_DATABASE,
+    Locations,
+    path_from_environment,
+)
 
 APP_VERSION = version("beets-ui")
 
 logger = logging.getLogger(__name__)
 
 UnavailableReason = Literal[
-    "library_not_configured",
+    "config_dir_not_configured",
+    "config_dir_not_found",
     "library_not_found",
     "library_schema_mismatch",
     "library_unreadable",
@@ -41,7 +48,7 @@ class Health(BaseModel):
 class LibraryUnavailable(BaseModel):
     """The library cannot be opened. Nothing about its contents is known.
 
-    Messages never include the library's path; it is logged on the server.
+    Messages never include a host path; it is logged on the server.
     """
 
     error: UnavailableReason
@@ -66,12 +73,12 @@ def _unavailable(error: UnavailableReason, message: str) -> JSONResponse:
     return JSONResponse(body.model_dump(), status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
 
 
-def create_app(static_dir: Path | None, library_path: Path | None) -> FastAPI:
+def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
     """Build the application.
 
     When ``static_dir`` is given (production), the built frontend is served
-    from the same origin as the API. ``library_path`` is the Beets library
-    database; without it, library endpoints report that none is configured.
+    from the same origin as the API. ``locations`` are the data areas; library
+    endpoints report an area that is not configured or does not exist.
     """
     app = FastAPI(title="beets-ui", version=APP_VERSION)
 
@@ -88,12 +95,22 @@ def create_app(static_dir: Path | None, library_path: Path | None) -> FastAPI:
         },
     )
     def tracks() -> list[Track] | JSONResponse:
-        if library_path is None:
+        config_dir = locations.config_dir
+        if config_dir is None:
             return _unavailable(
-                "library_not_configured", "No library is configured: set BEETS_UI_LIBRARY."
+                "config_dir_not_configured",
+                f"No config directory is configured: set {CONFIG_DIR_VARIABLE}.",
+            )
+        # Checked here so that a mistyped path is reported as such, and never
+        # mistaken for an empty library. Nothing is created.
+        if not config_dir.is_dir():
+            logger.warning("GET /api/tracks: no config directory at %s", config_dir)
+            return _unavailable(
+                "config_dir_not_found",
+                "The config directory does not exist or is not an accessible directory.",
             )
         try:
-            with open_library(library_path) as library:
+            with open_library(config_dir / LIBRARY_DATABASE) as library:
                 return library.tracks()
         except LibraryError as error:
             # The full message, including the path, stays in the server log.
@@ -111,7 +128,8 @@ def _library_error_response(error: LibraryError) -> JSONResponse:
     match error:
         case LibraryNotFoundError():
             return _unavailable(
-                "library_not_found", "No library database exists at the configured path."
+                "library_not_found",
+                f"The config directory has no library database ({LIBRARY_DATABASE}).",
             )
         case LibrarySchemaMismatchError():
             return _unavailable(
@@ -137,12 +155,7 @@ def _library_error_response(error: LibraryError) -> JSONResponse:
             raise error
 
 
-def _path_from_env(name: str) -> Path | None:
-    value = os.environ.get(name)
-    return Path(value) if value else None
-
-
 app = create_app(
-    static_dir=_path_from_env("BEETS_UI_STATIC_DIR"),
-    library_path=_path_from_env("BEETS_UI_LIBRARY"),
+    static_dir=path_from_environment(os.environ, "BEETS_UI_STATIC_DIR"),
+    locations=Locations.from_environment(os.environ),
 )

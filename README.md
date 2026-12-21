@@ -3,8 +3,8 @@
 A web frontend for [Beets](https://beets.io/), the music library manager.
 Intended to run as a single self-hosted Docker container.
 
-> Status: bootstrap skeleton. The app shows the backend's health and version;
-> there is no Beets integration yet.
+> Status: early. The app shows the backend's health and version, and the API
+> lists the tracks of an existing Beets library (`GET /api/tracks`).
 
 Engineering policy: [CONSTITUTION.md](CONSTITUTION.md). Agent instructions:
 [AGENTS.md](AGENTS.md). Engineering documentation:
@@ -69,6 +69,34 @@ just stop
 The image serves the frontend and `/api` from one origin, runs as a non-root
 user, and has a health check on `/api/health`.
 
+### Data folders
+
+beets-ui keeps its data in three places, each mounted separately, so that for
+example the music can live on a NAS and the database on local disk:
+
+| Container path | Holds                                                 |
+| -------------- | ----------------------------------------------------- |
+| `/config`      | the Beets library database, `library.db`              |
+| `/music`       | the music library (reserved: not used yet)            |
+| `/inbox`       | files waiting to be imported (reserved: not used yet) |
+
+```sh
+docker run -p 8000:8000 \
+  -v /srv/beets-ui/config:/config \
+  -v /mnt/nas/music:/music \
+  -v ~/Downloads/music:/inbox \
+  <image>
+```
+
+beets-ui never creates a library: without `library.db` in `/config`,
+`/api/tracks` reports that the library is missing. The container runs as uid
+10001, which must be able to read and write the host folders; there is no
+user mapping yet.
+
+With `just prod`, set `CONFIG_HOST_DIR`, `MUSIC_HOST_DIR` and
+`INBOX_HOST_DIR` in `.env` to mount host folders. Each one left unset is a
+Docker volume belonging to this checkout, which `just stop` keeps.
+
 ## Running multiple instances
 
 Run one instance per checkout or git worktree (for example
@@ -91,17 +119,20 @@ is safe to run while other instances are up.
 Docker Compose reads instance settings from the environment or from this
 checkout's own `.env` (see `.env.example`):
 
-| Variable       | Default                      | Purpose                            |
-| -------------- | ---------------------------- | ---------------------------------- |
-| `BIND_ADDRESS` | `127.0.0.1`                  | host interface for published ports |
-| `DEV_PORT`     | a free port chosen by Docker | host port for `just dev`           |
-| `APP_PORT`     | a free port chosen by Docker | host port for `just prod`          |
+| Variable                                              | Default                           | Purpose                                                      |
+| ----------------------------------------------------- | --------------------------------- | ------------------------------------------------------------ |
+| `BIND_ADDRESS`                                        | `127.0.0.1`                       | host interface for published ports                           |
+| `DEV_PORT`                                            | a free port chosen by Docker      | host port for `just dev`                                     |
+| `APP_PORT`                                            | a free port chosen by Docker      | host port for `just prod`                                    |
+| `CONFIG_HOST_DIR`, `MUSIC_HOST_DIR`, `INBOX_HOST_DIR` | this instance's own Docker volume | host folders for `just prod` ([data folders](#data-folders)) |
 
 The Compose project name is always derived from the checkout path, and `just`
 refuses to run if `COMPOSE_PROJECT_NAME` is set.
 
-The application image reads one variable, `BEETS_UI_STATIC_DIR` (set inside the
-image), which is the directory of built frontend assets.
+The application image reads `BEETS_UI_STATIC_DIR`, the directory of built
+frontend assets, and `BEETS_UI_CONFIG_DIR`, `BEETS_UI_MUSIC_DIR` and
+`BEETS_UI_INBOX_DIR`, the [data folders](#data-folders). The image sets all
+four; mount folders rather than changing them.
 
 ## Troubleshooting
 

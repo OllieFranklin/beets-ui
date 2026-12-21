@@ -126,13 +126,13 @@ Trust rules:
   held past SQLite's 5 s timeout, a corrupt file, a journal left by a crashed
   writer) becomes `LibraryUnreadableError`.
 
-`GET /api/tracks` maps these errors to responses: 503 `library_not_configured`
-when `BEETS_UI_LIBRARY` is unset, 503 `library_not_found`, 503
-`library_schema_mismatch`, 503 `library_unreadable`, and 500
-`invalid_library_data` with `item_id` and `field` (each null when unknown).
-Messages never include the library's path, which would reveal the host's
+`GET /api/tracks` opens the library database in the config area
+([Data locations](#data-locations)) and maps the outcome to responses: 503
+`config_dir_not_configured`, 503 `config_dir_not_found`, 503
+`library_not_found`, 503 `library_schema_mismatch`, 503 `library_unreadable`,
+and 500 `invalid_library_data` with `item_id` and `field` (each null when
+unknown). Messages never include a host path, which would reveal the host's
 filesystem layout to API clients; the full error is logged on the server.
-`BEETS_UI_LIBRARY` is a stopgap until the configurable data folder.
 
 Verifying a Beets upgrade: bump the pin, run `just verify`, and read the
 adapter's tests. They pin the behaviour relied on: opening leaves the file
@@ -161,6 +161,57 @@ Consequences and limitations:
   configuration isolation would become "loaded from beets-ui's own config
   file" rather than "built-in defaults only".
 
+## Data locations
+
+beets-ui replaces the `beet` command line, so it owns its Beets state. It
+keeps it in three areas, each configured separately, because they differ in
+size and lifecycle: music is large and often on separate storage, the database
+and config are small and backed up together, and an inbox is often a
+downloads folder shared with other tools.
+
+| Area   | Variable              | Image path | Holds                                                               |
+| ------ | --------------------- | ---------- | ------------------------------------------------------------------- |
+| config | `BEETS_UI_CONFIG_DIR` | `/config`  | the library database, `library.db`; reserved: the Beets config file |
+| music  | `BEETS_UI_MUSIC_DIR`  | `/music`   | reserved: the music library                                         |
+| inbox  | `BEETS_UI_INBOX_DIR`  | `/inbox`   | reserved: files waiting to be imported                              |
+
+- `beets_ui.locations` is the only definition of the variables, the areas and
+  the database's file name. `main.py` reads them from the environment once;
+  tests pass a `Locations` to `create_app` directly.
+- Only the library database is read today. A reserved area is neither used nor
+  validated until a story needs it (constitution §7). The Beets config file is
+  not read: Beets' configuration stays isolated
+  ([Beets integration](#beets-integration)).
+- **Nothing is created.** beets-ui never creates an area, a directory or an
+  empty library, so a mistyped path cannot look like an empty library. Each
+  failure has its own 503 error from `GET /api/tracks`:
+  `config_dir_not_configured` (the variable is unset or empty),
+  `config_dir_not_found` (the path does not exist, is not a directory, or
+  cannot be accessed) and `library_not_found` (no `library.db` in it).
+  `/api/health` does not depend on them.
+- **In the image** the variables are fixed to `/config`, `/music` and
+  `/inbox`, directories owned by the `beets-ui` user. The operator mounts a
+  host folder or volume onto each (`-v /srv/beets-ui/config:/config`). Fixed
+  container paths keep the absolute file paths Beets stores in its database
+  valid whatever host folder is mounted. Without mounts the app starts, and
+  `/api/tracks` reports `library_not_found`.
+- They are not declared with `VOLUME`, which would give every container run
+  without mounts three anonymous volumes that `docker compose down` (and so
+  `just stop` and `just test-e2e`) leaves behind.
+- **`just prod`** mounts each area from `CONFIG_HOST_DIR`, `MUSIC_HOST_DIR`
+  and `INBOX_HOST_DIR` when set in the checkout's `.env`, and otherwise from a
+  named volume namespaced by the Compose project. `e2e-app` mounts none, so
+  end-to-end runs never see the owner's library.
+
+Consequences and limitations:
+
+- The container runs as uid 10001, which must be able to read (and, once
+  stories write, write) the host folders. There is no PUID/PGID mapping yet.
+- A library from a standalone `beet` install stores host paths, which do not
+  match `/music`. Rewriting them is a later story.
+- The named volumes `just prod` creates persist after `just stop` and after a
+  worktree is removed; remove them with `docker volume rm`.
+
 ## Production image
 
 beets-ui is distributed as a Docker image that users run themselves. The
@@ -173,7 +224,8 @@ backend port is exposed separately.
   on `/api/health`. Uvicorn runs as PID 1 in exec form, so SIGTERM triggers a
   graceful shutdown.
 - It is configured by environment variables only, and depends on no
-  Compose-only services.
+  Compose-only services. Its data lives in mounted folders
+  ([Data locations](#data-locations)).
 
 Consequences and limitations:
 
@@ -187,8 +239,7 @@ Consequences and limitations:
 Deferred until there is a requirement:
 
 - the image release workflow, registry, versioning and multi-arch builds;
-- the user-facing volume layout (`/config`, `/music`) and PUID/PGID user
-  mapping;
+- PUID/PGID user mapping;
 - reducing the image size (about 440 MB, mostly the standalone Python runtime,
   Debian, and numpy, which Beets requires through `lap`).
 
@@ -236,8 +287,10 @@ running instance.
 - `just test-e2e` runs in a fresh `beets-ui-e2e-<uuid>` project. Its app
   service (`e2e-app`) publishes no ports, and the recipe removes its
   containers, network and images afterwards, including on failure.
-- There is no persistent state yet. Future Beets library or music mounts must
-  be explicit per-instance configuration, never implicit host paths.
+- State lives only in the data areas ([Data locations](#data-locations)).
+  `just prod` mounts a host folder only when the checkout's own `.env` names
+  it; otherwise each area is a volume namespaced by the project. Host paths
+  are never implicit.
 
 Consequences and limitations:
 

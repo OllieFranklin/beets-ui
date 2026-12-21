@@ -4,13 +4,15 @@ from fastapi.testclient import TestClient
 from hypothesis import given
 from hypothesis import strategies as st
 
+from beets_ui.locations import Locations
 from beets_ui.main import APP_VERSION, create_app
 
 STATIC_FIXTURE = Path(__file__).parent / "fixtures" / "static"
+NO_LOCATIONS = Locations(config_dir=None, music_dir=None, inbox_dir=None)
 
 
 def test_health_reports_ok_and_version() -> None:
-    client = TestClient(create_app(static_dir=None, library_path=None))
+    client = TestClient(create_app(static_dir=None, locations=NO_LOCATIONS))
 
     response = client.get("/api/health")
 
@@ -19,7 +21,7 @@ def test_health_reports_ok_and_version() -> None:
 
 
 def test_serves_frontend_and_api_from_one_origin() -> None:
-    client = TestClient(create_app(static_dir=STATIC_FIXTURE, library_path=None))
+    client = TestClient(create_app(static_dir=STATIC_FIXTURE, locations=NO_LOCATIONS))
 
     page = client.get("/")
     api = client.get("/api/health")
@@ -44,7 +46,7 @@ _unknown_api_path = (
 @given(path=_unknown_api_path)
 def test_unknown_api_paths_are_json_404s_not_frontend_html(path: str) -> None:
     """Serving the frontend at "/" must never mask a missing API route as a page."""
-    client = TestClient(create_app(static_dir=STATIC_FIXTURE, library_path=None))
+    client = TestClient(create_app(static_dir=STATIC_FIXTURE, locations=NO_LOCATIONS))
 
     response = client.get(path)
 
