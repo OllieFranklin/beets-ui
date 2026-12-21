@@ -33,11 +33,31 @@ class LibrarySchemaMismatchError(LibraryError):
         )
 
 
-class InvalidTrackError(LibraryError):
-    """A stored item has a value that is not a valid track field."""
+class LibraryUnreadableError(LibraryError):
+    """The library database exists but SQLite or Beets could not read it.
 
-    def __init__(self, item_id: int, field: str, reason: str) -> None:
-        self.item_id: int = item_id
-        self.field: str = field
+    For example, another process holds a lock on it past the timeout, it is
+    corrupt, or a crashed writer left a journal that a read-only connection
+    cannot roll back.
+    """
+
+    def __init__(self, path: Path, reason: str) -> None:
+        self.path: Path = path
         self.reason: str = reason
-        super().__init__(f"Item {item_id} has an invalid {field!r}: {reason}")
+        super().__init__(f"The library at {path} could not be read: {reason}")
+
+
+class InvalidTrackError(LibraryError):
+    """An item Beets returned is not a valid track.
+
+    ``item_id`` is None when the id itself is invalid, and ``field`` is None
+    when the error is not about one field.
+    """
+
+    def __init__(self, item_id: int | None, field: str | None, reason: str) -> None:
+        self.item_id: int | None = item_id
+        self.field: str | None = field
+        self.reason: str = reason
+        item = "An item" if item_id is None else f"Item {item_id}"
+        what = "is not a valid track" if field is None else f"has an invalid {field!r}"
+        super().__init__(f"{item} {what}: {reason}")

@@ -21,7 +21,7 @@
         "type": "object"
       },
       "InvalidLibraryData": {
-        "description": "A stored item is not a valid track. No tracks are returned.",
+        "description": "An item is not a valid track. No tracks are returned.\n\n``item_id`` is null when the id itself is invalid, and ``field`` is null\nwhen the error is not about one field.",
         "properties": {
           "error": {
             "const": "invalid_library_data",
@@ -29,12 +29,26 @@
             "type": "string"
           },
           "field": {
-            "title": "Field",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
           },
           "item_id": {
-            "title": "Item Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
           },
           "message": {
             "title": "Message",
@@ -51,13 +65,14 @@
         "type": "object"
       },
       "LibraryUnavailable": {
-        "description": "The library cannot be opened. Nothing about its contents is known.",
+        "description": "The library cannot be opened. Nothing about its contents is known.\n\nMessages never include the library's path; it is logged on the server.",
         "properties": {
           "error": {
             "enum": [
               "library_not_configured",
               "library_not_found",
-              "library_schema_mismatch"
+              "library_schema_mismatch",
+              "library_unreadable"
             ],
             "title": "Error",
             "type": "string"

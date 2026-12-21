@@ -5,6 +5,7 @@ import sqlite3
 import tempfile
 from contextlib import closing
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from hypothesis import given, settings
@@ -12,11 +13,13 @@ from hypothesis import strategies as st
 
 from beets_ui.library import (
     InvalidTrackError,
+    Library,
     LibraryNotFoundError,
     LibrarySchemaMismatchError,
     Track,
     open_library,
 )
+from beets_ui.library.beets_db import ScopedBeetsLibrary
 from tests.library_builder import TrackSpec, build_library
 
 
@@ -139,6 +142,16 @@ def test_differences_beets_leaves_alone_are_accepted_and_not_changed(
     assert _snapshot(database.parent) == before
 
 
+def test_a_library_that_disappears_before_beets_opens_it_is_reported_and_not_created(
+    tmp_path: Path,
+) -> None:
+    """The file can be deleted between open_library's check and Beets opening it."""
+    with pytest.raises(LibraryNotFoundError):
+        ScopedBeetsLibrary(tmp_path / "library.db", read_only=True)
+
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_a_file_that_is_not_a_database_is_refused_without_changing_it(tmp_path: Path) -> None:
     not_a_database = tmp_path / "library.db"
     not_a_database.write_text("not a database", encoding="utf-8")
@@ -168,6 +181,23 @@ def test_values_beets_returns_outside_the_model_raise_an_error_naming_item_and_f
 
     assert (raised.value.item_id, raised.value.field) == (2, field)
     assert _snapshot(database.parent) == before
+
+
+def test_an_invalid_id_is_reported_without_an_item_id() -> None:
+    """For example, a Beets upgrade that returns ids of another type."""
+    item = SimpleNamespace(id="7", title="Jóga", artist="Björk", album="", length=1.0)
+
+    with pytest.raises(InvalidTrackError) as raised:
+        Library(lambda: [item]).tracks()
+
+    assert (raised.value.item_id, raised.value.field) == (None, "id")
+
+
+def test_an_item_that_is_not_an_object_is_reported_without_a_field() -> None:
+    with pytest.raises(InvalidTrackError) as raised:
+        Library(lambda: [None]).tracks()
+
+    assert (raised.value.item_id, raised.value.field) == (None, None)
 
 
 _STORED = Track(id=2, title="Ðiếu Văn", artist="Björk", album=None, length=12.25)

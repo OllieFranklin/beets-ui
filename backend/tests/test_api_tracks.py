@@ -47,11 +47,30 @@ def test_no_library_configured_is_503_and_health_is_unaffected() -> None:
     assert health.status_code == 200
 
 
-def test_missing_library_is_503(tmp_path: Path) -> None:
+def test_missing_library_is_503_without_revealing_the_path(tmp_path: Path) -> None:
     response = _client(tmp_path / "library.db").get("/api/tracks")
 
     assert response.status_code == 503
-    assert response.json()["error"] == "library_not_found"
+    assert response.json() == {
+        "error": "library_not_found",
+        "message": "No library database exists at the configured path.",
+    }
+
+
+def test_library_locked_by_another_process_is_503(tmp_path: Path) -> None:
+    """As during a long write by another process. Waits out SQLite's 5 s timeout."""
+    path = _library(tmp_path)
+
+    with closing(sqlite3.connect(path)) as conn:
+        conn.execute("BEGIN EXCLUSIVE")
+        response = _client(path).get("/api/tracks")
+        conn.rollback()
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "error": "library_unreadable",
+        "message": "The library could not be read: database is locked",
+    }
 
 
 def test_library_beets_would_change_is_503(tmp_path: Path) -> None:
@@ -63,8 +82,12 @@ def test_library_beets_would_change_is_503(tmp_path: Path) -> None:
     response = _client(path).get("/api/tracks")
 
     assert response.status_code == 503
-    assert response.json()["error"] == "library_schema_mismatch"
-    assert "missing column items/comments" in response.json()["message"]
+    assert response.json() == {
+        "error": "library_schema_mismatch",
+        "message": (
+            "The library cannot be opened without Beets changing it: missing column items/comments"
+        ),
+    }
 
 
 def test_invalid_data_is_500_naming_item_and_field_with_no_tracks(tmp_path: Path) -> None:

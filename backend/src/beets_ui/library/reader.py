@@ -15,6 +15,7 @@ from beets_ui.library.errors import (
     InvalidTrackError,
     LibraryNotFoundError,
     LibrarySchemaMismatchError,
+    LibraryUnreadableError,
 )
 
 
@@ -168,8 +169,17 @@ def _to_track(item: object) -> Track:
         return _BeetsItem.model_validate(item).to_track()
     except ValidationError as error:
         first = error.errors()[0]
-        item_id = _ItemId.model_validate(item).id
-        raise InvalidTrackError(item_id, str(first["loc"][0]), first["msg"]) from error
+        location = first["loc"]
+        field = str(location[0]) if location else None
+        raise InvalidTrackError(_item_id(item), field, first["msg"]) from error
+
+
+def _item_id(item: object) -> int | None:
+    """The item's id, or None if the id is itself invalid."""
+    try:
+        return _ItemId.model_validate(item).id
+    except ValidationError:
+        return None
 
 
 @contextmanager
@@ -180,7 +190,8 @@ def open_library(path: Path) -> Generator[Library]:
     :class:`LibraryNotFoundError` if it does not exist, and
     :class:`LibrarySchemaMismatchError` if Beets would change it on opening
     (it lacks tables, columns, indexes or data migrations of the pinned Beets
-    version), or if a newer Beets version wrote it.
+    version), or if a newer Beets version wrote it, and
+    :class:`LibraryUnreadableError` for any other database error.
     """
     if not path.is_file():
         raise LibraryNotFoundError(path)
@@ -194,7 +205,7 @@ def open_library(path: Path) -> Generator[Library]:
             raise LibraryNotFoundError(path) from error
         if code == sqlite3.SQLITE_NOTADB:
             raise LibrarySchemaMismatchError(path, ["not an SQLite database"]) from error
-        raise
+        raise LibraryUnreadableError(path, str(error)) from error
     refusals = on_disk.refusals(_expected_schema())
     if refusals:
         raise LibrarySchemaMismatchError(path, refusals)

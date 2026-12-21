@@ -122,10 +122,17 @@ Trust rules:
 - **Missing values.** Beets stores a missing text field as an empty string.
   The adapter returns it as `None`.
 
+- **No Beets or SQLite exception escapes.** Any other database error (a lock
+  held past SQLite's 5 s timeout, a corrupt file, a journal left by a crashed
+  writer) becomes `LibraryUnreadableError`.
+
 `GET /api/tracks` maps these errors to responses: 503 `library_not_configured`
 when `BEETS_UI_LIBRARY` is unset, 503 `library_not_found`, 503
-`library_schema_mismatch`, and 500 `invalid_library_data` with `item_id` and
-`field`. `BEETS_UI_LIBRARY` is a stopgap until the configurable data folder.
+`library_schema_mismatch`, 503 `library_unreadable`, and 500
+`invalid_library_data` with `item_id` and `field` (each null when unknown).
+Messages never include the library's path, which would reveal the host's
+filesystem layout to API clients; the full error is logged on the server.
+`BEETS_UI_LIBRARY` is a stopgap until the configurable data folder.
 
 Verifying a Beets upgrade: bump the pin, run `just verify`, and read the
 adapter's tests. They pin the behaviour relied on: opening leaves the file

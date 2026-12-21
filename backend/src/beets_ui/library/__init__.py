@@ -11,6 +11,7 @@ from beets_ui.library.errors import (
     LibraryError,
     LibraryNotFoundError,
     LibrarySchemaMismatchError,
+    LibraryUnreadableError,
 )
 from beets_ui.library.reader import Library, Track, open_library
 
@@ -20,6 +21,7 @@ __all__ = [
     "LibraryError",
     "LibraryNotFoundError",
     "LibrarySchemaMismatchError",
+    "LibraryUnreadableError",
     "Track",
     "open_library",
 ]

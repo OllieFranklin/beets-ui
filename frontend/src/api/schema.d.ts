@@ -54,7 +54,10 @@ export interface components {
         };
         /**
          * InvalidLibraryData
-         * @description A stored item is not a valid track. No tracks are returned.
+         * @description An item is not a valid track. No tracks are returned.
+         *
+         *     ``item_id`` is null when the id itself is invalid, and ``field`` is null
+         *     when the error is not about one field.
          */
         InvalidLibraryData: {
             /**
@@ -63,22 +66,24 @@ export interface components {
              */
             error: "invalid_library_data";
             /** Field */
-            field: string;
+            field: string | null;
             /** Item Id */
-            item_id: number;
+            item_id: number | null;
             /** Message */
             message: string;
         };
         /**
          * LibraryUnavailable
          * @description The library cannot be opened. Nothing about its contents is known.
+         *
+         *     Messages never include the library's path; it is logged on the server.
          */
         LibraryUnavailable: {
             /**
              * Error
              * @enum {string}
              */
-            error: "library_not_configured" | "library_not_found" | "library_schema_mismatch";
+            error: "library_not_configured" | "library_not_found" | "library_schema_mismatch" | "library_unreadable";
             /** Message */
             message: string;
         };
