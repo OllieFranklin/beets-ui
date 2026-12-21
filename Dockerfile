@@ -105,11 +105,24 @@ CMD ["pnpm", "exec", "playwright", "test"]
 
 # --- Production ---------------------------------------------------------------
 
+# Removes what the running app never uses from the Python runtime and the
+# virtualenv. Only `prod` copies from this stage. See engineering/architecture.md.
+FROM backend-build AS prod-runtime
+RUN py="$(dirname "$(dirname "$(readlink -f /opt/venv/bin/python)")")" \
+ && stdlib="$(/opt/venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')" \
+ && rm -rf "$py"/include "$py"/share "$py"/bin/pip* "$py"/bin/idle3* \
+           "$py"/lib/libpython3*.so* \
+           "$py"/lib/libtcl* "$py"/lib/libtk* "$py"/lib/tcl* "$py"/lib/tk* "$py"/lib/itcl* "$py"/lib/thread* \
+           "$stdlib"/site-packages/pip "$stdlib"/site-packages/pip-* \
+           "$stdlib"/ensurepip "$stdlib"/idlelib "$stdlib"/tkinter "$stdlib"/turtledemo \
+           "$stdlib"/turtle.py "$stdlib"/__pycache__/turtle.* "$stdlib"/lib-dynload/_tkinter.* \
+ && find /opt/venv -type d -name tests -prune -exec rm -rf {} +
+
 FROM debian AS prod
 RUN groupadd --system --gid 10001 beets-ui \
  && useradd --system --uid 10001 --gid beets-ui --no-create-home --shell /usr/sbin/nologin beets-ui
-COPY --from=python-tools /opt/python /opt/python
-COPY --from=backend-build /opt/venv /opt/venv
+COPY --from=prod-runtime /opt/python /opt/python
+COPY --from=prod-runtime /opt/venv /opt/venv
 COPY --from=frontend-build /workspace/frontend/dist /opt/beets-ui/static
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
