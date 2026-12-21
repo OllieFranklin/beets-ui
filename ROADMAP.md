@@ -27,12 +27,13 @@ each story teaches us more.
 
 ### Library lifecycle
 
-Give every development and end-to-end instance its own seeded library, and
-bring a library up to date with the pinned Beets version at startup, taking a
-backup first. The config, music and inbox folders these build on are in
+Bring a library up to date with the pinned Beets version at startup, taking a
+backup first. Seeded development and end-to-end libraries (#20) are done and
+described in
+[architecture.md](engineering/architecture.md#seeded-libraries). The config, music
+and inbox folders this builds on are in
 [data-locations.md](engineering/data-locations.md).
 
-- #20: a seeded library for each instance
 - #22: migrate the library on startup, after a backup
 
 ## Next
@@ -46,22 +47,34 @@ release it is, then add it to the library, and then review every tag, fix
 anything, and keep or remove it. The flow, what happens underneath and the
 decisions are in [docs/design/import.md](docs/design/import.md).
 
-Roughly 20 stories, in this order:
+Roughly 20 stories, in this order. The first three are API only. Screens
+start with match detail.
 
-1. **Foundations (2):**
-   - a fixed Beets config owned by beets-ui, with paths from the mounted
-     folders
-   - generated audio files for tests, and a fake metadata source
-2. **Core import (6):**
-   - import one album with its own tags: the write path, one import at a time
-   - autotagging with decisions (add to library, skip or cancel, own tags,
-     stop). This first story also proves the pause mechanism, so it is the
-     spike.
+1. **Core import (7):**
+   - #30: import a folder with its own tags, through the API. The write path,
+     one import at a time. It also brings the fixed Beets config and
+     generated audio files for tests.
+   - #31: clean up an album left half-imported by a restart, at startup.
+   - #32: autotagging with decisions (add to library, skip or cancel, own
+     tags, stop), with a fake metadata source for tests. This story also
+     proves the pause mechanism, so it is the spike.
    - match detail: what the release sets, the file-to-track mapping and the
-     score explanation
+     score explanation. The first screen.
    - search or release ID, and rescan
    - duplicates, decided before adding if the spike shows it can be done
    - editing the files' own tags before adding them
+2. **Running it on a real library (2).** Neither blocks the stories above,
+   which test against built and seeded libraries, but both block importing
+   into the owner's own folders:
+   - creating an empty library in production, on purpose, through the API.
+     Today nothing creates one, so a fresh install can't import. It must not
+     break "nothing is created" in
+     [data-locations.md](engineering/data-locations.md): a mistyped path must
+     still not look like an empty library.
+   - writing to host folders as the operator's user. The container runs as
+     uid 10001 with no PUID/PGID mapping, so it can't write to a host music
+     folder owned by someone else (data-locations.md, "Consequences and
+     limitations").
 3. **Choosing albums (2):**
    - the inbox as albums, using Beets' own grouping
    - importing several albums in one import, including dropping albums you
@@ -124,9 +137,9 @@ here.
 - **A separate staging library.** Review after saving, with undo, gives nearly
   the same result with far less code around Beets' internals.
 - **Surviving a restart in the middle of an import.** As with `beet`, albums
-  already kept stay in the library and an album not yet added is lost. A
-  restart while an album is saving leaves it half-imported; finding and
-  cleaning that up is an open question in the design note.
+  already kept stay in the library and an album not yet added is lost. An
+  album left half-imported by a restart while it was saving is removed at
+  the next startup (#31), and you import it again.
 - **A Picard-style workspace**: working on albums in any order, dragging
   files between albums, grouping albums automatically.
 - **Move, link or hardlink imports.** Copy only, so the inbox originals stay
