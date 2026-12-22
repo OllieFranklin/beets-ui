@@ -14,9 +14,13 @@ Read this before starting work as the worker. The rules in
 4. Answer every review thread with a reply. Either name the commit that fixes
    the finding, or explain why you disagree. **Never resolve a review thread**;
    the reviewer who opened it resolves it.
-5. After pushing fixes, request review again:
+5. After opening the PR, and again after pushing fixes, request review:
    `gh pr edit <n> --add-reviewer <reviewer account>`, with the reviewer's
-   account from the roles table in `AGENTS.md`.
+   account from the roles table in `AGENTS.md`. This only marks the PR as
+   waiting for review on GitHub. **It does not start a review**: nothing
+   watches for it, and the owner starts the reviewer's session by hand. So
+   tell the owner that PR `<n>` is ready for review, or re-review, and end
+   your turn. Do not wait or poll for the review.
 6. Never review, approve or merge a PR.
 7. Never edit the issue you are implementing. If the requirement looks wrong
    or incomplete, propose the change in a comment on the issue for the owner

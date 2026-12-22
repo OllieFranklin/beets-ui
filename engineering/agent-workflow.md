@@ -41,7 +41,8 @@ PRs and review, but cannot administer the repository or bypass the ruleset.
    context, reviews the diff against the requirement. The PR description is
    the worker's own account of the change, so it is a set of claims to check,
    not the requirement. Reviewing is semi-automated, at the owner's request:
-   the reviewer drafts, and posts nothing to GitHub until the owner agrees.
+   the owner picks which findings are posted
+   ([who decides what](#who-decides-what-in-review)).
 5. **Merge.** The owner gives the second approval and squash-merges.
 
 ## What is enforced and what is convention
@@ -61,11 +62,15 @@ Enforced by the `main` ruleset and `.github/CODEOWNERS`:
 
 Conventions, which the platform does not enforce:
 
-- **The reviewer posts only what the owner agreed to.** This is set out in the
-  reviewer procedure.
+- **The reviewer posts only findings and disagreeing replies the owner
+  picked.** Resolving checked fixes and approving need no agreement. This is
+  set out in the reviewer procedure.
 - **Only the reviewer resolves its threads.** GitHub lets anyone with write
   access resolve any thread, but the audit trail shows which account did.
-- **The reviewer does not edit, commit, push or merge.** Classic tokens cannot
+- **The reviewer does not push, merge or edit PRs and issues.** It may write
+  throwaway files to check a finding, because evidence that runs is stronger
+  than a described scenario, and files that are never pushed change nothing.
+  Classic tokens cannot
   separate reviewing from pushing, so the reviewer's token could push. Local
   deny rules (below) make that unlikely, and the ruleset makes it harmless:
   the last pusher's approval does not count, and the owner's approval is still
@@ -92,8 +97,31 @@ Conventions, which the platform does not enforce:
 - Tokens are classic, with only the `public_repo` scope and a 90-day expiry.
   Fine-grained tokens cannot reach a repository the account only collaborates
   on. Rotate each token before it expires.
-- The reviewer's settings also deny the edit tools, `git commit`, `git push`,
-  `git merge` and `gh pr merge`.
+- The reviewer's settings also deny `git push`, `gh pr merge`, and the `gh`
+  commands that edit, close or reopen PRs and issues. They cannot deny
+  everything: posting a review needs `gh api`, which can also edit an issue.
+- A `SessionStart` hook in `.claude/settings.json` runs
+  [session-role.ts](agents/session-role.ts), which tells each session its
+  role and the procedure to read before starting. Without it, agents
+  started work without checking their account. If the account has
+  no agent role, or `gh` fails, the note tells the session to post nothing.
+- `/review-pr <n>` (`.claude/skills/review-pr/`) starts a review. It only points to
+  the [reviewer procedure](agents/reviewer.md), which stays the one source.
+
+## Who decides what in review
+
+The reviewer works out the findings and the verdict itself, by the verdict
+rule in its procedure. The owner picks which findings, and which replies
+that disagree with the worker, are posted. On re-review the reviewer resolves
+threads whose fixes it has checked, and approves once nothing is
+outstanding, without asking: the owner's approval is still needed to merge,
+so this costs no control. Leaving the verdict and each step to the owner
+made the reviewer stop to ask whether to request changes or resolve each
+thread.
+
+Requesting review on GitHub does not start a review. The owner starts the
+reviewer's session, and tells it to check replies once the worker has
+answered.
 
 ## Known limitations
 
@@ -103,3 +131,13 @@ Conventions, which the platform does not enforce:
   introduced once the review stage has proven reliable.
 - The owner starts each role's session and passes work between them.
   Automating that hand-off has not been decided.
+- Anything the reviewer runs from a PR, such as a test that confirms a
+  finding, runs with the reviewer's token, and could approve the PR or push.
+  So the reviewer's own folder stays on `main` and each PR is checked out in
+  a worktree of its own
+  ([pr-checkout.ts](agents/pr-checkout.ts)): otherwise a PR could change the
+  hook, settings, skills or `AGENTS.md` that the next reviewer session loads,
+  and run its code before any review. Running PR code on purpose is still
+  possible. The damage is limited by the ruleset: an approval from the
+  account that last pushed does not count, and the owner's approval is
+  always needed.
