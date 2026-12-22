@@ -60,15 +60,18 @@ interface Start {
   user?: string;
   // `docker run --mount` values.
   mounts?: string[];
+  // Capabilities to drop.
+  capDrop?: string[];
 }
 
-function runOptions({ environment = {}, user, mounts = [] }: Start): string[] {
+function runOptions({ environment = {}, user, mounts = [], capDrop = [] }: Start): string[] {
   return [
     "--label",
     label,
     ...Object.entries(environment).flatMap(([name, value]) => ["--env", `${name}=${value}`]),
     ...(user === undefined ? [] : ["--user", user]),
     ...mounts.flatMap((mount) => ["--mount", mount]),
+    ...capDrop.flatMap((capability) => ["--cap-drop", capability]),
   ];
 }
 
@@ -280,6 +283,26 @@ void describe("the production image's entry point", { concurrency: true, timeout
 
     assert.equal(await owner(container, "/config"), "1234:5678");
     assert.equal(await owner(container, "/music"), "1234:5678");
+  });
+
+  void test("starts the app, with a warning, when a folder's owner cannot be changed", async () => {
+    // Without CAP_CHOWN, root can still write the folder but not give it
+    // away, as on some network mounts.
+    const music = await dockerOk("volume", "create", "--label", label);
+
+    const container = await startApp({
+      environment: chosenUserEnvironment,
+      mounts: [`type=volume,source=${music},target=/music`],
+      capDrop: ["CHOWN"],
+    });
+
+    assert.equal(await owner(container, "/music"), "10001:10001");
+    assert.match(
+      await logs(container),
+      /warning: could not give the empty folder \/music to uid 1234 and gid 5678/,
+    );
+    const app = await processOne(container);
+    assert.deepEqual({ uid: app.uid, gid: app.gid }, allFour(chosenUser));
   });
 
   void test("leaves a folder with something in it, and what is in it, with their owner", async () => {

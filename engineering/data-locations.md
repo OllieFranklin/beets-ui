@@ -85,7 +85,10 @@ downloads folder shared with other tools.
   area. It gives only an area's own folder to that user, and only when the
   folder is empty and still owned by uid 10001: how Docker fills a new named
   volume from the image, so `just prod`'s default volumes work with `PUID`
-  set. A host folder, or one Docker created as root, keeps its owner. The
+  set. An empty host folder owned by uid 10001 is given away too, since it
+  cannot be told apart from such a volume. Any other folder, such as one
+  Docker created as root, keeps its owner. If the owner cannot be changed,
+  the app starts anyway and reports a folder it cannot write. The
   inbox is only read, and the image's folder is readable by anyone, so it is
   never given away. `just prod` passes `PUID` and `PGID` on from `.env` or
   the environment.

@@ -38,16 +38,19 @@ which uid 10001 usually cannot write. `PUID` and `PGID` choose the user and
 group the app runs as, as in most self-hosted media images, so operators
 neither change who owns their folders nor work out `docker run --user`.
 
-- The image starts as root, and its entry point,
-  `backend/docker-entrypoint.sh`, is the only code that runs as root. It
+- The image starts as root. Its entry point, `backend/docker-entrypoint.sh`,
+  is the only part of the app's startup that runs as root, and the app
+  itself never does. It
   reads `PUID` and `PGID`, each defaulting to the `beets-ui` user's id when
   unset or empty, and refuses to start, naming the variable, unless each is a
   whole number from 1 to 2147483647. 0 is refused, so the app never runs as
   root.
 - It gives a data area's top folder to that user and group only when the
-  folder is exactly as a new named volume starts: empty and owned by the
-  `beets-ui` user. It never changes anything inside a data area
-  ([data-locations.md](data-locations.md)).
+  folder is as a new named volume starts: empty and owned by the `beets-ui`
+  user. A host folder in that state is given away too; the script cannot
+  tell the two apart. It never changes anything inside a data area
+  ([data-locations.md](data-locations.md)). If the owner cannot be changed,
+  it logs a warning and starts the app anyway.
 - It logs the uid and gid, then `exec`s `setpriv` with those ids and no
   supplementary groups, which `exec`s Uvicorn. Uvicorn therefore replaces
   both as PID 1 and receives SIGTERM from `docker stop`.

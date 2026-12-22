@@ -101,7 +101,10 @@ beets-ui never creates a library: without `library.db` in `/config`,
 `/api/tracks` reports that the library is missing. The app runs as the user
 and group set by `PUID` and `PGID` (here, your own), which must be able to
 read the host folders and write the config and music folders. Without them
-it runs as uid and gid 10001. beets-ui never changes who owns your files.
+it runs as uid and gid 10001. beets-ui never changes who owns your files,
+with one exception: when `PUID` or `PGID` is set, an empty config or music
+folder still owned by uid 10001, such as a new Docker volume, is given to
+that user and group.
 
 With `just prod`, set `CONFIG_HOST_DIR`, `MUSIC_HOST_DIR` and
 `INBOX_HOST_DIR` in `.env` to mount host folders (the inbox read-only), and
