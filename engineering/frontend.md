@@ -78,11 +78,13 @@ the rest.
 - **Every prop is a TypeScript type** (`vue/define-props-declaration`), and
   a prop that picks a style is a union of names, such as `gap?: Space`, so a
   value outside the set fails the type check.
-- **Classes come from literals or `…Classes` variables.** A variant map is a
-  `…Classes` object, written with `satisfies Record<Variant, string>`; a
-  class chosen in code is a `…Classes` arrow function or computed value.
-  Lint checks the strings in exactly these places, and a `:class` value from
-  anywhere else is rejected (see [Rules](#rules)).
+- **Classes come from literals or `…Classes` variables.** A `…Classes`
+  variable is a string, an object such as a variant map (written with
+  `satisfies Record<Variant, string>`), or an arrow function returning them.
+  Lint checks the strings in templates and in exactly these variables, and
+  rejects a `…Classes` variable of any other kind (such as `computed(…)`,
+  whose function it can't see into) and a `:class` value that names anything
+  else (see [Rules](#rules)).
 - **Slots are declared** with `defineSlots` (`vue/require-explicit-slots`),
   so a caller's use of them is type-checked.
 - **Narrow screen first.** Only the kit responds to screen size, because
@@ -115,15 +117,16 @@ Which classes exist, everywhere in `frontend/src/`:
 
 Where a class can come from, everywhere in `frontend/src/`:
 
-| Rule                                                                      | Defect it prevents                                                                     |
-| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| better-tailwindcss `selectors`: `…Classes` variables, including returns   | class strings in script that would otherwise go unchecked                              |
-| `vue/no-restricted-syntax`: `:class` from a call or a non-`…Classes` name | a bound class whose strings lint never sees (`:class="pick(size)"`, `:class="picked"`) |
-| `no-restricted-syntax`: `function xClasses()`                             | the same, through a function declaration, which the `selectors` setting doesn't match  |
-| `no-restricted-imports`: `h`, `createVNode`, `render` from `vue`          | elements, classes and styles created in a render function, which no template rule sees |
-| `vue/no-restricted-block`: `<style>`                                      | CSS that bypasses the tokens                                                           |
-| `vue/no-restricted-static-attribute`, `vue/no-restricted-v-bind`: `style` | inline styles that bypass the tokens                                                   |
-| `vue/no-restricted-v-bind`: `v-bind="{ … }"`                              | a class or style passed in an object, which no attribute rule sees                     |
+| Rule                                                                                                                                                          | Defect it prevents                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| better-tailwindcss `selectors`: `…Classes` variables, including returns                                                                                       | class strings in script that would otherwise go unchecked                                                                         |
+| `vue/no-restricted-syntax`: in a `:class` value, a name not ending in `Classes`, except an index, call argument, condition, `&&` left side or object value    | a bound class whose strings lint never sees (`:class="pick(size)"`, `on ? sizes[size] : …`, `{ [picked]: on }`, `picked \|\| …`)  |
+| `no-restricted-syntax`: a `…Classes` variable that isn't a string, object or arrow function (looking through `satisfies` and `as`), and `function xClasses()` | classes in a `computed(…)`, an alias of an unchecked map, or a function declaration, none of which the `selectors` setting checks |
+| `no-restricted-imports`: `h`, `createVNode`, `render` from `vue`                                                                                              | elements, classes and styles created in a render function, which no template rule sees                                            |
+| `vue/no-restricted-block`: `<style>`                                                                                                                          | CSS that bypasses the tokens                                                                                                      |
+| `vue/no-restricted-static-attribute`, `vue/no-restricted-v-bind`: `style`                                                                                     | inline styles that bypass the tokens                                                                                              |
+| `vue/no-restricted-v-bind`: `v-bind="{ … }"`                                                                                                                  | a class or style passed in an object, which no attribute rule sees                                                                |
+| `vue/no-restricted-syntax`: `:[name]="…"`                                                                                                                     | a `class` or `style` bound under a dynamic name, which no attribute rule sees                                                     |
 
 Outside the kit:
 

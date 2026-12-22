@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { computed } from "vue";
-
 import type { Color, Radius, Space } from "./tokens";
 
 // Shows one design token, for the kit page.
@@ -45,23 +43,23 @@ const kindClasses = {
   shadow: "size-xl rounded-sm bg-surface-raised",
 } satisfies Record<Token["kind"], string>;
 
-const tokenClasses = computed(() => {
-  switch (token.kind) {
+const tokenClasses = (sample: Token): string => {
+  switch (sample.kind) {
     case "color":
-      return colorClasses[token.name];
+      return colorClasses[sample.name];
     case "space":
-      return spaceClasses[token.name];
+      return spaceClasses[sample.name];
     case "radius":
-      return radiusClasses[token.name];
+      return radiusClasses[sample.name];
     case "shadow":
       return "shadow-raised";
   }
-});
+};
 </script>
 
 <template>
   <div class="flex min-w-xl flex-col items-start gap-xs">
-    <div :class="[kindClasses[token.kind], tokenClasses]" />
+    <div :class="[kindClasses[token.kind], tokenClasses(token)]" />
     <span class="text-sm text-text-muted">{{ token.name }}</span>
   </div>
 </template>

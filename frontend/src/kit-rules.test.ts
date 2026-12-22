@@ -60,10 +60,13 @@ describe("in the kit", () => {
     ["a duplicate class", `<div class="p-md p-md" />`, "better-tailwindcss/no-duplicate-classes"],
     ["a deprecated class", `<div class="flex-grow" />`, "better-tailwindcss/no-deprecated-classes"],
     ["an object v-bind", `<div v-bind="{ class: 'p-4' }" />`, "vue/no-restricted-v-bind"],
+    ["a dynamic attribute name", `<div :[attr]="'color: red'" />`, "vue/no-restricted-syntax"],
     ["a deprecated element", `<center />`, "vue/no-deprecated-html-elements"],
     ["an undeclared slot", `<div><slot /></div>`, "vue/require-explicit-slots"],
   ])("reports %s", async (_case, template, rule) => {
-    expect(await ruleIds(kitFile, component(template))).toContain(rule);
+    const source = component(template, `const attr = "style";`);
+
+    expect(await ruleIds(kitFile, source)).toContain(rule);
   });
 
   it("reports a bad class in a …Classes variant map", async () => {
@@ -154,6 +157,49 @@ describe("where a bound class comes from", () => {
       "sizes[size]",
       "vue/no-restricted-syntax",
     ],
+    [
+      "such a lookup in a conditional",
+      "const sizes = { sm: 'w-big', md: 'w-md' };",
+      "on ? sizes[size] : 'p-md'",
+      "vue/no-restricted-syntax",
+    ],
+    [
+      "such a lookup after &&",
+      "const sizes = { sm: 'w-big', md: 'w-md' };",
+      "on && sizes[size]",
+      "vue/no-restricted-syntax",
+    ],
+    [
+      "a plain variable as a computed object key",
+      "const picked = 'w-big';",
+      "{ [picked]: on }",
+      "vue/no-restricted-syntax",
+    ],
+    [
+      "a plain variable before ||",
+      "const picked = 'w-big';",
+      "picked || 'w-sm'",
+      "vue/no-restricted-syntax",
+    ],
+    ["a nested property", "const o = { a: { b: 'w-big' } };", "o.a.b", "vue/no-restricted-syntax"],
+    [
+      "a …Classes computed value",
+      "import { computed } from 'vue';\nconst pickedClasses = computed(() => (on ? 'p-4' : 'p-sm'));",
+      "pickedClasses",
+      "no-restricted-syntax",
+    ],
+    [
+      "a …Classes computed value behind satisfies",
+      "import { computed } from 'vue';\nconst pickedClasses = computed(() => 'p-4') satisfies object;",
+      "pickedClasses",
+      "no-restricted-syntax",
+    ],
+    [
+      "a …Classes alias of an unchecked map",
+      "const sizes = { sm: 'w-big', md: 'w-md' };\nconst sizeClasses = sizes;",
+      "sizeClasses[size]",
+      "no-restricted-syntax",
+    ],
   ])("reports %s", async (_case, script, binding, rule) => {
     const source = component(`<div :class="${binding}" />`, `${props}\n${script}`);
 
@@ -162,21 +208,20 @@ describe("where a bound class comes from", () => {
 
   it("accepts literals, conditions and lookups in …Classes variables", async () => {
     const script = `${props}
-const sizeClasses = { sm: "w-sm", md: "w-md" };
-const kindClasses = { sm: "bg-accent", md: "bg-danger" };
-const pickedClasses = computed(() => (on ? "p-md" : "p-sm"));`;
+const sizeClasses = { sm: "w-sm", md: "w-md" } satisfies Record<string, string>;
+const kindClasses = { sm: "bg-accent", md: "bg-danger" } as const;
+const pickedClasses = (picked: boolean) => (picked ? "p-md" : "p-sm");
+const flexClasses = "flex";`;
     const bindings = [
       "sizeClasses[size]",
-      "[sizeClasses[size], pickedClasses]",
+      "[sizeClasses[size], pickedClasses(on), flexClasses]",
       "on ? 'bg-accent' : 'bg-surface'",
-      "{ 'font-bold': on }",
+      "on ? sizeClasses[size] : kindClasses[size]",
+      "{ 'font-bold': on, flex: on }",
       "[kindClasses[size], on && 'text-sm']",
     ];
     const template = bindings.map((binding) => `<div :class="${binding}" />`).join("\n  ");
-    const source = component(
-      `<div>\n  ${template}\n</div>`,
-      `import { computed } from "vue";\n${script}`,
-    );
+    const source = component(`<div>\n  ${template}\n</div>`, script);
 
     expect(await ruleIds(kitFile, source)).toEqual([]);
   });
@@ -202,8 +247,12 @@ describe("outside the kit", () => {
       "vue/no-restricted-html-elements",
     ],
     ["an object v-bind", `<Text v-bind="{ class: 'p-md' }">Hi</Text>`, "vue/no-restricted-v-bind"],
+    ["a dynamic attribute name", `<Text :[attr]="'p-4'">Hi</Text>`, "vue/no-restricted-syntax"],
   ])("reports %s", async (_case, template, rule) => {
-    const source = component(template, `import Text from "../components/ui/Text.vue";`);
+    const source = component(
+      template,
+      `import Text from "../components/ui/Text.vue";\nconst attr = "class";`,
+    );
 
     expect(await ruleIds(pageFile, source)).toContain(rule);
   });

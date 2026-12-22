@@ -21,24 +21,54 @@ const objectBinding = [
   { argument: null, message: "Bind each attribute by name, so the class and style rules see it." },
 ];
 
-// Where a template's `:class` value may not come from: a function call, or a
-// variable whose name doesn't end in `Classes`, in any position that becomes
-// the class. Indexes and conditions (`sizeClasses[size]`, `ok ? … : …`) are
-// fine. Tested in frontend/src/kit-rules.test.ts.
+// A template's `:class` value may name only `…Classes` variables, whose
+// strings better-tailwindcss checks. Any other name is reported, except where
+// it only chooses: an index, a call's arguments, a condition, the left side
+// of `&&`, or an object's value (`{ 'font-bold': on }`). Tested in
+// frontend/src/kit-rules.test.ts.
 const classValue = "VAttribute[directive=true][key.name.name='bind'][key.argument.name='class']";
-const notClasses = "[name!=/Classes$/]";
-const uncheckedClassMessage =
-  "Bind classes from a literal or a `…Classes` variable, whose strings lint checks.";
+const choosingPositions = [
+  "MemberExpression[computed=true] > .property",
+  "MemberExpression[computed=true] > .property *",
+  "MemberExpression[computed=false] > Identifier.property",
+  "CallExpression > .arguments",
+  "CallExpression > .arguments *",
+  "ConditionalExpression > .test",
+  "ConditionalExpression > .test *",
+  "LogicalExpression[operator='&&'] > .left",
+  "LogicalExpression[operator='&&'] > .left *",
+  "Property[computed=false] > Identifier.key",
+  "Property > .value",
+  "Property > .value *",
+].join(", ");
 const uncheckedClassSources = [
-  `${classValue} CallExpression[callee.name!=/Classes$/]`,
-  `${classValue} > VExpressionContainer > Identifier${notClasses}`,
-  `${classValue} ArrayExpression > Identifier${notClasses}`,
-  `${classValue} ConditionalExpression > Identifier.consequent${notClasses}`,
-  `${classValue} ConditionalExpression > Identifier.alternate${notClasses}`,
-  `${classValue} LogicalExpression > Identifier.right${notClasses}`,
-  `${classValue} > VExpressionContainer > MemberExpression > Identifier.object${notClasses}`,
-  `${classValue} ArrayExpression > MemberExpression > Identifier.object${notClasses}`,
-].map((selector) => ({ selector, message: uncheckedClassMessage }));
+  {
+    selector: `${classValue} Identifier[name!=/Classes$/]:not(${choosingPositions})`,
+    message: "Bind classes from a literal or a `…Classes` variable, whose strings lint checks.",
+  },
+  {
+    // `:[name]="…"` could be `class` or `style`, which no attribute rule sees.
+    selector:
+      "VAttribute[directive=true][key.name.name='bind'] > VDirectiveKey > VExpressionContainer.argument",
+    message: "Bind each attribute by a fixed name, so the class and style rules see it.",
+  },
+];
+
+// A `…Classes` variable holds only what better-tailwindcss checks: a string,
+// an object, or an arrow function returning them. Not a call such as
+// `computed(…)`, whose function the plugin doesn't look into, and not another
+// variable. `satisfies` and `as` are looked through.
+const checkedClassValue = "Literal, TemplateLiteral, ObjectExpression, ArrowFunctionExpression";
+const classVariable = "VariableDeclarator[id.name=/Classes$/]";
+const uncheckedClassVariables = [
+  `${classVariable} > .init:not(${checkedClassValue}, TSSatisfiesExpression, TSAsExpression)`,
+  `${classVariable} > TSSatisfiesExpression.init > .expression:not(${checkedClassValue})`,
+  `${classVariable} > TSAsExpression.init > .expression:not(${checkedClassValue})`,
+].map((selector) => ({
+  selector,
+  message:
+    "Make a `…Classes` variable a string, an object or an arrow function, so lint checks its classes.",
+}));
 
 export default defineConfig(
   {
@@ -265,14 +295,15 @@ export default defineConfig(
     },
   },
   {
-    // better-tailwindcss checks what a `…Classes` variable returns, but not a
-    // function declaration of that name. Test files keep their own
+    // better-tailwindcss checks `…Classes` variables only as written (see
+    // uncheckedClassVariables), and not a function declaration of that name. Test files keep their own
     // no-restricted-syntax rule (above), so they are left out here.
     files: ["frontend/src/**/*.ts", "frontend/src/**/*.vue"],
     ignores: ["**/*.test.ts"],
     rules: {
       "no-restricted-syntax": [
         "error",
+        ...uncheckedClassVariables,
         {
           selector: "FunctionDeclaration[id.name=/Classes$/]",
           message:
