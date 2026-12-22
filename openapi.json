@@ -610,7 +610,7 @@
       },
       "ImportedAlbum": {
         "additionalProperties": false,
-        "description": "An album added to the library.\n\n- ``candidate``: with the tags of the candidate you chose. Its files were\n  written with them. Files the release has no track for are not imported.\n- ``own``: with its files' own tags. Its files were copied unchanged.",
+        "description": "An album added to the library.\n\n- ``candidate``: with the tags of the candidate you chose. Its files were\n  written with them: if one cannot be, the import fails and the album is\n  cleaned up. Files the release has no track for are not imported.\n- ``own``: with its files' own tags. Its files were copied unchanged.",
         "properties": {
           "album_id": {
             "title": "Album Id",

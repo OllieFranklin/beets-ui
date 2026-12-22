@@ -19,7 +19,7 @@ from itertools import count
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from threading import Event, Lock, Thread
 from typing import Annotated, ClassVar, Literal, Unpack, final, override
-lazy from collections.abc import Iterator, Sequence
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 import mutagen
 import mutagen.wave
@@ -108,7 +108,8 @@ class ImportedAlbum(_Model):
     """An album added to the library.
 
     - ``candidate``: with the tags of the candidate you chose. Its files were
-      written with them. Files the release has no track for are not imported.
+      written with them: if one cannot be, the import fails and the album is
+      cleaned up. Files the release has no track for are not imported.
     - ``own``: with its files' own tags. Its files were copied unchanged.
     """
 
@@ -948,9 +949,28 @@ def _read_item(path: bytes, inbox: Path) -> Item | LeftOutReason:
     if _is_mp3_in_wav(file):
         return "mp3_in_wav"
     try:
-        return Item.from_path(path)
+        return _ImportedItem.from_path(path)
     except ReadError as error:
         return "not_audio" if _is_unsupported_type(error) else "unreadable"
+
+
+class _ImportedItem(Item):
+    """A file being imported, as a Beets item whose tags must be written."""
+
+    @override
+    def try_write(
+        self,
+        path: bytes | None = None,
+        tags: Mapping[str, object] | None = None,
+        id3v23: bool | None = None,
+    ) -> bool:
+        """Beets writes the chosen candidate's tags to each copy with this.
+        Beets' own logs a failure and goes on, which would leave the library
+        and the file disagreeing; here it fails the import, so the album is
+        cleaned up.
+        """
+        self.write(path=path, tags=tags, id3v23=id3v23)
+        return True
 
 
 def _is_mp3_in_wav(file: Path) -> bool:

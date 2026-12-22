@@ -40,7 +40,12 @@ that waits. One import runs at a time; a waiting import counts as running.
   After its answer, each album is added to the library and its files copied
   into the music area at the configured paths. Tags are written into the
   copies only for an applied candidate; a file the release has no track for
-  is not imported, and is reported as left out (`no_track_in_release`). With its own tags, the files are copied unchanged.
+  is not imported, and is reported as left out (`no_track_in_release`). A
+  write that fails fails the import, and the album is cleaned up like any
+  other failure while saving: Beets' `Item.try_write` would only log it,
+  leaving the library and the file disagreeing, so the reader's
+  `_ImportedItem` overrides it to raise. With its own tags, the files are
+  copied unchanged.
   Duplicates (an album with the same album artist and album in the library,
   by the chosen tags) are skipped: `get_duplicate_action` answers `SKIP`.
 - **Looking up.** Beets asks each metadata source plugin for releases, and

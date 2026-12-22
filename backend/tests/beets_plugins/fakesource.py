@@ -6,17 +6,26 @@ adding this folder to Beets' ``pluginpath``. Beets loads it as the plugin
 ``fakesource``, through the same loader as ``musicbrainz``. The production
 image contains ``backend/src`` alone, so it cannot load it.
 
+It also refuses to write tags into a file in :data:`FULL_DISK_RELEASE`'s
+folder, through Beets' ``write`` event, as a full disk would.
+
 Allowed to import Beets, like the builders (see test_beets_boundary.py).
 """
 
-from typing import override
+import errno
+import os
+from pathlib import Path
+from typing import Unpack, override
 lazy from collections.abc import Iterable, Sequence
 
 from beets.autotag import AlbumInfo, TrackInfo
+from beets.library import WriteError
 from beets.metadata_plugins import MetadataSourcePlugin
+from beets.plugins import BeetsPlugin
+lazy from beets.events import WriteEventArgs
 lazy from beets.library import Item
 
-from tests.seed import RELEASES, UNREACHABLE_ARTIST, Release
+from tests.seed import FULL_DISK_RELEASE, RELEASES, UNREACHABLE_ARTIST, Release
 
 
 class FakeSourcePlugin(MetadataSourcePlugin):
@@ -48,6 +57,17 @@ class FakeSourcePlugin(MetadataSourcePlugin):
     @override
     def track_for_id(self, track_id: str) -> TrackInfo | None:
         return None
+
+
+def _refuse_full_disk(**event: Unpack[WriteEventArgs]) -> None:
+    """Beets' ``write`` event, sent before it writes tags into a file."""
+    if Path(os.fsdecode(event["path"])).parent.name == FULL_DISK_RELEASE.album:
+        raise WriteError(event["path"], OSError(errno.ENOSPC, os.strerror(errno.ENOSPC)))
+
+
+# As in beets_ui.library.importer: no function type-checks against
+# ``register_listener``'s overloads in Beets 2.15.
+BeetsPlugin.listeners["write"].append(_refuse_full_disk)
 
 
 def _album_info(release: Release) -> AlbumInfo:

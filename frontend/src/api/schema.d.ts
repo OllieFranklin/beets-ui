@@ -388,7 +388,8 @@ export interface components {
          * @description An album added to the library.
          *
          *     - ``candidate``: with the tags of the candidate you chose. Its files were
-         *       written with them. Files the release has no track for are not imported.
+         *       written with them: if one cannot be, the import fails and the album is
+         *       cleaned up. Files the release has no track for are not imported.
          *     - ``own``: with its files' own tags. Its files were copied unchanged.
          */
         ImportedAlbum: {

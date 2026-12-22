@@ -17,6 +17,7 @@ from beets_ui.library import (
     AlbumQuestion,
     Candidate,
     ImportedAlbum,
+    ImportFailed,
     ImportStatus,
     ImportWaiting,
     LeftOutFile,
@@ -38,6 +39,7 @@ from tests.importing import (
 from tests.inbox_builder import InboxFile, build_inbox, read_tags
 from tests.seed import (
     AGAETIS_BYRJUN,
+    FULL_DISK_RELEASE,
     INBOX_FILES,
     PASTEL_BLUES,
     SHORT_RELEASE,
@@ -202,6 +204,34 @@ def test_applying_a_candidate_stores_its_tags_in_the_library_and_the_files(
         ("Be My Husband", "Philips", "fake-pastel-blues"),
         ("Nobody Knows You When You\u2019re Down and Out", "Philips", "fake-pastel-blues"),
     ]
+    assert files(areas.inbox) == inbox_before
+
+
+def test_a_candidate_tag_write_that_fails_fails_the_import_and_cleans_up_the_album(
+    areas: Areas,
+) -> None:
+    """As when the disk is full: Beets' own import would log it and keep the
+    album, with files whose tags disagree with the library's.
+    """
+    build_inbox(
+        areas.inbox / "Full",
+        [InboxFile("01 Song.mp3", "mp3", title="Song", artist="The Full Disk", album="No Room")],
+    )
+    inbox_before = files(areas.inbox)
+    with areas.client() as client:
+        waiting = _start(client, "Full")
+        assert waiting.question.candidates[0].album == FULL_DISK_RELEASE.album
+
+        status = answer_settled(client, {"action": "apply", "album": 1, "candidate": 0})
+
+        assert isinstance(status, ImportFailed)
+        assert status.message == "WriteError"
+        assert status.albums == []
+        assert status.interrupted is not None
+        assert status.interrupted.folders == ["Full"]
+        assert status.interrupted.cleanup == "done"
+        assert tracks(client) == LIBRARY
+    assert files(areas.music) == {}
     assert files(areas.inbox) == inbox_before
 
 
