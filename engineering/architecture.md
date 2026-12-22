@@ -89,6 +89,12 @@ real data can be seen and tested with no setup.
 
 - **One definition.** `DEMO_TRACKS` in `backend/tests/seed.py` describes the
   demo library: a few albums, a non-ASCII title and a track with no album.
+  `INBOX_FILES` there describes the demo inbox: albums of FLAC and MP3 files
+  with tags, including a multi-disc album, non-ASCII names, a track with no
+  year, and files Beets would write into the inbox to read (no extension, a
+  WAV holding MP3). `tests/inbox_builder.py` generates them in code, the
+  smallest streams `mediafile` reads, tagged with Beets' own API; no audio
+  file is committed, and the tests generate the same files.
   It is built with `tests/library_builder.py`, the builder the tests use, so
   there is one way to build a library. Its schema is whatever the pinned
   Beets version writes ([beets.md](beets.md)); no database file is
@@ -108,8 +114,19 @@ real data can be seen and tested with no setup.
   so startup leaves it alone; after a Beets upgrade, a persisted dev library
   is migrated at the next start, with a backup beside it in the volume, like
   any other ([beets.md](beets.md#migration-on-startup)).
-- **End-to-end.** Each run's project has its own new `seeded-config`
-  volume, removed with the project afterwards, including on failure.
+- **The demo inbox.** The `seed-inbox` service (profiles `dev` and `e2e`)
+  runs `python -m tests.seed --inbox /inbox`, which fills the project's
+  `seeded-inbox` volume if it is empty. The dev `backend` and `e2e-app`
+  mount it read-only, so an import that wrote to it would fail.
+- **Importing in development.** The dev `backend` imports into its own
+  `dev-music` volume. `just reseed` also empties that volume, so a fresh
+  library does not sit next to copies from earlier imports, which Beets would
+  otherwise avoid by suffixing new paths (`01 Title.1.flac`). The inbox is
+  never written, so it is kept.
+- **End-to-end.** Each run's project has its own new `seeded-config` and
+  `seeded-inbox` volumes, removed with the project afterwards, including on
+  failure. `e2e-app` imports into the image's own `/music`.
+  `e2e/tests/library.spec.ts` imports an album and finds its tracks.
 - **Never in production.** Seeding code lives under `backend/tests/`, and the
   `prod` image contains only `backend/src`, so it cannot seed; the app itself
   never creates a library ([data-locations.md](data-locations.md)). The
@@ -120,8 +137,9 @@ real data can be seen and tested with no setup.
 Consequences and limitations:
 
 - The seeded library is written by root in the `backend-dev` image. The
-  `prod` image's user (uid 10001) in `e2e-app` can read it but not write to
-  the volume; a story that writes to the config area must change that.
+  `seed` service then gives the `seeded-config` volume to the `prod` image's
+  user (uid 10001, `chown -R`), so `e2e-app` can write the library and its
+  journal. That uid is repeated in `compose.yaml` and `Dockerfile`.
 - `just dev` relies on `docker compose up --wait` accepting the exited
   `seed` container as a `service_completed_successfully` dependency.
   Compose v2.40.3 does; some Compose releases have made `--wait` fail on a
@@ -131,10 +149,10 @@ Consequences and limitations:
   `.seeding-*` directory in the volume. It is never read.
 - A dev library left by an older Beets version is refused
   (`library_schema_mismatch`) after a Beets upgrade, until `just reseed`.
-- The `seeded-config` volume outlives `just stop` and the worktree. Remove it
-  with `docker volume rm <project>_seeded-config`.
-- The demo library has no audio files, and the music and inbox areas are not
-  seeded.
+- The `seeded-config`, `seeded-inbox` and `dev-music` volumes outlive
+  `just stop` and the worktree. Remove them with
+  `docker volume rm <project>_seeded-config` (and likewise).
+- The demo library's own tracks have no audio files; only imported ones do.
 
 ## Instance isolation
 

@@ -7,7 +7,7 @@ import pytest
 
 from beets_ui.library import Track, open_library
 from tests.library_builder import TrackSpec, build_library
-from tests.seed import DEMO_TRACKS, seed
+from tests.seed import DEMO_TRACKS, INBOX_FILES, seed, seed_inbox
 
 
 def _tracks(config_dir: Path) -> list[Track]:
@@ -77,3 +77,31 @@ def test_a_missing_config_dir_is_refused_and_not_created(tmp_path: Path) -> None
         seed(missing, replace=False)
 
     assert not missing.exists()
+
+
+# The demo inbox.
+
+
+def test_generates_the_demo_inbox_in_an_empty_folder(tmp_path: Path) -> None:
+    assert seed_inbox(tmp_path)
+
+    assert sorted(
+        path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*") if path.is_file()
+    ) == sorted(file.path for file in INBOX_FILES)
+
+
+def test_the_demo_inbox_has_flac_and_mp3_several_discs_non_ascii_and_a_missing_tag() -> None:
+    audio = [file for file in INBOX_FILES if file.format in {"flac", "mp3"}]
+
+    assert {file.format for file in audio} == {"flac", "mp3"}
+    assert any(file.disc == 2 for file in audio)
+    assert any(not file.title.isascii() for file in audio)
+    assert any(file.year == 0 for file in audio)
+
+
+def test_keeps_an_inbox_that_holds_anything(tmp_path: Path) -> None:
+    (tmp_path / "mine").mkdir()
+
+    assert not seed_inbox(tmp_path)
+
+    assert [path.name for path in tmp_path.rglob("*")] == ["mine"]

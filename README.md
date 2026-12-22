@@ -41,14 +41,16 @@ Optionally, `cp .env.example .env` and adjust the values (see
 just dev     # backend + frontend with hot reload; prints the address
 just ps      # this instance's containers and their addresses
 just stop    # stop this instance's containers
-just reseed  # replace this instance's library with a fresh demo library
+just reseed  # fresh demo library, and no imported music
 ```
 
 Ctrl+C stops watching for changes; the stack keeps running until `just stop`.
 
-The development backend reads a small demo library (defined in
-`backend/tests/seed.py`), seeded into this instance's own Docker volume on
-first start. It persists across restarts until `just reseed`.
+The development backend reads a small demo library, and can import the demo
+inbox's albums (`POST /api/import`). Both are defined in
+`backend/tests/seed.py` and seeded into this instance's own Docker volumes on
+first start. They persist across restarts; `just reseed` restores the library
+and removes imported music.
 
 Edits under `backend/src` and `frontend/src` are synced into the containers and
 reloaded. Changes to dependencies or configuration trigger a rebuild.

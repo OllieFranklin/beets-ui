@@ -1,0 +1,11 @@
+# beets-ui's Beets configuration, built into the image. Beets' own defaults
+# are loaded first, then this file, then the values beets-ui forces
+# (FORCED in config.py), which win over anything here. The library database
+# and the music folder never come from this file. See engineering/beets.md.
+#
+# Taken from the owner's own Beets config. Each story that adds a Beets
+# feature or plugin adds its settings here.
+
+import:
+  copy: yes # leave the inbox originals alone
+  write: yes

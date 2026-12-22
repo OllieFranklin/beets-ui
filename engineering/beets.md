@@ -1,9 +1,9 @@
 # Beets integration
 
-How beets-ui reads and migrates a Beets library, and what it trusts Beets
-with. Read this before changing the library adapter
+How beets-ui reads, migrates and imports into a Beets library, and what it
+trusts Beets with. Read this before changing the library adapter
 (`backend/src/beets_ui/library/`), the Beets version or Beets configuration,
-or the errors `GET /api/tracks` returns.
+or the errors `GET /api/tracks` and `/api/import` return.
 
 beets-ui uses Beets (`beets==2.15.0`, pinned exactly) as a Python library, not
 through its command line. Beets' Python API is not a stable public interface,
@@ -13,18 +13,19 @@ dependency (constitution §1, §3, §4).
 
 The boundary:
 
-- `beets_ui.library` is the only package that imports `beets`, `mediafile` or
-  `confuse`. The one exception is `backend/tests/library_builder.py`, which
-  builds test libraries with Beets' own API. `tests/test_beets_boundary.py`
-  fails, naming the file and line, on any other import.
+- `beets_ui.library` is the only package that imports `beets`, `mediafile`,
+  `confuse` or `mutagen` (Beets' tagging library). The exceptions are two
+  test helpers that use Beets' own API: `backend/tests/library_builder.py`
+  builds test libraries and `backend/tests/inbox_builder.py` writes tagged
+  audio files. `tests/test_beets_boundary.py` fails, naming the file and line,
+  on any other import.
 - Its public interface (`open_library`, `Library.tracks`, `Track`,
-  `migrate_library` and the `LibraryError` subclasses) uses only beets-ui's own types. No Beets type or
-  exception, and no `Any`, crosses it.
-- `beets_db.py` holds the Beets-facing code. Importing it replaces Beets'
-  global configuration with Beets' built-in defaults, so `BEETSDIR` and
-  configuration in the home directory are never read, and turns off Beets' own
-  backups before data migrations (see [Migration](#migration-on-startup)).
-  Plugins are never loaded.
+  `migrate_library`, `Importer` and its status models, and the
+  `LibraryError` and `ImportRefusedError` subclasses) uses only beets-ui's
+  own types. No Beets type or exception, and no `Any`, crosses it.
+- `beets_db.py` holds the Beets-facing database code. Importing it sets
+  Beets' global configuration to beets-ui's own
+  ([Configuration](#configuration)). Plugins are never loaded.
 
 Trust rules:
 
@@ -65,6 +66,90 @@ Trust rules:
 - **No Beets or SQLite exception escapes.** Any other database error (a lock
   held past SQLite's 5 s timeout, a corrupt file, a journal left by a crashed
   writer) becomes `LibraryUnreadableError`.
+
+## Configuration
+
+beets-ui owns its Beets configuration. `config.py` replaces Beets' global
+configuration, before any Beets code reads it, with three layers, each
+winning over the one before:
+
+1. Beets' built-in defaults;
+2. `backend/src/beets_ui/library/beets.yaml`, committed in the repo and built
+   into the image, holding only settings beets-ui uses. It is taken from the
+   owner's own Beets config: `import: {copy: yes, write: yes}`, and no
+   `paths:` section, so Beets' default path formats apply
+   (`$albumartist/$album%aunique{}/$track $title` and the others). Each
+   story that adds a Beets feature or plugin adds its settings there;
+3. `FORCED` in `config.py`: copy only (`copy` on; `move`, `link`,
+   `hardlink`, `reflink` and `delete` off), no plugins, no autotagging,
+   `remux_mp3_in_wav` off (see [Importing](#importing)), no resumed or
+   incremental imports (their state file lives in Beets' own config folder),
+   and no Beets backups before migrations.
+
+`BEETSDIR`, the home directory and the config area are never read; no
+settings page exists. The library database and the music folder never come
+from the configuration: they come from `Locations`
+([data-locations.md](data-locations.md)) and are given to each Beets
+`Library` that beets-ui opens, because tests build several apps, with
+different folders, in one process. `test_beets_isolation.py` shows that the
+forced values and folders win over a file that sets them, while the file's
+other settings apply, and that Beets config in `BEETSDIR` or the home
+directory changes nothing.
+
+## Importing
+
+`POST /api/import` imports a folder of the inbox, given relative to it, as
+`beet import -A <folder>` would: every album Beets finds in it, with its
+files' own tags. `importer.py` runs it as a Beets `ImportSession` on a
+background thread and returns at once; `GET /api/import` reports it. One
+import runs at a time.
+
+- **Before starting**, everything that can be checked is: the areas (as for
+  reading), that the music folder, the config folder and the library can be
+  written (by creating a temporary file, and opening the library for
+  writing, because Beets adds an album before copying it), the folder (not
+  absolute, no `..`, inside the inbox after resolving links, an existing
+  folder), no import running, and the library's schema. Beets migrates a
+  library it opens for writing, so a library that needs migrating is
+  refused, as for reading; only startup migrates. The library is then opened
+  in SQLite's read-write mode, which never creates a missing file. Nothing
+  is written before the import starts.
+- **The pipeline.** `_Session.run` builds Beets' pipeline for an import
+  without autotagging or plugins, as `ImportSession.run` would: a reader,
+  then Beets' own `import_asis` and `manipulate_files` stages (from
+  `beets.importer.stages`, which Beets does not export). Each album is added
+  to the library and its files copied into the music area at the configured
+  paths. No tags are written: Beets writes them only for a match or retag.
+  Duplicates (an album with the same album artist and album in the library)
+  are skipped: `get_duplicate_action` answers `SKIP`.
+- **The reader is beets-ui's.** Beets' own reader
+  (`ImportTaskFactory.read_item`) writes into the inbox for two kinds of
+  file: it runs `ffprobe` on a file without an extension and writes a copy
+  with one, and it writes the MP3 stream of a WAV file holding MP3 audio next
+  to it and deletes the WAV. Both would change the inbox, fail on a
+  read-only one, and `ffprobe` is not in the image. `_read_tasks` groups files
+  into albums with Beets' own `albums_in_dir` and reads each with
+  `Item.from_path`, which only reads, as listing the inbox will. Every file
+  not imported is reported against its album with a reason: `no_extension`,
+  `mp3_in_wav` (detected as Beets does, with mutagen), `not_audio`,
+  `unreadable`, or `outside_inbox` (a link out of the inbox). Files in a
+  folder with no importable audio belong to no album, and are reported on
+  the import itself. Reported paths are relative to the inbox; bytes of a
+  name that is not valid UTF-8 are escaped (`caf\xe9.jpg`), so the status
+  is always valid JSON.
+- **Results.** Each album reports its result when Beets finalizes it
+  (`_AlbumTask.finalize`): imported, with its album ID and track count, or
+  skipped as a duplicate. An exception from Beets fails the import, with a
+  message that names its type (and an `OSError`'s reason) but no host path;
+  the server log has it in full. The status lives in memory: after a restart
+  there is no last import.
+- **Reads while importing.** The library keeps SQLite's default rollback
+  journal. A writer blocks readers only while it commits; then a reader
+  waits, for up to SQLite's 5 s timeout. The import's writes are short
+  transactions (adding an album, storing its new paths), so `GET /api/tracks`
+  keeps working, and shows the new tracks once the import has finished.
+  `test_api_import.py` reads throughout an import, and while another
+  connection holds the write lock.
 
 ## Migration on startup
 
@@ -135,14 +220,20 @@ TestClient(app)`). Building a _new_ library (the test builder, the seeded
 
 ## API errors
 
-`GET /api/tracks` opens the library database in the config area
-([data-locations.md](data-locations.md)) and maps the outcome to responses: 503
+`GET /api/tracks` and `POST /api/import` open the library database in the
+config area ([data-locations.md](data-locations.md)) and map the outcome to
+responses: 503
 `config_dir_not_configured`, 503 `config_dir_not_found`, 503
 `library_not_found`, 503 `library_schema_mismatch`, 503
 `library_newer_than_beets`, 503 `library_migration_unsupported`, 503
 `library_backup_failed`, 503
 `library_migration_failed`, 503 `library_unreadable`, and 500
-`invalid_library_data` with `item_id` and `field` (each null when unknown). Messages never include a host path, which would reveal the host's
+`invalid_library_data` with `item_id` and `field` (each null when unknown).
+`POST /api/import` also refuses with 503 `music_dir_not_configured`,
+`music_dir_not_found`, `music_dir_not_writable`, `inbox_dir_not_configured`,
+`inbox_dir_not_found` or `library_not_writable`,
+400 `invalid_folder`, 404 `folder_not_found` and 409 `import_running`.
+Messages never include a host path, which would reveal the host's
 filesystem layout to API clients; the full error is logged on the server.
 
 Verifying a Beets upgrade: bump the pin, run `just verify`, and read the
@@ -173,6 +264,17 @@ Consequences and limitations:
   between is caught only by the read-only connections.
 - The boundary test reads `import` statements. It does not see
   `importlib.import_module` or `__import__` with a string.
-- Plugins and beets-ui's own Beets config are not supported yet. The
-  configuration isolation would become "loaded from beets-ui's own config
-  file" rather than "built-in defaults only".
+- **A restart during an import can leave an album half-imported.** Beets adds
+  an album to the database before copying its files, and stores their new
+  paths only after all of them are copied. Stopped in between, the library
+  keeps an album whose tracks point at the inbox, or at partly copied files,
+  and importing it again reports it as a duplicate. Remove it by hand for
+  now; cleaning it up at startup is a later story
+  ([docs/design/import.md](../docs/design/import.md#5-saving)). The import
+  thread is a daemon thread: shutting down does not wait for it.
+- A read waits for an import's commit for at most 5 s, then fails with
+  `library_unreadable`. Commits that long are not expected at this size.
+- The import relies on Beets internals beyond the plugin surface: its
+  pipeline stages, `ImportTask.finalize` and `albums_in_dir`. A Beets upgrade
+  must be checked against `test_api_import.py`.
+- Plugins are not supported yet.

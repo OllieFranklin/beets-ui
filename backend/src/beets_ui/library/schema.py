@@ -96,7 +96,7 @@ def _read_schema(conn: sqlite3.Connection) -> _Schema:
 @cache
 def _expected_schema() -> _Schema:
     """The schema the pinned Beets version gives a new library."""
-    reference = ScopedBeetsLibrary(":memory:", read_only=False)
+    reference = ScopedBeetsLibrary(Path(":memory:"), mode="memory")
     try:
         return _read_schema(reference.sqlite_connection())
     finally:

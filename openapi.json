@@ -1,6 +1,36 @@
 {
   "components": {
     "schemas": {
+      "AlbumResult": {
+        "discriminator": {
+          "mapping": {
+            "imported": "#/components/schemas/ImportedAlbum",
+            "skipped_duplicate": "#/components/schemas/SkippedAlbum"
+          },
+          "propertyName": "result"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ImportedAlbum"
+          },
+          {
+            "$ref": "#/components/schemas/SkippedAlbum"
+          }
+        ]
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
       "Health": {
         "properties": {
           "status": {
@@ -18,6 +48,278 @@
           "version"
         ],
         "title": "Health",
+        "type": "object"
+      },
+      "ImportFailed": {
+        "additionalProperties": false,
+        "description": "The import stopped. Albums listed were finished before it did; an album\nbeing saved at the time may be half-imported.",
+        "properties": {
+          "albums": {
+            "description": "Each album Beets found that has finished, in Beets' order.",
+            "items": {
+              "$ref": "#/components/schemas/AlbumResult"
+            },
+            "title": "Albums",
+            "type": "array"
+          },
+          "folder": {
+            "description": "The imported folder, relative to the inbox.",
+            "title": "Folder",
+            "type": "string"
+          },
+          "left_out": {
+            "description": "Files in folders that held no importable audio, so belong to no album.",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutFile"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "status": {
+            "const": "failed",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder",
+          "albums",
+          "left_out",
+          "status",
+          "message"
+        ],
+        "title": "ImportFailed",
+        "type": "object"
+      },
+      "ImportFinished": {
+        "additionalProperties": false,
+        "properties": {
+          "albums": {
+            "description": "Each album Beets found that has finished, in Beets' order.",
+            "items": {
+              "$ref": "#/components/schemas/AlbumResult"
+            },
+            "title": "Albums",
+            "type": "array"
+          },
+          "folder": {
+            "description": "The imported folder, relative to the inbox.",
+            "title": "Folder",
+            "type": "string"
+          },
+          "left_out": {
+            "description": "Files in folders that held no importable audio, so belong to no album.",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutFile"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "status": {
+            "const": "finished",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder",
+          "albums",
+          "left_out",
+          "status"
+        ],
+        "title": "ImportFinished",
+        "type": "object"
+      },
+      "ImportRefused": {
+        "description": "An import was not started. Nothing was written.",
+        "properties": {
+          "error": {
+            "enum": [
+              "invalid_folder",
+              "folder_not_found",
+              "import_running"
+            ],
+            "title": "Error",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ],
+        "title": "ImportRefused",
+        "type": "object"
+      },
+      "ImportRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "The folder to import, relative to the inbox. Every album Beets finds in it, and in the folders below it, is imported.",
+            "title": "Folder",
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder"
+        ],
+        "title": "ImportRequest",
+        "type": "object"
+      },
+      "ImportRunning": {
+        "additionalProperties": false,
+        "properties": {
+          "albums": {
+            "description": "Each album Beets found that has finished, in Beets' order.",
+            "items": {
+              "$ref": "#/components/schemas/AlbumResult"
+            },
+            "title": "Albums",
+            "type": "array"
+          },
+          "folder": {
+            "description": "The imported folder, relative to the inbox.",
+            "title": "Folder",
+            "type": "string"
+          },
+          "left_out": {
+            "description": "Files in folders that held no importable audio, so belong to no album.",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutFile"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "status": {
+            "const": "running",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder",
+          "albums",
+          "left_out",
+          "status"
+        ],
+        "title": "ImportRunning",
+        "type": "object"
+      },
+      "ImportStatus": {
+        "discriminator": {
+          "mapping": {
+            "failed": "#/components/schemas/ImportFailed",
+            "finished": "#/components/schemas/ImportFinished",
+            "running": "#/components/schemas/ImportRunning"
+          },
+          "propertyName": "status"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ImportRunning"
+          },
+          {
+            "$ref": "#/components/schemas/ImportFinished"
+          },
+          {
+            "$ref": "#/components/schemas/ImportFailed"
+          }
+        ]
+      },
+      "ImportUnavailable": {
+        "description": "An import cannot start: a data area or the library is unavailable.\nNothing was written.\n\nMessages never include a host path; it is logged on the server.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "enum": [
+                  "config_dir_not_configured",
+                  "config_dir_not_found",
+                  "library_not_found",
+                  "library_schema_mismatch",
+                  "library_newer_than_beets",
+                  "library_migration_unsupported",
+                  "library_backup_failed",
+                  "library_migration_failed",
+                  "library_unreadable"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "music_dir_not_configured",
+                  "music_dir_not_found",
+                  "music_dir_not_writable",
+                  "inbox_dir_not_configured",
+                  "inbox_dir_not_found",
+                  "library_not_writable"
+                ],
+                "type": "string"
+              }
+            ],
+            "title": "Error"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ],
+        "title": "ImportUnavailable",
+        "type": "object"
+      },
+      "ImportedAlbum": {
+        "additionalProperties": false,
+        "description": "An album added to the library.",
+        "properties": {
+          "album_id": {
+            "title": "Album Id",
+            "type": "integer"
+          },
+          "folders": {
+            "description": "Relative to the inbox, with forward slashes.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "left_out": {
+            "description": "Files in its folders that were not imported.",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutFile"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "result": {
+            "const": "imported",
+            "title": "Result",
+            "type": "string"
+          },
+          "track_count": {
+            "title": "Track Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "result",
+          "folders",
+          "album_id",
+          "track_count",
+          "left_out"
+        ],
+        "title": "ImportedAlbum",
         "type": "object"
       },
       "InvalidLibraryData": {
@@ -64,6 +366,36 @@
         "title": "InvalidLibraryData",
         "type": "object"
       },
+      "LeftOutFile": {
+        "additionalProperties": false,
+        "description": "A file in the imported folder that was not imported.\n\n- ``not_audio``: Beets cannot read it as audio, such as cover art or a log.\n- ``no_extension``: Beets would probe it with ``ffprobe`` and write a copy\n  with an extension into the inbox.\n- ``mp3_in_wav``: a WAV file holding MP3 audio. Beets would write the MP3\n  stream next to it and delete the WAV. Rename or convert it to ``.mp3``.\n- ``unreadable``: an audio file Beets could not read.\n- ``outside_inbox``: a link to a file outside the inbox.",
+        "properties": {
+          "path": {
+            "description": "Relative to the inbox, with forward slashes. Bytes of a name that is not valid UTF-8 are escaped, as in caf\\xe9.jpg.",
+            "title": "Path",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/LeftOutReason"
+          }
+        },
+        "required": [
+          "path",
+          "reason"
+        ],
+        "title": "LeftOutFile",
+        "type": "object"
+      },
+      "LeftOutReason": {
+        "enum": [
+          "not_audio",
+          "no_extension",
+          "mp3_in_wav",
+          "unreadable",
+          "outside_inbox"
+        ],
+        "type": "string"
+      },
       "LibraryUnavailable": {
         "description": "The library cannot be opened. Nothing about its contents is known.\n\nMessages never include a host path; it is logged on the server.",
         "properties": {
@@ -92,6 +424,40 @@
           "message"
         ],
         "title": "LibraryUnavailable",
+        "type": "object"
+      },
+      "SkippedAlbum": {
+        "additionalProperties": false,
+        "description": "An album not imported because the library already has it.\n\nBeets finds it by album artist and album title. The library is unchanged.",
+        "properties": {
+          "folders": {
+            "description": "Relative to the inbox, with forward slashes.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "left_out": {
+            "description": "Files in its folders that were not imported.",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutFile"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "result": {
+            "const": "skipped_duplicate",
+            "title": "Result",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result",
+          "folders",
+          "left_out"
+        ],
+        "title": "SkippedAlbum",
         "type": "object"
       },
       "Track": {
@@ -154,6 +520,46 @@
         ],
         "title": "Track",
         "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
       }
     }
   },
@@ -179,6 +585,110 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/api/import": {
+      "get": {
+        "description": "The current or last import, or null if there has been none since the\napp started.",
+        "operationId": "import_status_api_import_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ImportStatus"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Import Status Api Import Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Import Status"
+      },
+      "post": {
+        "description": "Start importing a folder of the inbox, with its files' own tags, as\n``beet import -A`` would. Returns at once; ``GET /api/import`` follows it.",
+        "operationId": "start_import_api_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportRunning"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportRefused"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportRefused"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportRefused"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportUnavailable"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Start Import"
       }
     },
     "/api/tracks": {

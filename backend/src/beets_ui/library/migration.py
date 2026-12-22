@@ -87,7 +87,7 @@ def migrate_library(path: Path) -> Migrated | None:
         raise LibraryMigrationUnsupportedError(path, unsupported)
     backup = _backup(path)
     try:
-        ScopedBeetsLibrary(path, read_only=False).close()
+        ScopedBeetsLibrary(path, mode="rw").close()
         remaining = pending_changes(path)
     except LibraryError as error:
         raise LibraryMigrationError(path, backup, _library_reason(error)) from error

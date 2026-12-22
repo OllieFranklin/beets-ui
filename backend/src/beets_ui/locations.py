@@ -28,9 +28,9 @@ class Locations:
     config_dir: Path | None
     """The library database (:data:`LIBRARY_DATABASE`) and, reserved, the Beets config."""
     music_dir: Path | None
-    """Reserved: the music library. Not yet used or validated."""
+    """The music library, which imports copy files into."""
     inbox_dir: Path | None
-    """Reserved: files waiting to be imported. Not yet used or validated."""
+    """Files waiting to be imported. Only ever read."""
 
     @classmethod
     def from_environment(cls, environ: Mapping[str, str]) -> Self:

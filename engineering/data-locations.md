@@ -14,36 +14,45 @@ downloads folder shared with other tools.
 | Area   | Variable              | Image path | Holds                                                               |
 | ------ | --------------------- | ---------- | ------------------------------------------------------------------- |
 | config | `BEETS_UI_CONFIG_DIR` | `/config`  | the library database, `library.db`; reserved: the Beets config file |
-| music  | `BEETS_UI_MUSIC_DIR`  | `/music`   | reserved: the music library                                         |
-| inbox  | `BEETS_UI_INBOX_DIR`  | `/inbox`   | reserved: files waiting to be imported                              |
+| music  | `BEETS_UI_MUSIC_DIR`  | `/music`   | the music library: imports copy files into it                       |
+| inbox  | `BEETS_UI_INBOX_DIR`  | `/inbox`   | files waiting to be imported; never written                         |
 
 - `beets_ui.locations` is the only definition of the variables, the areas and
   the database's file name. `main.py` reads them from the environment once;
   tests pass a `Locations` to `create_app` directly.
-- Only the library database is read today. A reserved area is neither used nor
-  validated until a story needs it (constitution §7). The Beets config file is
-  not read: Beets' configuration stays isolated
-  ([beets.md](beets.md)).
+- **What is written.** Reading (`GET /api/tracks`) uses only the library
+  database. An import (`POST /api/import`, [beets.md](beets.md#importing))
+  writes the library database, and copies files into the music area, in
+  folders it creates there. It only reads the inbox: no file in it is
+  created, changed or deleted, which tests check byte for byte. Only
+  `POST /api/import` validates the music and inbox areas. The Beets config
+  file reserved in the config area is not read: beets-ui's Beets
+  configuration is committed in the repo
+  ([beets.md](beets.md#configuration)).
 - **Backups.** Before migrating the library at startup, beets-ui writes a
   backup file next to `library.db` in the config area
   (`library.db.<time>.before-beets-<version>.bak`, see
   [beets.md](beets.md#migration-on-startup)), so the config area must be
   writable when a migration is needed. Backups are not pruned.
-- **Nothing is created.** Apart from those backups, beets-ui never creates
-  an area, a directory or an empty library, so a mistyped path cannot look like an empty library. Each
+- **Nothing is created.** Apart from those backups and the folders an import
+  copies into, beets-ui never creates an area, a directory or an empty
+  library, so a mistyped path cannot look like an empty library. Each
   failure has its own 503 error from `GET /api/tracks`:
   `config_dir_not_configured` (the variable is unset or empty),
   `config_dir_not_found` (the path does not exist, is not a directory, or
   cannot be listed) and `library_not_found` (no `library.db` in it).
-  `/api/health` does not depend on them. The folder is opened with
-  `os.scandir` rather than checked with `Path.is_dir()`: a host folder the
-  container's user cannot read still passes `is_dir()`, and the database
-  inside it would then look missing.
+  `POST /api/import` reports the same, and `music_dir_not_configured`,
+  `music_dir_not_found`, `music_dir_not_writable`,
+  `inbox_dir_not_configured`, `inbox_dir_not_found` and
+  `library_not_writable`. `/api/health` does not depend on them. The folder
+  is opened with `os.scandir` rather than checked with `Path.is_dir()`: a
+  host folder the container's user cannot read still passes `is_dir()`, and
+  the database inside it would then look missing.
 - **In the image** the variables are fixed to `/config`, `/music` and
   `/inbox`, directories owned by the `beets-ui` user. The operator mounts a
   host folder or volume onto each (`-v /srv/beets-ui/config:/config`).
-  Music and inbox can be mounted read-only (`:ro`) until a story writes to
-  them. Fixed
+  The config and music folders must be writable; the inbox should be
+  mounted read-only (`:ro`). Fixed
   container paths keep the absolute file paths Beets stores in its database
   valid whatever host folder is mounted. Without mounts the app starts, and
   `/api/tracks` reports `library_not_found`.
@@ -53,10 +62,13 @@ downloads folder shared with other tools.
 - **`just prod`** mounts each area from `CONFIG_HOST_DIR`, `MUSIC_HOST_DIR`
   and `INBOX_HOST_DIR` when set in the checkout's `.env` (or the
   environment), and otherwise from a named volume namespaced by the Compose
-  project. Music and inbox are mounted read-only. `just dev` and `e2e-app`
-  mount none of these: they read a seeded demo library from a volume of
-  their own ([architecture.md](architecture.md#seeded-libraries)), so they
-  never see the owner's library, and `just prod` never sees the demo one.
+  project. The inbox is mounted read-only; config and music are writable.
+  `just dev` and `e2e-app` mount none of these: they use a seeded demo
+  library and a demo inbox, mounted read-only, from volumes of their own
+  ([architecture.md](architecture.md#seeded-libraries)), so they never see
+  the owner's library, and `just prod` never sees the demo one. The dev
+  backend imports into a `dev-music` volume of its own; `e2e-app` into the
+  image's own `/music`, discarded with the container.
 - Docker creates a missing bind-mount source, as root, so a mistyped host
   folder would be mounted as a new empty folder. Compose's long syntax can
   refuse that (`create_host_path: false`) but cannot fall back to a named
@@ -66,8 +78,10 @@ downloads folder shared with other tools.
 
 Consequences and limitations:
 
-- The container runs as uid 10001, which must be able to read (and, once
-  stories write, write) the host folders. There is no PUID/PGID mapping yet.
+- The container runs as uid 10001, which must be able to read the host
+  folders, and write the config and music folders. There is no PUID/PGID
+  mapping yet. An import is refused if it cannot write the music folder,
+  the config folder or the library.
 - A library from a standalone `beet` install stores host paths, which do not
   match `/music`. Rewriting them is a later story.
 - The named volumes `just prod` creates persist after `just stop` and after a

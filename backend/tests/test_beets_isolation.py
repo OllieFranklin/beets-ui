@@ -1,4 +1,5 @@
-"""The adapter ignores any Beets configuration in the environment.
+"""The adapter ignores any Beets configuration in the environment, and the
+values beets-ui forces win over its own config file.
 
 Beets reads its configuration lazily and globally, so each case runs in a
 fresh interpreter whose environment is set before anything is imported.
@@ -11,8 +12,11 @@ import sys
 lazy from pathlib import Path
 
 import pytest
+from pydantic import TypeAdapter
 
+from tests.inbox_builder import build_inbox
 from tests.library_builder import TrackSpec, build_library
+from tests.seed import DUMMY, INBOX_FILES
 
 READ_TRACKS = """
 import json, sys
@@ -110,4 +114,128 @@ def test_a_missing_beetsdir_is_not_created(tmp_path: Path, database: Path) -> No
     result = _run(READ_TRACKS, str(database), env=_environment(tmp_path, beetsdir=beetsdir))
 
     assert result.returncode == 0, result.stderr
+    assert not beetsdir.exists()
+
+
+# Importing, with beets-ui's committed config or another file in its place.
+
+IMPORT = """
+import json, sys, time
+from pathlib import Path
+from beets_ui.library.config import configure
+from beets_ui.locations import Locations
+from beets_ui.main import create_app
+from fastapi.testclient import TestClient
+config_file, config, music, inbox, folder = sys.argv[1:]
+if config_file:
+    configure(Path(config_file))
+client = TestClient(create_app(None, Locations(Path(config), Path(music), Path(inbox))))
+assert client.post("/api/import", json={"folder": folder}).status_code == 202
+while (status := client.get("/api/import").json())["status"] == "running":
+    time.sleep(0.01)
+print(json.dumps(status))
+"""
+
+
+def _areas(tmp_path: Path) -> tuple[Path, Path, Path]:
+    config, music, inbox = (tmp_path / name for name in ("config", "music", "inbox"))
+    for folder in (config, music, inbox):
+        folder.mkdir()
+    build_library(config / "library.db", [])
+    build_inbox(inbox, INBOX_FILES)
+    return config, music, inbox
+
+
+def _import(
+    tmp_path: Path, *, config_file: Path | None, env: dict[str, str]
+) -> tuple[dict[str, object], Path, dict[str, bytes]]:
+    """Import DUMMY in a fresh interpreter. Returns the import's status, the
+    music area, and the inbox's files before the import.
+    """
+    config, music, inbox = _areas(tmp_path)
+    inbox_before = _contents(inbox)
+    result = _run(
+        IMPORT,
+        str(config_file or ""),
+        str(config),
+        str(music),
+        str(inbox),
+        DUMMY,
+        env=env,
+    )
+    assert result.returncode == 0, result.stderr
+    assert _contents(inbox) == inbox_before
+    return _Json.validate_json(result.stdout), music, inbox_before
+
+
+def _contents(root: Path) -> dict[str, bytes]:
+    return {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in root.rglob("*")
+        if path.is_file()
+    }
+
+
+_Json = TypeAdapter(dict[str, object])
+
+
+def test_forced_values_win_over_the_config_file(tmp_path: Path) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    config_file = tmp_path / "beets.yaml"
+    config_file.write_text(
+        f"""
+directory: {json.dumps(str(elsewhere / "music"))}
+library: {json.dumps(str(elsewhere / "library.db"))}
+plugins: [web, fetchart]
+paths:
+  default: from-the-file/$title
+import:
+  copy: no
+  move: yes
+  delete: yes
+  autotag: yes
+  remux_mp3_in_wav: yes
+  resume: ask
+  incremental: yes
+""",
+        encoding="utf-8",
+    )
+
+    status, music, inbox_before = _import(tmp_path, config_file=config_file, env=dict(os.environ))
+
+    assert status["status"] == "finished", status
+    # Read from the file: it is not forced.
+    assert _contents(music) == {
+        "from-the-file/Mysterons.flac": inbox_before[f"{DUMMY}/01 Mysterons.flac"]
+    }
+    assert not elsewhere.exists()
+
+
+def test_config_in_beetsdir_and_the_home_directory_has_no_effect_on_an_import(
+    tmp_path: Path,
+) -> None:
+    beetsdir = tmp_path / "beetsdir"
+    beetsdir.mkdir()
+    (beetsdir / "config.yaml").write_text(MALFORMED_CONFIG, encoding="utf-8")
+    env = _environment(tmp_path, beetsdir=beetsdir)
+
+    control = _run(BEETS_READS_CONFIG, env=env)
+    status, music, inbox_before = _import(tmp_path, config_file=None, env=env)
+
+    assert control.returncode != 0, "Beets did not read the planted config"
+    assert status["status"] == "finished", status
+    assert _contents(music) == {
+        "Portishead/Dummy/01 Mysterons.flac": inbox_before[f"{DUMMY}/01 Mysterons.flac"]
+    }
+    assert sorted(path.name for path in beetsdir.iterdir()) == ["config.yaml"]
+
+
+def test_an_import_does_not_create_a_missing_beetsdir(tmp_path: Path) -> None:
+    beetsdir = tmp_path / "beetsdir"
+
+    status, _, _ = _import(
+        tmp_path, config_file=None, env=_environment(tmp_path, beetsdir=beetsdir)
+    )
+
+    assert status["status"] == "finished", status
     assert not beetsdir.exists()

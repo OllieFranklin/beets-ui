@@ -1,7 +1,8 @@
 """Only the library adapter may import Beets.
 
 Beets' Python API is not a stable interface, so all of its use is confined
-to one package (and one test helper that builds libraries with it). See
+to one package (and two test helpers that build libraries and audio files
+with it). Its tagging library, mutagen, counts as part of Beets. See
 engineering/beets.md.
 """
 
@@ -10,11 +11,12 @@ from pathlib import Path
 
 BACKEND = Path(__file__).parent.parent
 
-BEETS_MODULES = frozenset({"beets", "mediafile", "confuse"})
+BEETS_MODULES = frozenset({"beets", "mediafile", "confuse", "mutagen"})
 
 ALLOWED = (
     BACKEND / "src" / "beets_ui" / "library",
     BACKEND / "tests" / "library_builder.py",
+    BACKEND / "tests" / "inbox_builder.py",
 )
 
 
@@ -44,8 +46,7 @@ def test_beets_is_imported_only_by_the_library_adapter() -> None:
     ]
 
     assert violations == [], (
-        "Only beets_ui.library (and tests/library_builder.py) may import Beets:\n"
-        + "\n".join(violations)
+        "Only beets_ui.library (and the test builders) may import Beets:\n" + "\n".join(violations)
     )
 
 

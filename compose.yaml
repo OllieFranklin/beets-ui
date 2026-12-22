@@ -5,10 +5,10 @@
 #
 # Profiles:
 #   dev   backend + frontend dev servers with hot reload,
-#         on the seeded demo library                       (just dev)
+#         on the seeded demo library and inbox             (just dev)
 #   prod  the production image                             (just prod)
-#   e2e   production image on a freshly seeded library
-#         + Playwright, no host ports                      (just test-e2e)
+#   e2e   production image on a freshly seeded library and
+#         inbox + Playwright, no host ports                (just test-e2e)
 
 x-app: &app
   build:
@@ -24,14 +24,31 @@ x-backend-dev-build: &backend-dev-build
 services:
   # Puts the demo library (backend/tests/seed.py) in this project's
   # seeded-config volume if it has no library yet, then exits. `just reseed`
-  # runs it with --replace. Never part of the prod profile.
+  # runs it with --replace. It then gives the volume to the prod image's user
+  # (uid 10001), so that e2e-app can write the library when it imports.
+  # Never part of the prod profile.
   seed:
     profiles: [dev, e2e]
     build: *backend-dev-build
-    entrypoint: ["/opt/venv/bin/python", "-m", "tests.seed"]
+    entrypoint:
+      - sh
+      - -c
+      - /opt/venv/bin/python -m tests.seed "$$@" && chown -R 10001:10001 /config
+      - seed
     command: ["/config"]
     volumes:
       - seeded-config:/config
+
+  # Generates the demo inbox's audio files (backend/tests/seed.py) in this
+  # project's seeded-inbox volume if it is empty, then exits. The dev backend
+  # and e2e-app mount it read-only.
+  seed-inbox:
+    profiles: [dev, e2e]
+    build: *backend-dev-build
+    entrypoint: ["/opt/venv/bin/python", "-m", "tests.seed"]
+    command: ["--inbox", "/inbox"]
+    volumes:
+      - seeded-inbox:/inbox
 
   backend:
     profiles: [dev]
@@ -39,10 +56,17 @@ services:
     init: true
     environment:
       BEETS_UI_CONFIG_DIR: /config
+      BEETS_UI_MUSIC_DIR: /music
+      BEETS_UI_INBOX_DIR: /inbox
+    # Imports copy into dev-music, which `just reseed` empties.
     volumes:
       - seeded-config:/config
+      - dev-music:/music
+      - seeded-inbox:/inbox:ro
     depends_on:
       seed:
+        condition: service_completed_successfully
+      seed-inbox:
         condition: service_completed_successfully
     develop:
       watch:
@@ -83,10 +107,11 @@ services:
 
   # Each data area is a host folder when its variable is set (in .env), and
   # otherwise this instance's own named volume. `just prod` refuses a host
-  # folder that does not exist, because Docker would create it. Music and
-  # inbox are read-only until a story writes to them. e2e-app mounts none of
-  # them, so end-to-end runs never see the owner's library. The prod profile
-  # never seeds: `config` is not `seeded-config`, which only dev and e2e use.
+  # folder that does not exist, because Docker would create it. Imports write
+  # to music; the inbox is never written, so it is read-only. e2e-app mounts
+  # none of them, so end-to-end runs never see the owner's library. The prod
+  # profile never seeds: `config` is not `seeded-config`, which only dev and
+  # e2e use.
   app:
     <<: *app
     profiles: [prod]
@@ -94,19 +119,23 @@ services:
       - "${BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-}:8000"
     volumes:
       - "${CONFIG_HOST_DIR:-config}:/config"
-      - "${MUSIC_HOST_DIR:-music}:/music:ro"
+      - "${MUSIC_HOST_DIR:-music}:/music"
       - "${INBOX_HOST_DIR:-inbox}:/inbox:ro"
 
   # Same image as `app`, reachable only on the project network, with the demo
-  # library seeded into the throwaway project's own volume.
+  # library and inbox seeded into the throwaway project's own volumes. Imports
+  # copy into the image's own /music, which is discarded with the container.
   e2e-app:
     <<: *app
     profiles: [e2e]
     restart: "no"
     volumes:
       - seeded-config:/config
+      - seeded-inbox:/inbox:ro
     depends_on:
       seed:
+        condition: service_completed_successfully
+      seed-inbox:
         condition: service_completed_successfully
 
   e2e:
@@ -128,3 +157,5 @@ volumes:
   music:
   inbox:
   seeded-config:
+  seeded-inbox:
+  dev-music:

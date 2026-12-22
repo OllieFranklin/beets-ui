@@ -2,11 +2,8 @@
 
 import hashlib
 import os
-import platform
 import sqlite3
-import subprocess
-from contextlib import AbstractContextManager, closing, contextmanager
-lazy from collections.abc import Generator
+from contextlib import closing
 lazy from pathlib import Path
 
 import pytest
@@ -15,6 +12,7 @@ from fastapi.testclient import TestClient
 from beets_ui.locations import Locations
 from beets_ui.main import LibraryUnavailable, create_app
 from tests.library_builder import TrackSpec, build_library
+from tests.permissions import read_only, unreadable
 
 EXPECTED_TRACKS = [
     {"id": 1, "title": "Hey Jude", "artist": "The Beatles", "album": "Single", "length": 431.0},
@@ -121,51 +119,10 @@ def test_config_dir_that_is_a_file_is_503(tmp_path: Path) -> None:
     assert response.json()["error"] == "config_dir_not_found"
 
 
-_ICACLS = Path(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", "icacls.exe")
-
-
-@contextmanager
-def _denied(directory: Path, *, windows_rights: str, posix_mode: int) -> Generator[None]:
-    """Deny this process some access to ``directory``, then restore it.
-
-    As when a host folder is mounted without permissions for the container's
-    user. Windows ignores POSIX modes, so there it adds a deny entry instead.
-    """
-    if platform.system() == "Windows":
-        user = f"{os.environ['USERDOMAIN']}\\{os.environ['USERNAME']}"
-        _ = subprocess.run(
-            [_ICACLS, directory, "/deny", f"{user}:{windows_rights}"],
-            check=True,
-            capture_output=True,
-        )
-        try:
-            yield
-        finally:
-            _ = subprocess.run(
-                [_ICACLS, directory, "/remove:d", user], check=True, capture_output=True
-            )
-    else:
-        directory.chmod(posix_mode)
-        try:
-            yield
-        finally:
-            directory.chmod(0o700)
-
-
-def _unreadable(directory: Path) -> AbstractContextManager[None]:
-    """Deny this process permission to list ``directory``."""
-    return _denied(directory, windows_rights="(RD)", posix_mode=0)
-
-
-def _read_only(directory: Path) -> AbstractContextManager[None]:
-    """Deny this process permission to create files in ``directory``."""
-    return _denied(directory, windows_rights="(WD,AD)", posix_mode=0o500)
-
-
 def test_config_dir_that_cannot_be_read_is_503_not_library_missing(tmp_path: Path) -> None:
     config_dir = _config_dir(tmp_path)
 
-    with _unreadable(config_dir):
+    with unreadable(config_dir):
         # Control: fails if permissions are not enforced, e.g. when run as root.
         with pytest.raises(PermissionError):
             _ = list(config_dir.iterdir())
@@ -329,7 +286,7 @@ def test_startup_does_not_migrate_when_the_backup_cannot_be_written(tmp_path: Pa
     _make_older(config_dir / "library.db")
     before = _snapshot(config_dir)
 
-    with _read_only(config_dir):
+    with read_only(config_dir):
         # Control: fails if permissions are not enforced, e.g. when run as root.
         with pytest.raises(PermissionError):
             (config_dir / "probe").touch()
