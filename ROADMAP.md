@@ -56,7 +56,9 @@ screen is match detail, built on the [frontend foundation](#frontend-foundation)
    - #30 (done): import a folder with its own tags, through the API. The
      write path, one import at a time. It also brought the fixed Beets config
      and generated audio files for tests.
-   - #31: clean up an album left half-imported by a restart, at startup.
+   - #31 (done): clean up an album left half-imported, at startup after a
+     restart, or at once when an import fails. It also made the import run
+     one album at a time through Beets' pipeline.
    - #32: autotagging with decisions (add to library, skip or cancel, own
      tags, stop), with a fake metadata source for tests. This story also
      proves the pause mechanism, so it is the spike.
@@ -146,7 +148,8 @@ here.
 - **Surviving a restart in the middle of an import.** As with `beet`, albums
   already kept stay in the library and an album not yet added is lost. An
   album left half-imported by a restart while it was saving is removed at
-  the next startup (#31), and you import it again.
+  the next startup (#31), as is one a failed import leaves, at once, and you
+  import it again.
 - **A Picard-style workspace**: working on albums in any order, dragging
   files between albums, grouping albums automatically.
 - **Move, link or hardlink imports.** Copy only, so the inbox originals stay

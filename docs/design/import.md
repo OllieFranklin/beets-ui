@@ -39,7 +39,8 @@ and inbox is in [data-locations.md](../../engineering/data-locations.md).
   albums you already kept stay in the library. An album that hasn't been
   added yet is lost, and you import it again from the inbox. A restart while
   an album is saving leaves it half-imported, as with `beet`, but beets-ui
-  removes it at the next startup (see [Saving](#5-saving)).
+  removes it at the next startup. An import that fails while an album is
+  saving removes it at once (see [Saving](#5-saving)).
 - **Settings come from a fixed YAML file**, a Beets config committed in the
   repo and built into the image. beets-ui loads Beets' defaults, then this
   file, then the values it forces: the library and music folder from the
@@ -78,8 +79,12 @@ need no input, so they are shown as progress, not as steps.
 beets-ui runs an ordinary Beets import session inside the web server, on its
 own thread. It is a subclass of Beets' `ImportSession`, set up the way
 `beet import` would be. Beets runs an import as a **pipeline**: several
-threads in a row, each doing one step and passing albums ("tasks") along. So
-while you are deciding about album 1, Beets is already looking up album 2.
+steps in a row, each passing albums ("tasks") along. Beets can run each step
+on its own thread, so that while you are deciding about album 1 it is
+already looking up album 2. beets-ui runs them all on one thread for now, so
+that only one album is ever saving and the record kept while it saves names
+it (see [Saving](#5-saving)). Whether the steps before saving can run ahead
+again is part of question 1.
 
 Wherever `beet` would ask a question in the terminal, Beets calls a method on
 the session instead: `choose_match` for the match, `resolve_duplicate` for
@@ -379,6 +384,7 @@ of you.
 | You close the browser tab                        | The import keeps waiting at its current stage. Reopen the page to carry on, or stop it.                                                     |
 | beets-ui restarts                                | Same as killing `beet import`. Albums already kept stay in the library. An album not yet added is lost; you import it again from the inbox. |
 | beets-ui restarts while an album is saving       | The album is left half-imported. The next startup removes it, after a backup, and tells you to import it again. See [Saving](#5-saving).    |
+| The import fails while an album is saving        | The album is removed at once, after a backup, and the failed import tells you to import it again. See [Saving](#5-saving).                  |
 | You cancel or skip before Add to library         | Nothing was written for that album.                                                                                                         |
 | You stop during the review                       | Not decided yet (see the open questions).                                                                                                   |
 | A plugin fails, e.g. the lyrics site is down     | The album still imports. The failure is shown while saving and in the review.                                                               |
@@ -471,7 +477,10 @@ There is no `paths:` section, so Beets' default path formats apply.
 
 1. The pause mechanism: a Beets import thread waiting in `choose_match` and in
    the "album saved" notification, answered over HTTP, with Beets' types
-   converted to strict models under beets-ui's type checking.
+   converted to strict models under beets-ui's type checking. Also whether
+   reading and looking up can run ahead on threads of their own while
+   adding, copying and the plugin steps after them stay one album at a time,
+   as the record of the album being saved needs (#31).
 2. Holding the next album's question until the current review is finished.
 3. Asking about duplicates before Add to library: running Beets' duplicate
    check for the selected option while `choose_match` waits, then answering
