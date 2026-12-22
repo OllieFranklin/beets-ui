@@ -25,19 +25,6 @@ each story teaches us more.
 
 ## Now
 
-### Library lifecycle
-
-Bring a library up to date with the pinned Beets version at startup, taking a
-backup first. Seeded development and end-to-end libraries (#20) are done and
-described in
-[architecture.md](engineering/architecture.md#seeded-libraries). The config, music
-and inbox folders this builds on are in
-[data-locations.md](engineering/data-locations.md).
-
-- #22: migrate the library on startup, after a backup
-
-## Next
-
 ### Frontend foundation
 
 The building blocks every screen uses: a closed set of design tokens, a kit
@@ -66,9 +53,9 @@ Roughly 20 stories, in this order. The first three are API only. Its first
 screen is match detail, built on the [frontend foundation](#frontend-foundation).
 
 1. **Core import (7):**
-   - #30: import a folder with its own tags, through the API. The write path,
-     one import at a time. It also brings the fixed Beets config and
-     generated audio files for tests.
+   - #30 (done): import a folder with its own tags, through the API. The
+     write path, one import at a time. It also brought the fixed Beets config
+     and generated audio files for tests.
    - #31: clean up an album left half-imported by a restart, at startup.
    - #32: autotagging with decisions (add to library, skip or cancel, own
      tags, stop), with a fake metadata source for tests. This story also
@@ -81,15 +68,15 @@ screen is match detail, built on the [frontend foundation](#frontend-foundation)
 2. **Running it on a real library (2).** Neither blocks the stories above,
    which test against built and seeded libraries, but both block importing
    into the owner's own folders:
-   - creating an empty library in production, on purpose, through the API.
-     Today nothing creates one, so a fresh install can't import. It must not
-     break "nothing is created" in
-     [data-locations.md](engineering/data-locations.md): a mistyped path must
-     still not look like an empty library.
-   - writing to host folders as the operator's user. The container runs as
-     uid 10001 with no PUID/PGID mapping, so it can't write to a host music
-     folder owned by someone else (data-locations.md, "Consequences and
-     limitations").
+   - #40: running as the operator's user, chosen with `PUID` and `PGID`, so
+     the app can write to host folders it doesn't own. Independent of every
+     other story.
+   - #41: creating a library on a new install, from the library screen. When
+     there is no library, the screen offers to create one. It is refused if
+     the music folder already holds music, so a mistyped config mount still
+     can't look like an empty library ("Nothing is created" in
+     [data-locations.md](engineering/data-locations.md)). It comes after #39,
+     which builds the library screen.
 3. **Choosing albums (2):**
    - the inbox as albums, using Beets' own grouping
    - importing several albums in one import, including dropping albums you
@@ -110,6 +97,11 @@ screen is match detail, built on the [frontend foundation](#frontend-foundation)
 
 Open questions are listed in the design note. The pause mechanism is the main
 technical risk.
+
+## Next
+
+Nothing yet. Both themes above are under way, and the stories of each
+are written from here as the ready ones run low.
 
 ## Later
 
