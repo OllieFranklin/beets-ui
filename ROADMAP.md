@@ -38,6 +38,20 @@ and inbox folders this builds on are in
 
 ## Next
 
+### Frontend foundation
+
+The building blocks every screen uses: a closed set of design tokens, a kit
+of components that pages are built from, and lint rules that reject anything
+outside them, so that screens written by different agents stay consistent.
+The stack, the rules and the open questions are in
+[docs/design/frontend.md](docs/design/frontend.md).
+
+Roughly 2 stories, independent of the import stories:
+
+1. the kit: Tailwind and the tokens, the enforcement rules, Vue Router, the
+   layout primitives and the kit page
+2. the library screen: the tracks from `GET /api/tracks`, with TanStack Query
+
 ### Import
 
 The core of beets-ui: importing new music from the inbox, with tagging. It
@@ -47,8 +61,8 @@ release it is, then add it to the library, and then review every tag, fix
 anything, and keep or remove it. The flow, what happens underneath and the
 decisions are in [docs/design/import.md](docs/design/import.md).
 
-Roughly 20 stories, in this order. The first three are API only. Screens
-start with match detail.
+Roughly 20 stories, in this order. The first three are API only. Its first
+screen is match detail, built on the [frontend foundation](#frontend-foundation).
 
 1. **Core import (7):**
    - #30: import a folder with its own tags, through the API. The write path,
