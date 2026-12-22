@@ -51,7 +51,7 @@ set; they don't just describe it.
 | Vue Router 5                                         | Routes, with typed file-based routing                                                  | yes     | the kit story     |
 | Reka UI                                              | Accessible headless parts (dialog, tree, listbox, checkbox, toast) used inside the kit | yes     | first kit part    |
 | TanStack Query (`@tanstack/vue-query`)               | All server state: loading, errors, polling, refetching after a change                  | yes     | the library story |
-| Lucide (its Vue package)                             | Icons, through the named set only                                                      | yes     | first icon        |
+| Lucide (`@lucide/vue`)                               | Icons, through the named set only                                                      | yes     | first icon        |
 | TanStack Virtual (`@tanstack/vue-virtual`)           | Long lists                                                                             | yes     | deferred          |
 | TanStack Table (`@tanstack/vue-table`)               | Tables whose columns can be sorted or filtered                                         | yes     | deferred          |
 | TanStack Form (`@tanstack/vue-form`)                 | Typed forms with validation                                                            | yes     | deferred          |
@@ -165,8 +165,13 @@ it.
 Variants are typed props, mapped to classes in the component:
 
 ```ts
-const tones = { primary: "…", secondary: "…", danger: "…" } satisfies Record<Tone, string>;
+const toneClasses = { primary: "…", secondary: "…", danger: "…" } satisfies Record<Tone, string>;
 ```
+
+The map's name ends in `Classes`. The lint rules check class strings only in
+templates and in variables with such a name, so a map named `tones` would
+escape them. This is a convention that review checks: lint can't tell a class
+string from any other string.
 
 Callers can't pass classes, because `class` is banned outside the kit (see
 [Enforcement](#enforcement)). Without that ban, Vue would merge a caller's
@@ -266,7 +271,7 @@ or ESLint itself, which are already installed.
 
 | Rule                                                                 | Checked by                                                       | Where                 |
 | -------------------------------------------------------------------- | ---------------------------------------------------------------- | --------------------- |
-| No class that isn't a token or a Tailwind utility                    | better-tailwindcss `no-unregistered-classes`                     | everywhere            |
+| No class that isn't a token or a Tailwind utility                    | better-tailwindcss `no-unknown-classes`                          | everywhere            |
 | No arbitrary values (`p-[13px]`)                                     | better-tailwindcss `no-restricted-classes`                       | everywhere            |
 | No `<style>` blocks                                                  | `vue/no-restricted-block`                                        | everywhere            |
 | No `style` attribute or binding                                      | `vue/no-restricted-static-attribute`, `vue/no-restricted-v-bind` | everywhere            |
@@ -281,6 +286,8 @@ element outside the kit.
 
 Limits:
 
+- Class strings in `<script>` are checked only in variables whose name ends
+  in `Classes` (see [Components](#components)).
 - The rules stop going around the kit. They don't stop a bad kit component,
   or two kit components that do the same job. Review and the kit page cover
   that.
@@ -295,7 +302,8 @@ Limits:
    at both widths.
    It updates [architecture.md](../../engineering/architecture.md), which says
    there is no router or CSS framework, and adds a frontend document to
-   `engineering/`. It first checks the open questions on tooling below.
+   `engineering/`. The tooling it relies on was checked; see
+   [Tooling checks](#tooling-checks).
 2. **The library screen.** Lists the tracks from `GET /api/tracks`, with
    TanStack Query, the kit's `Table`, and a message for each of its error
    codes. It adds TanStack Virtual if the list is long enough to need it.
@@ -303,16 +311,40 @@ Limits:
 Both are independent of the import stories and can run alongside them. Every
 later screen, starting with the inbox and match detail, builds on them.
 
-## Open questions
+## Tooling checks
 
-Tooling, checked first in the kit story:
+Checked on 2026-12-22 in a throwaway project, with the repository's pnpm
+supply-chain settings and its versions of Vite, Vue, ESLint,
+eslint-plugin-vue and typescript-eslint. The kit story uses these results
+and doesn't need to repeat the checks.
 
-- Tailwind v4's engine ships native binaries. Check that it installs under
-  `strictDepBuilds` without allowing install scripts, or justify the
-  `allowBuilds` entry.
-- Check that `no-unregistered-classes` reads a v4 CSS theme and works in
-  `.vue` templates.
-- Check how to close the spacing scale in v4, which by default allows any
-  multiple of `--spacing`.
-- Check the current name of Lucide's Vue package, and that only the icons
-  used end up in the build.
+- **Tailwind installs without install scripts.** `tailwindcss` 4.3 and
+  `@tailwindcss/vite` install under `strictDepBuilds` with an empty
+  `allowBuilds`. The native engine (`@tailwindcss/oxide`, `lightningcss`)
+  comes as prebuilt packages for each platform, and the lockfile records the
+  Linux ones the image needs. Only `@tailwindcss/cli` has an install script
+  (through `@parcel/watcher`), and it isn't needed: the Vite plugin does the
+  build.
+- **The theme can be closed.** `--*: initial;` at the top of `@theme`
+  removes every default value: colours, spacing, type sizes, radii, shadows
+  and breakpoints. In a build, only the token classes were generated
+  (`p-md`, `md:p-sm`, `bg-surface`). `p-4`, `p-7`, `bg-red-500`,
+  `rounded-lg` and `lg:` didn't exist. Arbitrary values such as `p-[13px]`
+  were still generated, which is why they are banned by lint. Fonts are reset
+  too, so the theme has to define them.
+- **The lint rules work in `.vue` files against that theme.** In
+  `eslint-plugin-better-tailwindcss` 4.12 the rule is called
+  `no-unknown-classes`. With the theme as its `entryPoint`, it reported every
+  default class and unknown breakpoint, in `class` attributes, in `:class`
+  bindings (arrays, objects, conditionals) and in `className` variables.
+  `no-restricted-classes` with the pattern `\[` reported every arbitrary
+  value. Token classes raised nothing.
+- **Variant maps are checked if they are named for it.** With the setting
+  `selectors: { extends: [{ kind: "variable", name: "^.*Classes$", match:
+[{ type: "strings" }, { type: "objectValues" }] }] }`, the values of any
+  variable ending in `Classes` are checked, including maps written with
+  `satisfies` or `as const`. The pattern must match the whole name: `Classes$`
+  alone matches nothing.
+- **Icons.** Lucide's Vue package is now `@lucide/vue`; `lucide-vue-next` is
+  deprecated. It has no dependencies. A build that imported three of its
+  roughly 4,000 icons contained those three and no others.
