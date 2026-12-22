@@ -59,8 +59,14 @@ that deletes data, and only those volumes' contents. `stop` keeps volumes.
   check, type check, unit, component and property tests, the API contract
   check and the agent docs check.
 - `just verify` is the one authoritative gate before merging. It runs `check`
-  plus a formatting check, the dependency audit, the production image build
-  and the Playwright tests against that image.
+  plus a formatting check, the dependency audit, the production image build,
+  the image's container tests (`just test-image`) and the Playwright tests
+  against that image.
+- `just test-image` runs `node --test` on the host against this checkout's
+  image, because its tests start, stop and inspect containers, which
+  Playwright inside Compose cannot. It uses only Node's built-in test
+  runner. Its containers and volumes carry a label unique to the run and are
+  removed afterwards.
 - Verification never modifies files. Only `just format` and `just gen-api`
   write files.
 - Checks run natively on the host through uv and pnpm. The dev servers and

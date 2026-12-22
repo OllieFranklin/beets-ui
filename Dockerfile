@@ -130,6 +130,7 @@ RUN groupadd --system --gid 10001 beets-ui \
 COPY --from=prod-runtime /opt/python /opt/python
 COPY --from=prod-runtime /opt/venv /opt/venv
 COPY --from=frontend-build /workspace/frontend/dist /opt/beets-ui/static
+COPY --chmod=755 backend/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -137,9 +138,14 @@ ENV PATH=/opt/venv/bin:$PATH \
     BEETS_UI_CONFIG_DIR=/config \
     BEETS_UI_MUSIC_DIR=/music \
     BEETS_UI_INBOX_DIR=/inbox
-USER beets-ui
+# Starts as root, only so that the entry point can run the app as the user and
+# group chosen with PUID and PGID (default: beets-ui). The app never runs as
+# root. See engineering/production-image.md#startup.
+USER root
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
-# Exec form: uvicorn is PID 1 and receives SIGTERM directly for graceful shutdown.
+# Exec form, and the entry point execs the command: uvicorn is PID 1 and
+# receives SIGTERM directly for graceful shutdown.
+ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["uvicorn", "beets_ui.main:app", "--host", "0.0.0.0", "--port", "8000", "--timeout-graceful-shutdown", "10"]

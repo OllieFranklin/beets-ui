@@ -61,8 +61,9 @@ downloads folder shared with other tools.
   host folder the container's user cannot read still passes `is_dir()`, and
   the database inside it would then look missing.
 - **In the image** the variables are fixed to `/config`, `/music` and
-  `/inbox`, directories owned by the `beets-ui` user. The operator mounts a
-  host folder or volume onto each (`-v /srv/beets-ui/config:/config`).
+  `/inbox`, directories owned by the `beets-ui` user (uid and gid 10001).
+  The operator mounts a host folder or volume onto each
+  (`-v /srv/beets-ui/config:/config`).
   The config and music folders must be writable; the inbox should be
   mounted read-only (`:ro`). Fixed
   container paths keep the absolute file paths Beets stores in its database
@@ -87,13 +88,32 @@ downloads folder shared with other tools.
   volume when the variable is unset. Instead `just prod` first runs
   `engineering/check-host-dirs.ts`, which reads `docker compose config` and
   fails, naming the folder, if a bind source is not an existing folder.
+- **Who owns them.** The app runs as the user and group set by `PUID` and
+  `PGID`, uid and gid 10001 by default
+  ([production-image.md](production-image.md#startup)), so an operator sets
+  them to the owner of their host folders. That user must be able to read
+  the areas, and write config and music; files it creates are its own. The
+  entry point never changes the owner or permissions of anything inside an
+  area. It gives only an area's own folder to that user, and only when the
+  folder is empty and still owned by uid 10001: how Docker fills a new named
+  volume from the image, so `just prod`'s default volumes work with `PUID`
+  set. An empty host folder owned by uid 10001 is given away too, since it
+  cannot be told apart from such a volume. Any other folder, such as one
+  Docker created as root, keeps its owner. If the owner cannot be changed,
+  the app starts anyway and reports a folder it cannot write. The
+  inbox is only read, and the image's folder is readable by anyone, so it is
+  never given away. `just prod` passes `PUID` and `PGID` on from `.env` or
+  the environment.
 
 Consequences and limitations:
 
-- The container runs as uid 10001, which must be able to read the host
-  folders, and write the config and music folders. There is no PUID/PGID
-  mapping yet. An import is refused if it cannot write the music folder,
-  the config folder or the library.
+- An import is refused if the app's user cannot write the music folder, the
+  config folder or the library. beets-ui does not change the owner of
+  existing files (no `chown -R`) or control the permissions of files it
+  creates (no `UMASK`).
+- A named volume that `just prod` created before `PUID` was set holds files
+  owned by uid 10001, which a different `PUID` cannot write. Its owner must
+  be changed by hand, or the volume removed.
 - A library from a standalone `beet` install stores host paths, which do not
   match `/music`. Rewriting them is a later story.
 - The named volumes `just prod` creates persist after `just stop` and after a

@@ -74,39 +74,44 @@ just prod   # run it detached, wait for healthy, print its address
 just stop
 ```
 
-The image serves the frontend and `/api` from one origin, runs as a non-root
-user, and has a health check on `/api/health`.
+The image serves the frontend and `/api` from one origin, runs the app as a
+non-root user, and has a health check on `/api/health`.
 
 ### Data folders
 
 beets-ui keeps its data in three places, each mounted separately, so that for
 example the music can live on a NAS and the database on local disk:
 
-| Container path | Holds                                                 |
-| -------------- | ----------------------------------------------------- |
-| `/config`      | the Beets library database, `library.db`              |
-| `/music`       | the music library (reserved: not used yet)            |
-| `/inbox`       | files waiting to be imported (reserved: not used yet) |
+| Container path | Holds                                       |
+| -------------- | ------------------------------------------- |
+| `/config`      | the Beets library database, `library.db`    |
+| `/music`       | the music library, which imports copy into  |
+| `/inbox`       | files waiting to be imported; never written |
 
 ```sh
 docker run -p 8000:8000 \
+  -e PUID="$(id -u)" -e PGID="$(id -g)" \
   -v /srv/beets-ui/config:/config \
-  -v /mnt/nas/music:/music:ro \
+  -v /mnt/nas/music:/music \
   -v ~/Downloads/music:/inbox:ro \
   <image>
 ```
 
 beets-ui never creates a library: without `library.db` in `/config`,
-`/api/tracks` reports that the library is missing. The container runs as uid
-10001, which must be able to read and write the host folders; there is no
-user mapping yet. Music and inbox are not used yet, so they can be mounted
-read-only.
+`/api/tracks` reports that the library is missing. The app runs as the user
+and group set by `PUID` and `PGID` (here, your own), which must be able to
+read the host folders and write the config and music folders. Without them
+it runs as uid and gid 10001. beets-ui never changes who owns your files,
+with one exception: when `PUID` or `PGID` is set, an empty config or music
+folder still owned by uid 10001, such as a new Docker volume, is given to
+that user and group.
 
 With `just prod`, set `CONFIG_HOST_DIR`, `MUSIC_HOST_DIR` and
-`INBOX_HOST_DIR` in `.env` to mount host folders (music and inbox
-read-only). `just prod` refuses to start if one of them does not exist, rather
-than letting Docker create it. Each one left unset is a Docker volume
-belonging to this checkout, which `just stop` keeps.
+`INBOX_HOST_DIR` in `.env` to mount host folders (the inbox read-only), and
+`PUID` and `PGID` to the user and group that own them. `just prod` refuses to
+start if a host folder does not exist, rather than letting Docker create it.
+Each one left unset is a Docker volume belonging to this checkout, which
+`just stop` keeps.
 
 ## Running multiple instances
 
