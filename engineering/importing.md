@@ -88,8 +88,9 @@ So beets-ui keeps its own record while each album saves.
   naming the album's inbox folders, before Beets adds the album. In the same
   transaction as Beets' add, before it commits, it adds the album's ID,
   album artist and title. Beets commits a transaction even when an
-  exception leaves it, so a failed update rolls the add back: the library
-  never holds an album the record does not name. Each copy's source and
+  exception leaves it, so any failure in the add or in updating the record
+  rolls the whole add back: the library never holds an album, or part of
+  one, that the record does not name. Each copy's source and
   destination are added as Beets reports the copy finished (`item_copied`).
   `removed_album_ids` has room for albums the duplicate decision removes;
   there are none yet. The record is deleted when `manipulate_files` returns,
@@ -108,10 +109,14 @@ So beets-ui keeps its own record while each album saves.
   after the migration, and on the import's thread as soon as an import
   fails. With no record it does nothing, and takes no backup. Otherwise it
   backs the library up (`library.db.<time>.before-import-cleanup.bak`, as
-  for a migration, by `backup.py`), removes the album and its tracks if
-  Beets committed them, deletes the copies the record lists and the album's
-  art file, removes the folders in the music area left empty, and deletes
-  the record. Run again after stopping part-way, it finishes the job.
+  for a migration, by `backup.py`; a numbered name if one was taken in the
+  same second). It then deletes the copies the record lists and the album's
+  art file, removes the folders in the music area left empty, removes the
+  album and its tracks if Beets committed them, and deletes the record. The
+  album's rows go last because they hold its art path and where its
+  uncopied tracks would go: run again after stopping part-way, for example
+  on a file it could not delete, the cleanup finds them and finishes the
+  job.
 - **What it never deletes or changes:** a file outside the music area, a file
   in the inbox, a file that a track or the art of another album points at
   (checked against the whole library after the removal), or a file the
@@ -132,6 +137,12 @@ So beets-ui keeps its own record while each album saves.
   album would be found as a duplicate. A restart tries again. A library that
   needs migrating is not cleaned up: Beets would migrate it on opening it
   for writing.
+- **An unreadable record** (truncated by a disk error, say) would fail every
+  restart the same way, so it is moved aside, to
+  `import-saving.json.<time>.invalid`, and imports go on. The cleanup is
+  reported as failed, naming that file: the album it named was not cleaned
+  up, and may still be in the library. If it cannot be moved, imports stay
+  refused until it is deleted by hand.
 
 ## API errors
 

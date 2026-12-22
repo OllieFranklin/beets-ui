@@ -126,7 +126,8 @@ TestClient(app)`). Building a _new_ library (the test builder, the seeded
   SQLite's backup API from a read-only connection, so it is consistent even
   with a journal present, and has the same contents as the original (not the
   same bytes: the API rewrites the header's change counter). It is created
-  exclusively, so an existing file is never overwritten. `backup.py` writes
+  exclusively, so an existing file is never overwritten; a name already
+  taken in the same second gets a number. `backup.py` writes
   it, as it does the backup before cleaning up a half-imported album
   ([importing.md](importing.md#interrupted-imports)), which runs after the
   migration. Beets' own

@@ -12,7 +12,7 @@ import logging
 import os
 import sqlite3
 from contextlib import suppress
-from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import ClassVar, Literal
 
@@ -181,7 +181,7 @@ def clean_up_interrupted(
         return None
     except OSError, ValidationError:
         logger.exception("The record of an album being saved could not be read")
-        return _failed(None, "the record of the album could not be read")
+        return _set_aside(record)
     try:
         return _clean_up(
             saved, record=record, library=library, music_dir=music_dir, inbox_dir=inbox_dir
@@ -207,6 +207,33 @@ def clean_up_interrupted(
         # may name a host path, so only the type is reported.
         logger.exception("The half-imported album in %s was not cleaned up", saved.folders)
         return _failed(saved, type(error).__name__)
+
+
+def _set_aside(record: Path) -> InterruptedAlbum:
+    """Move an unreadable record aside, so that it does not refuse imports
+    for good: every restart would fail to read it again.
+    """
+    aside = record.with_name(f"{record.name}.{datetime.now(UTC):%Y-%m-%dT%H%M%S%fZ}.invalid")
+    try:
+        _ = record.rename(aside)
+    except OSError:
+        logger.exception("The unreadable record %s could not be moved aside", record)
+        return _failed(
+            None,
+            f"the record of the album, {record.name} in the config directory, could not be "
+            + "read or moved aside. Imports are refused until it is deleted.",
+        )
+    logger.error(
+        "The unreadable record of an album being saved was moved to %s. The album it named "
+        + "was not cleaned up, and may still be in the library, half-imported.",
+        aside,
+    )
+    return _failed(
+        None,
+        "the record of the album could not be read, so the album was not cleaned up and "
+        + f"may still be in the library. The record was moved to {aside.name} in the config "
+        + "directory.",
+    )
 
 
 def _failed(saved: SavingRecord | None, message: str) -> InterruptedAlbum:
@@ -239,20 +266,7 @@ def _clean_up(
         msg = "the library needs migrating first"
         raise _CleanupError(msg)
     backup = backup_library(library, BACKUP_PURPOSE)
-    music = music_dir.resolve()
-    removed = _remove_album(saved, library, music_dir)
-    files = [copy.destination for copy in saved.copies]
-    if removed.artpath is not None:
-        files.append(removed.artpath)
-    deleted = _delete_files(files, music=music, inbox=inbox_dir, referenced=removed.referenced)
-    _prune([*(path.parent for path in deleted), *removed.uncopied_folders], music)
-    leftovers = sorted(
-        {
-            relative_report(os.fsencode(folder), music)
-            for folder in removed.uncopied_folders
-            if folder.is_dir()
-        }
-    )
+    deleted, leftovers = _remove_album(saved, library, music_dir, inbox_dir)
     record.unlink()
     _new_record_path(record).unlink(missing_ok=True)
     logger.warning(
@@ -279,21 +293,17 @@ def _clean_up(
     )
 
 
-@dataclass(frozen=True)
-class _Removed:
-    """What removing the album from the library leaves to do on disk."""
-
-    artpath: bytes | None
-    uncopied_folders: list[Path]
-    """Where Beets would copy the tracks it has not reported copying."""
-    referenced: set[Path]
-    """Every file the library's other tracks and albums point at."""
-
-
 class _AlbumFields(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, from_attributes=True)
 
+    id: int
     artpath: bytes | None
+
+
+class _ItemAlbum(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, from_attributes=True)
+
+    album_id: int | None
 
 
 class _ItemPath(BaseModel):
@@ -302,33 +312,63 @@ class _ItemPath(BaseModel):
     path: bytes
 
 
-def _remove_album(saved: SavingRecord, library: Path, music_dir: Path) -> _Removed:
-    """Remove the album, if Beets committed it, and its tracks from the library."""
+def _remove_album(
+    saved: SavingRecord, library: Path, music_dir: Path, inbox_dir: Path | None
+) -> tuple[list[Path], list[str]]:
+    """Delete the album's files, then remove it, if Beets committed it, and its
+    tracks from the library. Returns the files deleted, and the folders that
+    may hold a copy cut off half-way, relative to the music area.
+
+    The album's rows are removed last: they hold its art path and where its
+    uncopied tracks would go, so a cleanup stopped before then finds them
+    again when it is run again.
+    """
+    music = music_dir.resolve()
     beets_library = ScopedBeetsLibrary(library, mode="rw", music_dir=music_dir)
     try:
         with beets_library.music_dir_context():
             # Missing if the restart came before Beets committed it.
             album = None if saved.album_id is None else beets_library.get_album(saved.album_id)
-            artpath: bytes | None = None
+            files = [copy.destination for copy in saved.copies]
             uncopied_folders: list[Path] = []
             if album is not None:
                 artpath = _AlbumFields.model_validate(album).artpath
+                if artpath:
+                    files.append(artpath)
                 copied = {path for copy in saved.copies for path in (copy.source, copy.destination)}
                 for item in album.items():
                     if _ItemPath.model_validate(item).path not in copied:
                         uncopied_folders.append(_path(item.destination()).parent)
+            referenced = _referenced(beets_library, saved.album_id)
+            deleted = _delete_files(files, music=music, inbox=inbox_dir, referenced=referenced)
+            _prune([*(path.parent for path in deleted), *uncopied_folders], music)
+            leftovers = sorted(
+                {
+                    relative_report(os.fsencode(folder), music)
+                    for folder in uncopied_folders
+                    if folder.is_dir()
+                }
+            )
+            if album is not None:
                 with beets_library.transaction():
                     album.remove(delete=False, with_items=True)
-            referenced = {
-                _path(_ItemPath.model_validate(item).path) for item in beets_library.items()
-            }
-            for other in beets_library.albums():
-                other_art = _AlbumFields.model_validate(other).artpath
-                if other_art:
-                    referenced.add(_path(other_art))
     finally:
         beets_library.close()
-    return _Removed(artpath=artpath, uncopied_folders=uncopied_folders, referenced=referenced)
+    return deleted, leftovers
+
+
+def _referenced(beets_library: ScopedBeetsLibrary, album_id: int | None) -> set[Path]:
+    """Every file a track or the art of an album other than ``album_id`` points at."""
+    referenced = {
+        _path(_ItemPath.model_validate(item).path)
+        for item in beets_library.items()
+        if _ItemAlbum.model_validate(item).album_id != album_id
+    }
+    for other in beets_library.albums():
+        fields = _AlbumFields.model_validate(other)
+        if fields.id != album_id and fields.artpath:
+            referenced.add(_path(fields.artpath))
+    return referenced
 
 
 def _path(path: bytes) -> Path:

@@ -28,8 +28,9 @@ downloads folder shared with other tools.
   `import-saving.json.new` and renamed; the record is gone once the album
   has saved. Cleaning up an album an import left half-imported
   ([importing.md](importing.md#interrupted-imports)) deletes the copies its
-  record lists, and the folders in the music area it leaves empty. It only reads the inbox: no file in it is
-  created, changed or deleted, which tests check byte for byte. Only
+  record lists, and the folders in the music area it leaves empty. It only
+  reads the inbox: no file in it is created, changed or deleted, which
+  tests check byte for byte. Only
   `POST /api/import` validates the music and inbox areas. The Beets config
   file reserved in the config area is not read: beets-ui's Beets
   configuration is committed in the repo
@@ -39,11 +40,15 @@ downloads folder shared with other tools.
   (`library.db.<time>.before-beets-<version>.bak`, see
   [beets.md](beets.md#migration-on-startup)), so the config area must be
   writable when a migration is needed. Before cleaning up a half-imported
-  album it writes `library.db.<time>.before-import-cleanup.bak`. Backups
+  album it writes `library.db.<time>.before-import-cleanup.bak`. A name
+  already taken in the same second gets a number
+  (`...before-import-cleanup.2.bak`). An unreadable import record is moved
+  aside, to `import-saving.json.<time>.invalid`. Backups and those files
   are not pruned.
-- **Nothing is created.** Apart from those backups, the import's record and
-  the folders an import copies into, beets-ui never creates an area, a directory or an empty
-  library, so a mistyped path cannot look like an empty library. Each
+- **Nothing is created.** Apart from those files, the import's record and
+  the folders an import copies into, beets-ui never creates an area, a
+  directory or an empty library, so a mistyped path cannot look like an
+  empty library. Each
   failure has its own 503 error from `GET /api/tracks`:
   `config_dir_not_configured` (the variable is unset or empty),
   `config_dir_not_found` (the path does not exist, is not a directory, or

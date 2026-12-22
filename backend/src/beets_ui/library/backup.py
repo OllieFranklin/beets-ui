@@ -12,11 +12,18 @@ lazy from pathlib import Path
 from beets_ui.library.errors import LibraryBackupError
 
 
-def backup_name(database: Path, now: datetime, purpose: str) -> str:
+def backup_name(database: Path, now: datetime, purpose: str, attempt: int = 0) -> str:
     """The backup file's name, such as
-    ``library.db.2026-12-21T120000Z.before-beets-2.15.0.bak``.
+    ``library.db.2026-12-21T120000Z.before-beets-2.15.0.bak``. A later
+    attempt, when that name is taken, adds a number:
+    ``library.db.2026-12-21T120000Z.before-import-cleanup.2.bak``.
     """
-    return f"{database.name}.{now:%Y-%m-%dT%H%M%SZ}.{purpose}.bak"
+    number = f".{attempt + 1}" if attempt else ""
+    return f"{database.name}.{now:%Y-%m-%dT%H%M%SZ}.{purpose}{number}.bak"
+
+
+_MAX_ATTEMPTS = 100
+"""Names tried within one second before giving up."""
 
 
 def backup_library(path: Path, purpose: str) -> Path:
@@ -24,14 +31,12 @@ def backup_library(path: Path, purpose: str) -> Path:
     return the copy's path. ``purpose`` names it, such as ``before-import-cleanup``.
 
     The copy is consistent even if the database has a journal. The backup
-    file is created exclusively, so an existing file is never overwritten;
-    a partial copy is removed. Raises :class:`LibraryBackupError`.
+    file is created exclusively, so an existing file is never overwritten:
+    if its name is taken, as by an earlier backup in the same second, a
+    numbered name is tried. A partial copy is removed. Raises
+    :class:`LibraryBackupError`.
     """
-    destination = path.with_name(backup_name(path, datetime.now(UTC), purpose))
-    try:
-        destination.touch(exist_ok=False)
-    except OSError as error:
-        raise LibraryBackupError(path, os_reason(error)) from error
+    destination = _create(path, datetime.now(UTC), purpose)
     source_uri = f"{path.absolute().as_uri()}?mode=ro"
     try:
         with (
@@ -46,6 +51,20 @@ def backup_library(path: Path, purpose: str) -> Path:
         _remove_partial(destination)
         raise LibraryBackupError(path, os_reason(error)) from error
     return destination
+
+
+def _create(path: Path, now: datetime, purpose: str) -> Path:
+    """Create an empty backup file with the first free name, and return it."""
+    for attempt in range(_MAX_ATTEMPTS):
+        destination = path.with_name(backup_name(path, now, purpose, attempt))
+        try:
+            destination.touch(exist_ok=False)
+        except FileExistsError:
+            continue
+        except OSError as error:
+            raise LibraryBackupError(path, os_reason(error)) from error
+        return destination
+    raise LibraryBackupError(path, f"{_MAX_ATTEMPTS} backups were taken in one second")
 
 
 def _remove_partial(backup: Path) -> None:

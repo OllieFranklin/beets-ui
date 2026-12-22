@@ -6,9 +6,10 @@ import sqlite3
 import sys
 import threading
 import time
-from contextlib import closing
+from contextlib import ExitStack, closing
 from dataclasses import dataclass
-from typing import Literal, override
+from datetime import UTC, datetime
+from typing import Literal, Self, override
 lazy from pathlib import Path
 
 import pytest
@@ -24,6 +25,7 @@ from beets_ui.library import (
     InterruptedAlbum,
     LeftOutFile,
     SkippedAlbum,
+    backup,
     importer,
     recovery,
     report_path,
@@ -643,7 +645,7 @@ def _start_and_hold(areas: Areas, held: _Held, folder: str) -> TestClient:
 
 
 def _cleanup_backups(areas: Areas) -> list[Path]:
-    return sorted(areas.config.glob("library.db.*.before-import-cleanup.bak"))
+    return sorted(areas.config.glob("library.db.*.before-import-cleanup*.bak"))
 
 
 def _album_count(database: Path) -> int:
@@ -906,3 +908,173 @@ def test_an_import_that_saves_every_album_leaves_no_record_or_backup(areas: Area
 
     assert status.status == "finished"
     assert sorted(path.name for path in areas.config.iterdir()) == config_before
+
+
+def test_a_backup_that_cannot_be_written_removes_nothing_and_refuses_imports(
+    areas: Areas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held = _Held(monkeypatch, "copied")
+    stopped = _start_and_hold(areas, held, PASTEL_BLUES)
+    copy = areas.music / _PASTEL_COPIES[0]
+
+    with ExitStack() as running:
+        with read_only(areas.config):
+            # Control: fails if permissions are not enforced, e.g. when run as root.
+            with pytest.raises(PermissionError):
+                (areas.config / "probe").touch()
+            client = running.enter_context(areas.client())
+            health = client.get("/api/health").status_code
+            failed = _interrupted(client)
+        refused = client.post("/api/import", json={"folder": DUMMY})
+        albums = _album_count(areas.library)
+        copy_kept = copy.is_file()
+        record_kept = (areas.config / _RECORD).exists()
+    held.release()
+    _ = _wait(stopped)
+
+    assert health == 200
+    assert failed.cleanup == "failed"
+    assert failed.folders == [PASTEL_BLUES]
+    assert failed.message is not None
+    assert failed.message.startswith("the library could not be backed up: ")
+    assert refused.status_code == 409
+    assert refused.json()["error"] == "cleanup_pending"
+    assert albums == 1
+    assert copy_kept
+    assert record_kept
+
+
+class _FrozenClock(datetime):
+    @classmethod
+    @override
+    def now(cls, tz: object = None) -> Self:
+        return cls(2026, 12, 22, 12, 0, 0, tzinfo=UTC)
+
+
+def test_cleanups_in_the_same_second_each_take_their_own_backup(
+    areas: Areas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(recorder: recovery.SavingRecorder, source: bytes, destination: bytes) -> None:
+        original(recorder, source, destination)
+        msg = "copying failed"
+        raise RuntimeError(msg)
+
+    original = recovery.SavingRecorder.copied
+    monkeypatch.setattr(recovery.SavingRecorder, "copied", fail)
+    monkeypatch.setattr(backup, "datetime", _FrozenClock)
+    client = areas.client()
+
+    first = _import(client, PASTEL_BLUES)
+    second = _import(client, PASTEL_BLUES)
+
+    for status in (first, second):
+        assert isinstance(status, ImportFailed)
+        assert status.interrupted is not None
+        assert status.interrupted.cleanup == "done"
+    assert [path.name for path in _cleanup_backups(areas)] == [
+        "library.db.2026-12-22T120000Z.before-import-cleanup.2.bak",
+        "library.db.2026-12-22T120000Z.before-import-cleanup.bak",
+    ]
+
+
+def test_an_unreadable_record_is_moved_aside_so_imports_go_on(areas: Areas) -> None:
+    (areas.config / _RECORD).write_bytes(b'{"folders": ["Nina')
+
+    with areas.client() as client:
+        failed = _interrupted(client)
+        status = _import(client, PASTEL_BLUES)
+
+    assert failed.cleanup == "failed"
+    assert failed.folders == []
+    [aside] = areas.config.glob(f"{_RECORD}.*.invalid")
+    assert aside.read_bytes() == b'{"folders": ["Nina'
+    assert failed.message == (
+        "the record of the album could not be read, so the album was not cleaned up and "
+        + f"may still be in the library. The record was moved to {aside.name} in the config "
+        + "directory."
+    )
+    assert status.status == "finished"
+
+
+def test_a_failure_while_beets_adds_the_album_leaves_no_part_of_it(
+    areas: Areas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*_args: object) -> None:
+        msg = "adding failed"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(recovery.SavingRecorder, "added", fail)
+    client = areas.client()
+
+    status = _import(client, PASTEL_BLUES)
+
+    assert isinstance(status, ImportFailed)
+    assert status.interrupted is not None
+    assert status.interrupted.cleanup == "done"
+    assert _tracks(client) == LIBRARY_TRACKS_AS_READ
+    assert _album_count(areas.library) == 0
+    assert _files(areas.music) == {}
+
+
+def test_a_copy_beets_gave_a_suffixed_name_is_deleted_and_the_file_in_its_way_kept(
+    areas: Areas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Beets adds a suffix when the path is taken, so the cleanup deletes the
+    copy the record lists, never the path the path format gives.
+    """
+    in_the_way = areas.music / _PASTEL_COPIES[0]
+    in_the_way.parent.mkdir(parents=True)
+    in_the_way.write_bytes(b"someone else's")
+    suffixed = in_the_way.with_name("01 Be My Husband.1.flac")
+    held = _Held(monkeypatch, "copied")
+    stopped = _start_and_hold(areas, held, PASTEL_BLUES)
+    copied = suffixed.is_file()
+
+    with areas.client() as client:
+        interrupted = _interrupted(client)
+    held.release()
+    _ = _wait(stopped)
+
+    assert copied
+    assert interrupted.cleanup == "done"
+    assert not suffixed.exists()
+    assert in_the_way.read_bytes() == b"someone else's"
+    # The second track was not copied; its folder holds a file, so is reported.
+    assert interrupted.leftover_folders == ["Nina Simone/Pastel Blues"]
+
+
+def test_a_cleanup_stopped_by_a_file_it_cannot_delete_finishes_when_run_again(
+    areas: Areas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As on Windows when a player has a copy open. The album stays in the
+    library until its files are gone, so the next run still finds its art.
+    """
+    held = _Held(monkeypatch, "finished")
+    stopped = _start_and_hold(areas, held, PASTEL_BLUES)
+    cover = areas.music / "Nina Simone" / "Pastel Blues" / "cover.jpg"
+    cover.write_bytes(b"\xff\xd8")
+    with closing(sqlite3.connect(areas.library)) as conn:
+        _ = conn.execute("UPDATE albums SET artpath = ?", (os.fsencode(cover),))
+        conn.commit()
+    unlink = Path.unlink
+
+    def locked(path: Path, *, missing_ok: bool = False) -> None:
+        if path.suffix == ".mp3":
+            raise PermissionError(13, "Permission denied")
+        unlink(path, missing_ok=missing_ok)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", locked)
+        with areas.client() as client:
+            failed = _interrupted(client)
+    with areas.client() as client:
+        done = _interrupted(client)
+        tracks = _tracks(client)
+    held.release()
+    _ = _wait(stopped)
+
+    assert failed.cleanup == "failed"
+    assert failed.message == "PermissionError: Permission denied"
+    assert done.cleanup == "done"
+    assert tracks == LIBRARY_TRACKS_AS_READ
+    assert _files(areas.music) == {}

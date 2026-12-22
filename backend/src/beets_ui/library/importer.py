@@ -418,14 +418,15 @@ class _AlbumTask(ImportTask):
         )
         _ = _saving.set(recorder)
         with lib.transaction():
-            super().add(lib)
             try:
+                super().add(lib)
                 album = _AlbumFields.model_validate(self.album)
                 recorder.added(album.id, album.albumartist, album.album)
             except BaseException:
                 # Beets commits a transaction even when an exception leaves
-                # it. The add is undone, so the library never holds an album
-                # the record does not name.
+                # it, and its add goes on after inserting the album's row. The
+                # whole add is undone, so the library never holds an album, or
+                # part of one, that the record does not name.
                 self._target.beets_library.sqlite_connection().rollback()
                 raise
 
