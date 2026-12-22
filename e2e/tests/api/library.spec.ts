@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { OFFLINE_IMPORT_TEST_TIMEOUT, OFFLINE_LOOKUP_TIMEOUT } from "./offline-lookup";
+
 // The demo library and inbox defined in backend/tests/seed.py, which
 // `just test-e2e` seeds into fresh volumes for each run. The inbox is mounted
 // read-only.
@@ -30,7 +32,7 @@ test("an inbox album imported through the API joins the library", async ({ reque
   // e2e-app has no outside network (compose.yaml), so the MusicBrainz lookup
   // fails, after Beets' retries. The failure is reported on the album's
   // question, and the album is imported with its files' own tags.
-  test.setTimeout(120_000);
+  test.setTimeout(OFFLINE_IMPORT_TEST_TIMEOUT);
   const started = await request.post("/api/import", { data: { folder: INBOX_ALBUM } });
   expect(started.status()).toBe(202);
 
@@ -40,7 +42,7 @@ test("an inbox album imported through the API joins the library", async ({ reque
         const status: unknown = await (await request.get("/api/import")).json();
         return status;
       },
-      { timeout: 90_000 },
+      { timeout: OFFLINE_LOOKUP_TIMEOUT },
     )
     .toMatchObject({
       status: "waiting",
