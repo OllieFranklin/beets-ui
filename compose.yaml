@@ -5,7 +5,7 @@
 #
 # Profiles:
 #   dev   backend + frontend dev servers with hot reload,
-#         on the seeded demo library                       (just dev)
+#         on the seeded demo library and inbox             (just dev)
 #   prod  the production image                             (just prod)
 #   e2e   production image on a freshly seeded library and
 #         inbox + Playwright, no host ports                (just test-e2e)
@@ -40,9 +40,10 @@ services:
       - seeded-config:/config
 
   # Generates the demo inbox's audio files (backend/tests/seed.py) in this
-  # project's seeded-inbox volume, then exits. e2e-app mounts it read-only.
+  # project's seeded-inbox volume if it is empty, then exits. The dev backend
+  # and e2e-app mount it read-only.
   seed-inbox:
-    profiles: [e2e]
+    profiles: [dev, e2e]
     build: *backend-dev-build
     entrypoint: ["/opt/venv/bin/python", "-m", "tests.seed"]
     command: ["--inbox", "/inbox"]
@@ -55,10 +56,17 @@ services:
     init: true
     environment:
       BEETS_UI_CONFIG_DIR: /config
+      BEETS_UI_MUSIC_DIR: /music
+      BEETS_UI_INBOX_DIR: /inbox
+    # Imports copy into dev-music, which `just reseed` empties.
     volumes:
       - seeded-config:/config
+      - dev-music:/music
+      - seeded-inbox:/inbox:ro
     depends_on:
       seed:
+        condition: service_completed_successfully
+      seed-inbox:
         condition: service_completed_successfully
     develop:
       watch:
@@ -150,3 +158,4 @@ volumes:
   inbox:
   seeded-config:
   seeded-inbox:
+  dev-music:

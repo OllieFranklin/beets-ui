@@ -48,9 +48,10 @@ behave the same in both shells. Only `test-e2e` needs per-OS variants.
 
 `dev`, `prod`, `ps`, `stop` and `reseed` act on this checkout's own Compose
 project ([architecture.md](architecture.md#instance-isolation)). `reseed`
-replaces the development library with a fresh demo library
+replaces the development library with a fresh demo library and empties the
+development music volume
 ([architecture.md](architecture.md#seeded-libraries)). It is the only recipe
-that deletes data, and only that volume's library. `stop` keeps volumes.
+that deletes data, and only those volumes' contents. `stop` keeps volumes.
 
 ## The gate
 

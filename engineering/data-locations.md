@@ -63,11 +63,11 @@ downloads folder shared with other tools.
   environment), and otherwise from a named volume namespaced by the Compose
   project. The inbox is mounted read-only; config and music are writable.
   `just dev` and `e2e-app` mount none of these: they use a seeded demo
-  library (and, in `e2e-app`, a demo inbox, mounted read-only) from volumes
-  of their own ([architecture.md](architecture.md#seeded-libraries)), so they
-  never see the owner's library, and `just prod` never sees the demo one.
-  `e2e-app` imports into the image's own `/music`, discarded with the
-  container.
+  library and a demo inbox, mounted read-only, from volumes of their own
+  ([architecture.md](architecture.md#seeded-libraries)), so they never see
+  the owner's library, and `just prod` never sees the demo one. The dev
+  backend imports into a `dev-music` volume of its own; `e2e-app` into the
+  image's own `/music`, discarded with the container.
 - Docker creates a missing bind-mount source, as root, so a mistyped host
   folder would be mounted as a new empty folder. Compose's long syntax can
   refuse that (`create_host_path: false`) but cannot fall back to a named

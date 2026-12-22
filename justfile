@@ -38,10 +38,13 @@ dev:
     @docker compose --profile dev ps frontend --format 'http://{{{{(index .Publishers 0).URL}}:{{{{(index .Publishers 0).PublishedPort}}'
     docker compose --profile dev watch --no-up
 
-# Replace this instance's development library with a fresh demo library. A
-# running `just dev` stack reads the new one on its next request.
+# Replace this instance's development library with a fresh demo library, and
+# empty its music folder of earlier imports' copies. A running `just dev`
+# stack reads the new library on its next request. The demo inbox is never
+# written, so it is kept.
 reseed:
     docker compose --profile dev run --build --rm seed --replace /config
+    docker compose --profile dev run --rm --no-deps --entrypoint find backend /music -mindepth 1 -delete
 
 # Run the production image in the background, wait until it is healthy and
 # print its URL. Refuses a host folder from .env that does not exist, which
