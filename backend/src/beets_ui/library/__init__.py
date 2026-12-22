@@ -6,6 +6,7 @@ value read from a library is validated. See ``engineering/beets.md``.
 """
 
 from beets_ui.library.errors import (
+    ImportCleanupPendingError,
     ImportFolderNotFoundError,
     ImportRefusedError,
     ImportRunningError,
@@ -25,6 +26,7 @@ from beets_ui.library.importer import (
     Importer,
     ImportFailed,
     ImportFinished,
+    ImportInterrupted,
     ImportRunning,
     ImportStatus,
     LeftOutFile,
@@ -34,17 +36,21 @@ from beets_ui.library.importer import (
 )
 from beets_ui.library.migration import Migrated, migrate_library
 from beets_ui.library.reader import Library, Track, open_library
+from beets_ui.library.recovery import InterruptedAlbum, clean_up_interrupted
 
 __all__ = [
+    "ImportCleanupPendingError",
     "ImportFailed",
     "ImportFinished",
     "ImportFolderNotFoundError",
+    "ImportInterrupted",
     "ImportRefusedError",
     "ImportRunning",
     "ImportRunningError",
     "ImportStatus",
     "ImportedAlbum",
     "Importer",
+    "InterruptedAlbum",
     "InvalidImportFolderError",
     "InvalidTrackError",
     "LeftOutFile",
@@ -61,6 +67,7 @@ __all__ = [
     "Migrated",
     "SkippedAlbum",
     "Track",
+    "clean_up_interrupted",
     "migrate_library",
     "open_library",
     "report_path",

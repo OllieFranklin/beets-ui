@@ -31,7 +31,8 @@ export interface paths {
         /**
          * Import Status
          * @description The current or last import, or null if there has been none since the
-         *     app started.
+         *     app started. After a restart that interrupted an import, the album it
+         *     was saving, cleaned up at startup, until the next import starts.
          */
         get: operations["import_status_api_import_get"];
         put?: never;
@@ -86,8 +87,7 @@ export interface components {
         };
         /**
          * ImportFailed
-         * @description The import stopped. Albums listed were finished before it did; an album
-         *     being saved at the time may be half-imported.
+         * @description The import stopped. Albums listed were finished before it did.
          */
         ImportFailed: {
             /**
@@ -100,6 +100,8 @@ export interface components {
              * @description The imported folder, relative to the inbox.
              */
             folder: string;
+            /** @description The album being saved when it stopped, which was left half-imported and cleaned up. Null if no album was being saved. */
+            interrupted: components["schemas"]["InterruptedAlbum"] | null;
             /**
              * Left Out
              * @description Files in folders that held no importable audio, so belong to no album.
@@ -137,6 +139,19 @@ export interface components {
             status: "finished";
         };
         /**
+         * ImportInterrupted
+         * @description beets-ui restarted while an album was being saved. At startup the album
+         *     was cleaned up. Reported until the next import starts.
+         */
+        ImportInterrupted: {
+            interrupted: components["schemas"]["InterruptedAlbum"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "interrupted";
+        };
+        /**
          * ImportRefused
          * @description An import was not started. Nothing was written.
          */
@@ -145,7 +160,7 @@ export interface components {
              * Error
              * @enum {string}
              */
-            error: "invalid_folder" | "folder_not_found" | "import_running";
+            error: "invalid_folder" | "folder_not_found" | "import_running" | "cleanup_pending";
             /** Message */
             message: string;
         };
@@ -180,7 +195,7 @@ export interface components {
              */
             status: "running";
         };
-        ImportStatus: components["schemas"]["ImportRunning"] | components["schemas"]["ImportFinished"] | components["schemas"]["ImportFailed"];
+        ImportStatus: components["schemas"]["ImportRunning"] | components["schemas"]["ImportFinished"] | components["schemas"]["ImportFailed"] | components["schemas"]["ImportInterrupted"];
         /**
          * ImportUnavailable
          * @description An import cannot start: a data area or the library is unavailable.
@@ -218,6 +233,45 @@ export interface components {
             result: "imported";
             /** Track Count */
             track_count: number;
+        };
+        /**
+         * InterruptedAlbum
+         * @description An album that an import left half-imported, and its cleanup.
+         *
+         *     It was removed from the library with the copies Beets reported, unless
+         *     the cleanup failed. Then nothing is imported until a restart cleans it up.
+         */
+        InterruptedAlbum: {
+            /**
+             * Album
+             * @description Null if Beets had not added it yet.
+             */
+            album: string | null;
+            /**
+             * Album Artist
+             * @description Null if Beets had not added it yet.
+             */
+            album_artist: string | null;
+            /**
+             * Cleanup
+             * @enum {string}
+             */
+            cleanup: "done" | "failed";
+            /**
+             * Folders
+             * @description Its folders in the inbox, relative to it, with forward slashes: import them again. Empty if the record of the album could not be read.
+             */
+            folders: string[];
+            /**
+             * Leftover Folders
+             * @description Folders in the music area, relative to it, with forward slashes, that may hold a copy cut off half-way. They were left as they are.
+             */
+            leftover_folders: string[];
+            /**
+             * Message
+             * @description Why the cleanup failed. Null when it is done.
+             */
+            message: string | null;
         };
         /**
          * InvalidLibraryData

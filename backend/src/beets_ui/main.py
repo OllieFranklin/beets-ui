@@ -15,12 +15,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from beets_ui.library import (
+    ImportCleanupPendingError,
     Importer,
     ImportFolderNotFoundError,
     ImportRefusedError,
     ImportRunning,
     ImportRunningError,
     ImportStatus,
+    InterruptedAlbum,
     InvalidImportFolderError,
     InvalidTrackError,
     LibraryBackupError,
@@ -32,11 +34,13 @@ from beets_ui.library import (
     LibrarySchemaMismatchError,
     LibraryUnreadableError,
     Track,
+    clean_up_interrupted,
     migrate_library,
     open_library,
 )
 from beets_ui.locations import (
     CONFIG_DIR_VARIABLE,
+    IMPORT_RECORD,
     INBOX_DIR_VARIABLE,
     LIBRARY_DATABASE,
     MUSIC_DIR_VARIABLE,
@@ -69,7 +73,7 @@ AreaUnavailableReason = Literal[
     "library_not_writable",
 ]
 
-ImportRefusal = Literal["invalid_folder", "folder_not_found", "import_running"]
+ImportRefusal = Literal["invalid_folder", "folder_not_found", "import_running", "cleanup_pending"]
 
 type StartupFailure = LibraryMigrationUnsupportedError | LibraryBackupError | LibraryMigrationError
 
@@ -153,7 +157,9 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
 
     Starting the app (its lifespan) migrates the library first, if it needs
     it: see :func:`migrate_on_startup`. A backup or migration failure is then
-    reported by library endpoints until the app is restarted.
+    reported by library endpoints until the app is restarted. Then it cleans
+    up an album an import left half-imported, if there is one, and
+    ``GET /api/import`` reports it: see :func:`clean_up_on_startup`.
     """
     startup_failure: StartupFailure | None = None
     importer = Importer()
@@ -162,6 +168,9 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
         nonlocal startup_failure
         startup_failure = migrate_on_startup(locations)
+        interrupted = clean_up_on_startup(locations)
+        if interrupted is not None:
+            importer.interrupted(interrupted)
         yield
 
     app = FastAPI(title="beets-ui", version=APP_VERSION, lifespan=lifespan)
@@ -249,7 +258,11 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
             )
         try:
             return importer.start(
-                library=database, music_dir=music_dir, inbox_dir=inbox_dir, folder=request.folder
+                library=database,
+                record=database.parent / IMPORT_RECORD,
+                music_dir=music_dir,
+                inbox_dir=inbox_dir,
+                folder=request.folder,
             )
         except ImportRefusedError as error:
             return _import_refused_response(error)
@@ -260,7 +273,8 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
     @app.get("/api/import")
     def import_status() -> ImportStatus | None:
         """The current or last import, or null if there has been none since the
-        app started.
+        app started. After a restart that interrupted an import, the album it
+        was saving, cleaned up at startup, until the next import starts.
         """
         return importer.status()
 
@@ -331,6 +345,26 @@ def migrate_on_startup(locations: Locations) -> StartupFailure | None:
     return None
 
 
+def clean_up_on_startup(locations: Locations) -> InterruptedAlbum | None:
+    """Clean up the album an import was saving when beets-ui stopped, if any.
+
+    Runs after the migration. Returns the album, cleaned up or not, for
+    ``GET /api/import`` to report, or None if no album was being saved (or
+    there is no accessible config area to keep the record in).
+    """
+    config_dir = locations.config_dir
+    if config_dir is None or not _is_accessible_dir(config_dir):
+        return None
+    music_dir = locations.music_dir
+    inbox_dir = locations.inbox_dir
+    return clean_up_interrupted(
+        record=config_dir / IMPORT_RECORD,
+        library=config_dir / LIBRARY_DATABASE,
+        music_dir=music_dir if music_dir is not None and _is_accessible_dir(music_dir) else None,
+        inbox_dir=inbox_dir,
+    )
+
+
 def _is_accessible_dir(path: Path) -> bool:
     """Whether ``path`` is a directory this process can open and list.
 
@@ -349,6 +383,14 @@ def _is_accessible_dir(path: Path) -> bool:
 def _import_refused_response(error: ImportRefusedError) -> JSONResponse:
     """The response for an import that was not started, without host paths."""
     match error:
+        case ImportCleanupPendingError():
+            return _refused(
+                "cleanup_pending",
+                "An album an earlier import left half-imported could not be cleaned up, "
+                + "so it would be found as a duplicate. GET /api/import says why. Restart "
+                + "beets-ui to try again.",
+                status.HTTP_409_CONFLICT,
+            )
         case ImportRunningError():
             return _refused(
                 "import_running",
