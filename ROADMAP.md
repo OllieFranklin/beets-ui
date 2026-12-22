@@ -48,9 +48,10 @@ The stack, the rules and the open questions are in
 
 Roughly 2 stories, independent of the import stories:
 
-1. the kit: Tailwind and the tokens, the enforcement rules, Vue Router, the
-   layout primitives and the kit page
-2. the library screen: the tracks from `GET /api/tracks`, with TanStack Query
+- #38: the kit: Tailwind and the tokens, the enforcement rules, Vue Router,
+  the layout primitives and the kit page
+- #39: the library screen: the tracks from `GET /api/tracks`, with TanStack
+  Query
 
 ### Import
 
