@@ -30,13 +30,13 @@ each story teaches us more.
 The building blocks every screen uses: a closed set of design tokens, a kit
 of components that pages are built from, and lint rules that reject anything
 outside them, so that screens written by different agents stay consistent.
-The stack, the rules and the open questions are in
-[docs/design/frontend.md](docs/design/frontend.md).
+The kit, its tokens and lint rules, routing and the kit page's screenshot
+tests (#38) are done and described in
+[engineering/frontend.md](engineering/frontend.md). The rest of the stack and
+of the kit is in [docs/design/frontend.md](docs/design/frontend.md).
 
-Roughly 2 stories, independent of the import stories:
+One story left, independent of the import stories:
 
-- #38: the kit: Tailwind and the tokens, the enforcement rules, Vue Router,
-  the layout primitives and the kit page
 - #39: the library screen: the tracks from `GET /api/tracks`, with TanStack
   Query
 

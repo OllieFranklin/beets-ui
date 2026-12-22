@@ -64,7 +64,7 @@ neither change who owns their folders nor work out `docker run --user`.
 - `just test-image` runs `e2e/image/entrypoint.test.ts` against the built
   image: who the app runs as, each refusal, `--user`, a graceful
   `docker stop`, and which folders change owner.
-  `e2e/tests/user-mapping.spec.ts` imports through an app run with `PUID`
+  `e2e/tests/api/user-mapping.spec.ts` imports through an app run with `PUID`
   and `PGID`, and checks that the user owns the files written.
 
 Consequences and limitations:

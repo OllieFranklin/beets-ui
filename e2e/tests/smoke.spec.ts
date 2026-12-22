@@ -19,7 +19,7 @@ test("the page displays the version reported by the real backend", async ({ page
 
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { name: "beets-ui" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "beets-ui" })).toBeVisible();
   await expect(page.getByTestId("version")).toHaveText(version);
   await expect(page.getByRole("alert")).toHaveCount(0);
 });

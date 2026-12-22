@@ -1,5 +1,6 @@
 # Command interface for humans, agents and CI. Recipes coordinate existing
-# tools; they do not wrap them. Only `format` and `gen-api` modify files.
+# tools; they do not wrap them. Only `format`, `gen-api` and
+# `update-screenshots` modify files.
 #
 #   just check    fast feedback while implementing
 #   just verify   everything CI runs, before submitting changes
@@ -63,10 +64,15 @@ ps:
 stop:
     docker compose --profile dev --profile prod down --remove-orphans
 
-# Rewrite source files to the project's formatting.
+# Rewrite source files to the project's formatting. In the frontend, ESLint
+# applies only its "layout" fixes, which never change behaviour: class lists
+# (engineering/frontend.md#rules), the order of Vue's macros and the first
+# attribute's line break. It exits non-zero while any other lint problem
+# remains, which `just lint` reports, so that doesn't stop formatting.
 format:
     uv run --directory backend --locked ruff format
     uv run --directory backend --locked ruff check --select I --fix
+    -pnpm exec eslint --flag unstable_native_nodejs_ts_config --fix --fix-type layout --quiet frontend/src
     pnpm exec prettier --write .
 
 # Check formatting without modifying files.
@@ -137,6 +143,39 @@ test-e2e:
         docker compose --project-name $project --profile e2e run --build --rm e2e
         $code = $LASTEXITCODE
     } finally {
+        docker compose --project-name $project --profile e2e down --remove-orphans --rmi local --volumes
+    }
+    exit $code
+
+# Rewrite the kit page's screenshot baselines that no longer match, in the
+# same container and against the same image as `just test-e2e`, then copy
+# them into e2e/tests/. Review the changed images before committing them.
+# See engineering/frontend.md#screenshots.
+[unix]
+[script("bash")]
+update-screenshots:
+    set -euo pipefail
+    project="beets-ui-e2e-{{ uuid() }}"
+    trap 'docker rm --force "$project-update" >/dev/null 2>&1 || true; docker compose --project-name "$project" --profile e2e down --remove-orphans --rmi local --volumes' EXIT
+    docker compose --project-name "$project" --profile e2e run --build --name "$project-update" e2e pnpm exec playwright test --update-snapshots=changed tests/kit.spec.ts
+    mkdir -p e2e/tests/kit.spec.ts-snapshots
+    docker cp "$project-update:/workspace/e2e/tests/kit.spec.ts-snapshots/." e2e/tests/kit.spec.ts-snapshots
+
+[windows]
+[extension(".ps1")]
+[script("powershell.exe", "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File")]
+update-screenshots:
+    $project = "beets-ui-e2e-{{ uuid() }}"
+    try {
+        docker compose --project-name $project --profile e2e run --build --name "$project-update" e2e pnpm exec playwright test --update-snapshots=changed tests/kit.spec.ts
+        $code = $LASTEXITCODE
+        if ($code -eq 0) {
+            New-Item -ItemType Directory -Force e2e/tests/kit.spec.ts-snapshots | Out-Null
+            docker cp "${project}-update:/workspace/e2e/tests/kit.spec.ts-snapshots/." e2e/tests/kit.spec.ts-snapshots
+            $code = $LASTEXITCODE
+        }
+    } finally {
+        docker rm --force "$project-update" 2>$null | Out-Null
         docker compose --project-name $project --profile e2e down --remove-orphans --rmi local --volumes
     }
     exit $code

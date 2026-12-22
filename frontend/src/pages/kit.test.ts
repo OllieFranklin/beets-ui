@@ -1,0 +1,22 @@
+import { mount } from "@vue/test-utils";
+import type { Component } from "vue";
+import { expect, it } from "vitest";
+
+import KitPage from "./kit.vue";
+
+// Every file in components/ui/, so a new kit component is checked too.
+const kit = import.meta.glob<Component>("../components/ui/*.vue", {
+  eager: true,
+  import: "default",
+});
+
+it("shows every kit component", () => {
+  const page = mount(KitPage);
+
+  const missing = Object.entries(kit)
+    .filter(([, component]) => !page.findComponent(component).exists())
+    .map(([path]) => path);
+
+  expect(Object.keys(kit).length).toBeGreaterThan(0);
+  expect(missing, "components missing from the kit page").toEqual([]);
+});

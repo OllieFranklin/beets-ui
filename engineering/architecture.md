@@ -19,7 +19,9 @@ defects mechanically and stay small.
   Ruff formats and lints, basedpyright type-checks in `all` mode, and tests
   use pytest with Hypothesis.
 - **Frontend:** Vue 3 (Composition API, `<script setup>`) with TypeScript and
-  Vite. pnpm manages dependencies. ESLint (typescript-eslint
+  Vite, Vue Router with typed file-based routes, and Tailwind CSS with a
+  closed set of design tokens ([frontend.md](frontend.md)). pnpm manages
+  dependencies. ESLint (typescript-eslint
   `strictTypeChecked` plus eslint-plugin-vue) lints, vue-tsc type-checks,
   Prettier formats, and tests use Vitest with @vue/test-utils, jsdom and
   fast-check.
@@ -37,8 +39,9 @@ Why:
 - Python on the backend gives direct access to Beets as a library.
 - The strictest available type checkers on both sides make agent-written code
   fail early. The rules are in [lint-rules.md](lint-rules.md).
-- There is no router, state library, component library or CSS framework.
-  Each is added only when a feature needs it (constitution §7).
+- There is no state library or component library. Each is added only when a
+  feature needs it (constitution §7); the ones planned are in
+  [docs/design/frontend.md](../docs/design/frontend.md).
 
 Starlette's `TestClient` requires `httpx2`, not `httpx`, as a development
 dependency.
@@ -99,7 +102,7 @@ real data can be seen and tested with no setup.
   there is one way to build a library. Its schema is whatever the pinned
   Beets version writes ([beets.md](beets.md)); no database file is
   committed. `tests/test_seed.py` checks the library it builds, and
-  `e2e/tests/library.spec.ts` checks the same tracks through the API.
+  `e2e/tests/api/library.spec.ts` checks the same tracks through the API.
 - **The `seed` service** (profiles `dev` and `e2e`, `backend-dev` image)
   runs `python -m tests.seed /config` and exits. It writes `library.db`
   into the project's `seeded-config` volume only if there is none. Each run
@@ -126,11 +129,11 @@ real data can be seen and tested with no setup.
 - **End-to-end.** Each run's project has its own new `seeded-config` and
   `seeded-inbox` volumes, removed with the project afterwards, including on
   failure. `e2e-app` imports into the image's own `/music`.
-  `e2e/tests/library.spec.ts` imports an album and finds its tracks.
+  `e2e/tests/api/library.spec.ts` imports an album and finds its tracks.
   `e2e-app-mapped` runs the same image with `PUID` and `PGID`, on a copy of
   the library that `seed-mapped` gives to that user, importing into a new
   `mapped-music` volume. The `e2e` runner mounts both read-only, and
-  `e2e/tests/user-mapping.spec.ts` checks who owns what the import wrote
+  `e2e/tests/api/user-mapping.spec.ts` checks who owns what the import wrote
   ([production-image.md](production-image.md#startup)).
 - **Never in production.** Seeding code lives under `backend/tests/`, and the
   `prod` image contains only `backend/src`, so it cannot seed; the app itself

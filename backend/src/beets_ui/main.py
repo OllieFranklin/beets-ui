@@ -5,7 +5,7 @@ import os
 import tempfile
 from contextlib import asynccontextmanager
 from importlib.metadata import version
-from typing import ClassVar, Literal
+from typing import ClassVar, Literal, override
 lazy from collections.abc import AsyncGenerator
 lazy from pathlib import Path
 
@@ -13,6 +13,10 @@ from fastapi import FastAPI, status
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.exceptions import HTTPException
+from starlette.requests import Request
+lazy from starlette.responses import Response
+lazy from starlette.types import Scope
 
 from beets_ui.library import (
     ImportCleanupPendingError,
@@ -146,6 +150,36 @@ def _area_unavailable(error: AreaUnavailableReason, message: str) -> JSONRespons
 def _refused(error: ImportRefusal, message: str, status_code: int) -> JSONResponse:
     body = ImportRefused(error=error, message=message)
     return JSONResponse(body.model_dump(), status_code=status_code)
+
+
+class FrontendFiles(StaticFiles):
+    """The built frontend, served at "/".
+
+    A page load (a request that accepts HTML) for a path that is not a file
+    gets ``index.html``, so that the frontend's router shows the page for it,
+    also when the page is loaded or reloaded there. Anything else that is
+    missing stays a 404: a script or stylesheet from an older build gets a
+    404, not HTML the browser would refuse as a module. A path under ``/api``
+    never falls back: an unknown API path stays a JSON 404.
+    """
+
+    @override
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        try:
+            return await super().get_response(path, scope)
+        except HTTPException as error:
+            request = Request(scope)
+            if (
+                error.status_code != status.HTTP_404_NOT_FOUND
+                or _is_api_path(request.url.path)
+                or "text/html" not in request.headers.get("accept", "")
+            ):
+                raise
+            return await super().get_response("index.html", scope)
+
+
+def _is_api_path(path: str) -> bool:
+    return path == "/api" or path.startswith("/api/")
 
 
 def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
@@ -299,7 +333,7 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
         return config_dir / LIBRARY_DATABASE
 
     if static_dir is not None:
-        app.mount("/", StaticFiles(directory=static_dir, html=True), name="frontend")
+        app.mount("/", FrontendFiles(directory=static_dir, html=True), name="frontend")
 
     return app
 

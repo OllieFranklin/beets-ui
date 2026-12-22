@@ -16,5 +16,21 @@ export default defineConfig({
     baseURL,
     trace: "retain-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // Browser tests run at a phone's width and a desktop's. Screenshot
+  // baselines are per width: tests/<file>-snapshots/<name>-<project>-linux.png.
+  // Tests in tests/api/ use only the API, where width means nothing, and run
+  // once: some change the server's state, so a second run would conflict.
+  projects: [
+    { name: "api", testMatch: "api/**/*.spec.ts" },
+    {
+      name: "narrow",
+      testIgnore: "api/**",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 360, height: 800 } },
+    },
+    {
+      name: "wide",
+      testIgnore: "api/**",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } },
+    },
+  ],
 });
