@@ -122,6 +122,16 @@ class ImportRunningError(ImportRefusedError):
         super().__init__("Another import is running")
 
 
+class ImportCleanupPendingError(ImportRefusedError):
+    """An album an earlier import left half-imported has not been cleaned up:
+    its cleanup failed. A restart tries again. Imported again before that, it
+    would be found as a duplicate of the broken album.
+    """
+
+    def __init__(self) -> None:
+        super().__init__("A half-imported album has not been cleaned up")
+
+
 class InvalidImportFolderError(ImportRefusedError):
     """The folder to import is not a folder inside the inbox, by its name:
     it is absolute, contains ``..``, or resolves outside the inbox.

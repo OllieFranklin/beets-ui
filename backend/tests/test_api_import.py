@@ -8,7 +8,7 @@ import threading
 import time
 from contextlib import closing
 from dataclasses import dataclass
-from typing import override
+from typing import Literal, override
 lazy from pathlib import Path
 
 import pytest
@@ -18,13 +18,17 @@ lazy from httpx2 import Response
 
 from beets_ui.library import (
     ImportedAlbum,
+    ImportFailed,
+    ImportInterrupted,
     ImportStatus,
+    InterruptedAlbum,
     LeftOutFile,
     SkippedAlbum,
     importer,
+    recovery,
     report_path,
 )
-from beets_ui.locations import Locations
+from beets_ui.locations import IMPORT_RECORD, Locations
 from beets_ui.main import create_app
 from tests.inbox_builder import InboxFile, build_inbox
 from tests.library_builder import TrackSpec, build_library
@@ -35,6 +39,7 @@ type _MaybeStatus = ImportStatus | None
 _Status = TypeAdapter[_MaybeStatus](_MaybeStatus)
 
 LIBRARY_TRACKS = [TrackSpec(title="Hey Jude", artist="The Beatles", album="Single", length=431.0)]
+LIBRARY_TRACKS_AS_READ = [("Hey Jude", "The Beatles", "Single")]
 
 
 @dataclass(frozen=True)
@@ -225,6 +230,7 @@ def test_unreadable_audio_is_told_apart_from_files_that_are_not_audio(areas: Are
 
     status = _import(areas.client(), "Broken")
 
+    assert status.status == "finished"
     assert [album.left_out for album in status.albums] == [
         [
             LeftOutFile(path="Broken/02 Truncated.flac", reason="unreadable"),
@@ -287,9 +293,14 @@ def test_a_failure_is_reported_with_a_message_without_host_paths(areas: Areas) -
 
     status = _import(client, PASTEL_BLUES)
 
-    assert status.status == "failed"
+    assert isinstance(status, ImportFailed)
     assert status.message == "FilesystemError"
     assert status.albums == []
+    # Beets had added the album before copying failed: it is cleaned up.
+    assert status.interrupted is not None
+    assert status.interrupted.cleanup == "done"
+    assert _tracks(client) == LIBRARY_TRACKS_AS_READ
+    assert _files(areas.music) == {"Nina Simone": hashlib.sha256(b"").hexdigest()}
 
 
 # Refusals: each is checked to write nothing.
@@ -574,3 +585,324 @@ def test_names_that_are_not_utf8_are_reported_escaped(tmp_path: Path) -> None:
 
     assert reported == "Album/caf\\xe9.jpg"
     assert LeftOutFile(path=reported, reason="not_audio").model_dump_json()
+
+
+# An album left half-imported. Beets adds an album to the library, then copies
+# its files; a restart or a failure in between leaves it half-imported. A
+# restart is simulated by holding the import's thread where the process would
+# have stopped, and starting a second app on the same areas. When released,
+# the held import fails, as one that is stopped would.
+
+_RECORD = IMPORT_RECORD
+_PASTEL_COPIES = [
+    "Nina Simone/Pastel Blues/01 Be My Husband.flac",
+    "Nina Simone/Pastel Blues/02 Nobody Knows You When You're Down and Out.mp3",
+]
+
+
+class _Held:
+    """Holds an import's thread in :class:`SavingRecorder`: just after Beets
+    reports the first copy, or just before the record is deleted.
+    """
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, at: Literal["copied", "finished"]) -> None:
+        self.reached: threading.Event = threading.Event()
+        self._release: threading.Event = threading.Event()
+        copied = recovery.SavingRecorder.copied
+
+        def held_copied(
+            recorder: recovery.SavingRecorder, source: bytes, destination: bytes
+        ) -> None:
+            copied(recorder, source, destination)
+            self._hold()
+
+        def held_finished(_recorder: recovery.SavingRecorder) -> None:
+            self._hold()
+
+        if at == "copied":
+            monkeypatch.setattr(recovery.SavingRecorder, "copied", held_copied)
+        else:
+            monkeypatch.setattr(recovery.SavingRecorder, "finished", held_finished)
+
+    def _hold(self) -> None:
+        self.reached.set()
+        _ = self._release.wait(30)
+        msg = "stopped"
+        raise RuntimeError(msg)
+
+    def release(self) -> None:
+        self._release.set()
+
+
+def _start_and_hold(areas: Areas, held: _Held, folder: str) -> TestClient:
+    client = areas.client()
+    response = client.post("/api/import", json={"folder": folder})
+    assert response.status_code == 202, response.text
+    assert held.reached.wait(30), "The import did not reach the point to hold it at"
+    return client
+
+
+def _cleanup_backups(areas: Areas) -> list[Path]:
+    return sorted(areas.config.glob("library.db.*.before-import-cleanup.bak"))
+
+
+def _album_count(database: Path) -> int:
+    with closing(sqlite3.connect(f"{database.absolute().as_uri()}?mode=ro", uri=True)) as conn:
+        [(count,)] = TypeAdapter(list[tuple[int]]).validate_python(
+            conn.execute("SELECT count(*) FROM albums").fetchall()
+        )
+        return count
+
+
+def _interrupted(client: TestClient) -> InterruptedAlbum:
+    status = _status(client.get("/api/import"))
+    assert isinstance(status, ImportInterrupted), status
+    return status.interrupted
+
+
+def test_an_album_a_restart_left_half_copied_is_cleaned_up_at_startup(
+    areas: Areas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    inbox_before = _files(areas.inbox)
+    tracks_before = _tracks(areas.client())
+    held = _Held(monkeypatch, "copied")
+    stopped = _start_and_hold(areas, held, PASTEL_BLUES)
+    # The first file is copied; the second, cut off half-way.
+    partial = areas.music / _PASTEL_COPIES[1]
+    partial.write_bytes(b"ID3")
+    assert (areas.music / _PASTEL_COPIES[0]).is_file()
+    assert _album_count(areas.library) == 1
+
+    with areas.client() as client:
+        interrupted = _interrupted(client)
+        tracks = _tracks(client)
+        health = client.get("/api/health").status_code
+    held.release()
+    _ = _wait(stopped)
+
+    assert interrupted == InterruptedAlbum(
+        folders=[PASTEL_BLUES],
+        album_artist="Nina Simone",
+        album="Pastel Blues",
+        cleanup="done",
+        message=None,
+        leftover_folders=["Nina Simone/Pastel Blues"],
+    )
+    assert health == 200
+    assert tracks == tracks_before
+    # The recorded copy is deleted. The copy cut off half-way is not recorded,
+    # so it is left, and its folder reported.
+    assert _files(areas.music) == {
+        "Nina Simone": "folder",
+        "Nina Simone/Pastel Blues": "folder",
+        _PASTEL_COPIES[1]: hashlib.sha256(b"ID3").hexdigest(),
+    }
+    assert not (areas.config / _RECORD).exists()
+    [backup] = _cleanup_backups(areas)
+    assert _album_count(backup) == 1
+    assert _files(areas.inbox) == inbox_before
+
+
+def test_an_album_cleaned_up_at_startup_can_be_imported_again(
+    areas: Areas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held = _Held(monkeypatch, "copied")
+    stopped = _start_and_hold(areas, held, PASTEL_BLUES)
+    with areas.client() as client:
+        held.release()
+        _ = _wait(stopped)
+        monkeypatch.undo()
+
+        status = _import(client, PASTEL_BLUES)
+
+    assert status.status == "finished"
+    assert [album.result for album in status.albums] == ["imported"]
+    assert sorted(path for path, kind in _files(areas.music).items() if kind != "folder") == (
+        _PASTEL_COPIES
+    )
+
+
+def test_an_album_a_restart_left_unfinished_after_copying_is_cleaned_up(
+    areas: Areas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After Beets stored the copies' paths, before the import_task_files
+    handlers had finished.
+    """
+    tracks_before = _tracks(areas.client())
+    held = _Held(monkeypatch, "finished")
+    stopped = _start_and_hold(areas, held, PASTEL_BLUES)
+    assert len(_tracks(areas.client())) == len(tracks_before) + 2
+    # Cover art, as fetchart would save it.
+    cover = areas.music / "Nina Simone" / "Pastel Blues" / "cover.jpg"
+    cover.write_bytes(b"\xff\xd8")
+    with closing(sqlite3.connect(areas.library)) as conn:
+        _ = conn.execute("UPDATE albums SET artpath = ?", (os.fsencode(cover),))
+        conn.commit()
+
+    with areas.client() as client:
+        interrupted = _interrupted(client)
+        tracks = _tracks(client)
+    held.release()
+    _ = _wait(stopped)
+
+    assert interrupted.cleanup == "done"
+    assert interrupted.folders == [PASTEL_BLUES]
+    assert interrupted.leftover_folders == []
+    assert tracks == tracks_before
+    # The copies and the art file are deleted, and the folders left empty
+    # are removed.
+    assert _files(areas.music) == {}
+
+
+def test_the_interrupted_album_is_reported_until_the_next_import_starts(
+    areas: Areas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held = _Held(monkeypatch, "finished")
+    stopped = _start_and_hold(areas, held, PASTEL_BLUES)
+    with areas.client() as client:
+        held.release()
+        _ = _wait(stopped)
+        monkeypatch.undo()
+        first = _interrupted(client)
+        second = _interrupted(client)
+
+        status = _import(client, DUMMY)
+
+    assert first == second
+    assert status.status == "finished"
+    assert areas.client().get("/api/import").json() is None
+
+
+def test_a_record_written_before_beets_added_the_album_removes_nothing(areas: Areas) -> None:
+    """A restart between writing the record and Beets committing the album:
+    the record names no album, or one the library does not have.
+    """
+    library = _tracks(areas.client())
+    recorder = recovery.SavingRecorder(areas.config / _RECORD, [PASTEL_BLUES])
+    recorder.added(album_id=7, album_artist="Nina Simone", album="Pastel Blues")
+
+    with areas.client() as client:
+        interrupted = _interrupted(client)
+        tracks = _tracks(client)
+
+    assert interrupted == InterruptedAlbum(
+        folders=[PASTEL_BLUES],
+        album_artist="Nina Simone",
+        album="Pastel Blues",
+        cleanup="done",
+        message=None,
+        leftover_folders=[],
+    )
+    assert tracks == library
+    assert not (areas.config / _RECORD).exists()
+
+
+def test_cleanup_deletes_no_file_outside_the_music_area_or_that_another_album_uses(
+    areas: Areas, tmp_path: Path
+) -> None:
+    client = areas.client()
+    _ = _import(client, PASTEL_BLUES)
+    music_before = _files(areas.music)
+    inbox_before = _files(areas.inbox)
+    outside = tmp_path / "outside.mp3"
+    outside.write_bytes(b"ID3")
+    recorder = recovery.SavingRecorder(areas.config / _RECORD, [DUMMY])
+    for path in (
+        areas.music / _PASTEL_COPIES[0],
+        areas.inbox / PASTEL_BLUES / "01 Be My Husband.flac",
+        outside,
+        areas.music / ".." / "outside.mp3",
+    ):
+        recorder.copied(os.fsencode(areas.inbox / DUMMY / "x.mp3"), os.fsencode(path))
+
+    with areas.client() as restarted:
+        interrupted = _interrupted(restarted)
+        tracks = _tracks(restarted)
+
+    assert interrupted.cleanup == "done"
+    assert len(tracks) == 3
+    assert _files(areas.music) == music_before
+    assert _files(areas.inbox) == inbox_before
+    assert outside.read_bytes() == b"ID3"
+
+
+def test_a_failed_cleanup_keeps_the_record_and_refuses_imports_until_a_restart_succeeds(
+    areas: Areas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held = _Held(monkeypatch, "copied")
+    stopped = _start_and_hold(areas, held, PASTEL_BLUES)
+    # Another connection holds the library's write lock past SQLite's timeout.
+    with closing(sqlite3.connect(areas.library)) as writer:
+        _ = writer.execute("BEGIN IMMEDIATE")
+        with areas.client() as client:
+            health = client.get("/api/health").status_code
+            failed = _interrupted(client)
+            refused = client.post("/api/import", json={"folder": DUMMY})
+        writer.rollback()
+    record_kept = (areas.config / _RECORD).exists()
+    backups = _cleanup_backups(areas)
+
+    with areas.client() as client:
+        done = _interrupted(client)
+        tracks = _tracks(client)
+    held.release()
+    _ = _wait(stopped)
+
+    assert health == 200
+    assert failed.cleanup == "failed"
+    assert failed.folders == [PASTEL_BLUES]
+    assert failed.message == "the library could not be changed: database is locked"
+    assert refused.status_code == 409
+    assert refused.json() == {
+        "error": "cleanup_pending",
+        "message": "An album an earlier import left half-imported could not be cleaned up, "
+        + "so it would be found as a duplicate. GET /api/import says why. Restart beets-ui "
+        + "to try again.",
+    }
+    assert record_kept
+    assert len(backups) == 1
+    assert done.cleanup == "done"
+    assert tracks == LIBRARY_TRACKS_AS_READ
+    assert _files(areas.music) == {}
+
+
+def test_an_album_an_import_failure_leaves_half_imported_is_cleaned_up_at_once(
+    areas: Areas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(recorder: recovery.SavingRecorder, source: bytes, destination: bytes) -> None:
+        original(recorder, source, destination)
+        msg = "copying failed"
+        raise RuntimeError(msg)
+
+    original = recovery.SavingRecorder.copied
+    monkeypatch.setattr(recovery.SavingRecorder, "copied", fail)
+    inbox_before = _files(areas.inbox)
+    client = areas.client()
+
+    status = _import(client, PASTEL_BLUES)
+
+    assert isinstance(status, ImportFailed)
+    assert status.message == "RuntimeError"
+    assert status.interrupted == InterruptedAlbum(
+        folders=[PASTEL_BLUES],
+        album_artist="Nina Simone",
+        album="Pastel Blues",
+        cleanup="done",
+        message=None,
+        leftover_folders=[],
+    )
+    assert _tracks(client) == LIBRARY_TRACKS_AS_READ
+    assert _files(areas.music) == {}
+    assert _files(areas.inbox) == inbox_before
+    assert len(_cleanup_backups(areas)) == 1
+    monkeypatch.undo()
+    assert _import(client, PASTEL_BLUES).status == "finished"
+
+
+def test_an_import_that_saves_every_album_leaves_no_record_or_backup(areas: Areas) -> None:
+    config_before = sorted(path.name for path in areas.config.iterdir())
+
+    status = _import(areas.client(), ".")
+
+    assert status.status == "finished"
+    assert sorted(path.name for path in areas.config.iterdir()) == config_before

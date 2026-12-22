@@ -16,6 +16,7 @@ The [constitution](../CONSTITUTION.md) is the authoritative policy, and
 | [architecture.md](architecture.md)             | changing the stack, the API contract, the development environment, `compose.yaml`, instance isolation or the seeded libraries |
 | [data-locations.md](data-locations.md)         | changing where data lives: the data areas and their variables, their mounts, or host-folder checks                            |
 | [beets.md](beets.md)                           | changing the library adapter, the Beets version or Beets configuration                                                        |
+| [importing.md](importing.md)                   | changing imports: the importer, the cleanup of half-imported albums, their backups, or `/api/import`                          |
 | [production-image.md](production-image.md)     | changing the `prod` or `prod-runtime` stages of `Dockerfile`, or how the image is distributed                                 |
 | [toolchain.md](toolchain.md)                   | changing a tool version, a `just` recipe or CI                                                                                |
 | [dependency-policy.md](dependency-policy.md)   | adding or upgrading a dependency                                                                                              |

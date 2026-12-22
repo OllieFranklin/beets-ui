@@ -52,7 +52,7 @@
       },
       "ImportFailed": {
         "additionalProperties": false,
-        "description": "The import stopped. Albums listed were finished before it did; an album\nbeing saved at the time may be half-imported.",
+        "description": "The import stopped. Albums listed were finished before it did.",
         "properties": {
           "albums": {
             "description": "Each album Beets found that has finished, in Beets' order.",
@@ -66,6 +66,17 @@
             "description": "The imported folder, relative to the inbox.",
             "title": "Folder",
             "type": "string"
+          },
+          "interrupted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InterruptedAlbum"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The album being saved when it stopped, which was left half-imported and cleaned up. Null if no album was being saved."
           },
           "left_out": {
             "description": "Files in folders that held no importable audio, so belong to no album.",
@@ -90,7 +101,8 @@
           "albums",
           "left_out",
           "status",
-          "message"
+          "message",
+          "interrupted"
         ],
         "title": "ImportFailed",
         "type": "object"
@@ -134,6 +146,26 @@
         "title": "ImportFinished",
         "type": "object"
       },
+      "ImportInterrupted": {
+        "additionalProperties": false,
+        "description": "beets-ui restarted while an album was being saved. At startup the album\nwas cleaned up. Reported until the next import starts.",
+        "properties": {
+          "interrupted": {
+            "$ref": "#/components/schemas/InterruptedAlbum"
+          },
+          "status": {
+            "const": "interrupted",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "interrupted"
+        ],
+        "title": "ImportInterrupted",
+        "type": "object"
+      },
       "ImportRefused": {
         "description": "An import was not started. Nothing was written.",
         "properties": {
@@ -141,7 +173,8 @@
             "enum": [
               "invalid_folder",
               "folder_not_found",
-              "import_running"
+              "import_running",
+              "cleanup_pending"
             ],
             "title": "Error",
             "type": "string"
@@ -217,6 +250,7 @@
           "mapping": {
             "failed": "#/components/schemas/ImportFailed",
             "finished": "#/components/schemas/ImportFinished",
+            "interrupted": "#/components/schemas/ImportInterrupted",
             "running": "#/components/schemas/ImportRunning"
           },
           "propertyName": "status"
@@ -230,6 +264,9 @@
           },
           {
             "$ref": "#/components/schemas/ImportFailed"
+          },
+          {
+            "$ref": "#/components/schemas/ImportInterrupted"
           }
         ]
       },
@@ -320,6 +357,82 @@
           "left_out"
         ],
         "title": "ImportedAlbum",
+        "type": "object"
+      },
+      "InterruptedAlbum": {
+        "additionalProperties": false,
+        "description": "An album that an import left half-imported, and its cleanup.\n\nIt was removed from the library with the copies Beets reported, unless\nthe cleanup failed. Then nothing is imported until a restart cleans it up.",
+        "properties": {
+          "album": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null if Beets had not added it yet.",
+            "title": "Album"
+          },
+          "album_artist": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null if Beets had not added it yet.",
+            "title": "Album Artist"
+          },
+          "cleanup": {
+            "enum": [
+              "done",
+              "failed"
+            ],
+            "title": "Cleanup",
+            "type": "string"
+          },
+          "folders": {
+            "description": "Its folders in the inbox, relative to it, with forward slashes: import them again. Empty if the record of the album could not be read.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "leftover_folders": {
+            "description": "Folders in the music area, relative to it, with forward slashes, that may hold a copy cut off half-way. They were left as they are.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Leftover Folders",
+            "type": "array"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the cleanup failed. Null when it is done.",
+            "title": "Message"
+          }
+        },
+        "required": [
+          "folders",
+          "album_artist",
+          "album",
+          "cleanup",
+          "message",
+          "leftover_folders"
+        ],
+        "title": "InterruptedAlbum",
         "type": "object"
       },
       "InvalidLibraryData": {
@@ -589,7 +702,7 @@
     },
     "/api/import": {
       "get": {
-        "description": "The current or last import, or null if there has been none since the\napp started.",
+        "description": "The current or last import, or null if there has been none since the\napp started. After a restart that interrupted an import, the album it\nwas saving, cleaned up at startup, until the next import starts.",
         "operationId": "import_status_api_import_get",
         "responses": {
           "200": {

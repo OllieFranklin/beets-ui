@@ -287,55 +287,23 @@ for perfecting tags; that comes in the review.
   (beets-flask does the same). Plugin messages are captured and shown
   against the album.
 
-  **The album is half-imported while it saves.** Beets adds it to the
-  database when the choice is applied (`_apply_choice`), before the plugins
-  run, and only copies the files at the very end (`manipulate_files`). The
-  plugin steps can take a while (network lookups, BPM analysis). If
-  beets-ui stops in between, by a restart, a crash or the container
-  stopping, the library keeps an album whose tracks point at the inbox
-  originals, or at partly copied files in the music folder. Importing it
-  again would then flag it as a duplicate of that broken album. `beet import`
-  has the same gap.
-
-  The album is still not finished once its paths are stored. The
-  `import_task_files` handlers run after that: `fetchart` saves `cover.jpg`,
-  `embedart` embeds the art and `scrub` cleans the tags. A restart there
-  leaves an album whose tracks point into the music folder, but without its
-  art or scrubbing.
-
-  **beets-ui keeps a record of the album while it saves**, in a small file in
-  the config area, next to the library. It writes the record before Beets
-  adds the album to the library, naming its inbox folder. As saving goes on,
-  it adds:
-  - the album's ID, once Beets has added it;
-  - any album the duplicate decision removed;
-  - the destination of each file, as Beets reports it copied (`item_copied`).
-
-  It deletes the record when saving has finished, after the last
-  `import_task_files` handler, just before the review.
-
-  At startup, a record that is still there names the one interrupted album,
-  whether the restart came before or after Beets stored the new paths.
-  beets-ui then:
-  1. takes a backup, as for a migration (#22);
-  2. removes the album from the library;
-  3. deletes the copies the record lists, and the album's cover art file if
-     it has one;
-  4. reports which album to import again from the inbox.
-
-  Two limits:
-  - **beets-ui never deletes a file by working out where Beets would have
-    put it.** Beets adds a suffix when a path is taken (`01 title.1.mp3`), so
-    a worked-out path could be another album's file. Beets reports a copy
-    only once it has finished, so a copy cut off half-way isn't in the
-    record. That copy is left in place, and the report names its folder.
-  - **Importing again needs the inbox unchanged.** #30 makes sure Beets never
+  **An album stopped while it saves is cleaned up**, at the next startup
+  after a restart, or at once if the import fails, from a record beets-ui
+  keeps while each album saves. How that works now is in
+  [importing.md](../../engineering/importing.md#interrupted-imports). Still
+  to come, with the stages above:
+  - The record is written before Beets adds the album and deleted only
+    after the last `import_task_files` handler, so the plugin steps here are
+    covered once plugins are loaded: those between adding and copying
+    (`lyrics`, `autobpm`, `titlecase`) only change the album's rows, which
+    the cleanup removes, and those on the copies (`fetchart` saving
+    `cover.jpg`, `embedart`, `scrub`) change only files the cleanup deletes.
+  - When the duplicate decision replaces or merges an older album, the
+    record lists the album removed (it has room for it), and the cleanup's
+    report says it is gone: the backup holds its library rows but not its
+    files. Question 11 decides whether beets-ui should do better.
+  - Importing again needs the inbox unchanged. #30 makes sure Beets never
     writes to it (question 16).
-
-  If the duplicate decision had already removed an older album (replace or
-  merge), that album is gone. The backup holds its library rows but not its
-  files. The report says so, and question 11 decides whether beets-ui should
-  do better.
 
   Stop, pressed while an album is saving, takes effect when saving has
   finished, at the review, so beets-ui itself never leaves an album
@@ -517,7 +485,7 @@ There is no `paths:` section, so Beets' default path formats apply.
    library keeps SQLite's rollback journal; the import writes in short
    transactions, and a read waits out a commit (up to SQLite's 5 s timeout).
    Reads keep working during an import, and tests show it
-   ([beets.md](../../engineering/beets.md#importing)). The number is kept
+   ([importing.md](../../engineering/importing.md)). The number is kept
    so that references from issues stay valid.
 6. `chroma` working inside the web server.
 7. `autobpm` needs `librosa`, which needs `numba`. These may have no build for
@@ -544,11 +512,12 @@ There is no `paths:` section, so Beets' default path formats apply.
 13. `beet mbsync` (refreshing albums from MusicBrainz) would overwrite tags
     you edited in the review. Decide whether beets-ui needs to remember which
     fields you changed, or just warn.
-14. **Decided:** beets-ui keeps a record of the album while it saves, and at
-    startup removes the album a leftover record names, after a backup (see
-    [Saving](#5-saving)). Tracks whose files are missing for other reasons
-    are not touched. The number is kept so that references from issues stay
-    valid.
+14. **Answered (#31):** beets-ui keeps a record of the album while it saves,
+    and removes the album a leftover record names, after a backup: at
+    startup, or at once when an import fails. Tracks whose files are missing
+    for other reasons are not touched. How it works is in
+    [importing.md](../../engineering/importing.md#interrupted-imports). The
+    number is kept so that references from issues stay valid.
 15. Listing the inbox opens every file in it (stage 1). Measure how long that
     takes for a large inbox, and decide whether the list needs caching, for
     example refreshed when the inbox's folders change.
@@ -560,7 +529,7 @@ There is no `paths:` section, so Beets' default path formats apply.
     inbox in stage 1 will. Those two kinds of file are left out and reported
     against their album with the reason, as is every other file that isn't
     imported (cover art, logs, unreadable audio). How it works is in
-    [beets.md](../../engineering/beets.md#importing). The number is kept so
+    [importing.md](../../engineering/importing.md). The number is kept so
     that references from issues stay valid.
 
 17. Beets 2.15 has a fourth duplicate action, **upgrade**, as well as replace,

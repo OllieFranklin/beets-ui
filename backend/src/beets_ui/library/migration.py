@@ -6,16 +6,15 @@ The only code that lets Beets change an existing library's schema. Reading
 
 import os
 import sqlite3
-from contextlib import closing, suppress
+from contextlib import closing
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 
 from pydantic import TypeAdapter, ValidationError
 
+from beets_ui.library.backup import backup_library
 from beets_ui.library.beets_db import BEETS_VERSION, ScopedBeetsLibrary
 from beets_ui.library.errors import (
-    LibraryBackupError,
     LibraryError,
     LibraryMigrationError,
     LibraryMigrationUnsupportedError,
@@ -85,7 +84,7 @@ def migrate_library(path: Path) -> Migrated | None:
     unsupported = _unsupported(path, changes)
     if unsupported:
         raise LibraryMigrationUnsupportedError(path, unsupported)
-    backup = _backup(path)
+    backup = backup_library(path, f"before-beets-{BEETS_VERSION}")
     try:
         ScopedBeetsLibrary(path, mode="rw").close()
         remaining = pending_changes(path)
@@ -159,47 +158,6 @@ def _unsupported(path: Path, changes: list[str]) -> list[str]:
     return reasons
 
 
-def _backup_name(database: Path, now: datetime) -> str:
-    """The backup file's name, such as ``library.db.2026-12-21T120000Z.before-beets-2.15.0.bak``."""
-    return f"{database.name}.{now:%Y-%m-%dT%H%M%SZ}.before-beets-{BEETS_VERSION}.bak"
-
-
-def _backup(path: Path) -> Path:
-    """Copy the database at ``path`` next to it, with SQLite's backup API.
-
-    The copy is consistent even if the database has a journal. The backup
-    file is created exclusively, so an existing file is never overwritten;
-    a partial copy is removed.
-    """
-    destination = path.with_name(_backup_name(path, datetime.now(UTC)))
-    try:
-        destination.touch(exist_ok=False)
-    except OSError as error:
-        raise LibraryBackupError(path, _os_reason(error)) from error
-    source_uri = f"{path.absolute().as_uri()}?mode=ro"
-    try:
-        with (
-            closing(sqlite3.connect(source_uri, uri=True)) as source,
-            closing(sqlite3.connect(destination)) as target,
-        ):
-            source.backup(target)
-    except sqlite3.Error as error:
-        _remove_partial(destination)
-        raise LibraryBackupError(path, str(error)) from error
-    except OSError as error:
-        _remove_partial(destination)
-        raise LibraryBackupError(path, _os_reason(error)) from error
-    return destination
-
-
-def _remove_partial(backup: Path) -> None:
-    """Remove a partial backup. If that fails too, it is left: never worse
-    than the backup error being reported.
-    """
-    with suppress(OSError):
-        backup.unlink(missing_ok=True)
-
-
 def _library_reason(error: LibraryError) -> str:
     """The reason for ``error``, without the path it names."""
     match error:
@@ -209,8 +167,3 @@ def _library_reason(error: LibraryError) -> str:
             return "; ".join(error.differences)
         case _:
             return type(error).__name__
-
-
-def _os_reason(error: OSError) -> str:
-    """The reason for ``error``, without the path it names."""
-    return error.strerror or type(error).__name__
