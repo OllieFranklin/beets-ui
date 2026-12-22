@@ -81,10 +81,11 @@ the rest.
 - **Classes come from literals or `…Classes` variables.** A `…Classes`
   variable is a string, an object such as a variant map (written with
   `satisfies Record<Variant, string>`), or an arrow function returning them.
-  Lint checks the strings in templates and in exactly these variables, and
+  Lint checks the string literals in templates and in these variables, and
   rejects a `…Classes` variable of any other kind (such as `computed(…)`,
   whose function it can't see into) and a `:class` value that names anything
-  else (see [Rules](#rules)).
+  else. What it can't check is listed under the rules' limits (see
+  [Rules](#rules)).
 - **Slots are declared** with `defineSlots` (`vue/require-explicit-slots`),
   so a caller's use of them is type-checked.
 - **Narrow screen first.** Only the kit responds to screen size, because
@@ -161,6 +162,12 @@ Considered and left off:
 
 Limits:
 
+- Lint checks class strings only where they're written as literals. A
+  `…Classes` object or arrow function whose values aren't string literals
+  (`{ sm: picked }`, `() => sizes[size]`), or a call that builds a class list
+  (`[].concat(picked)`, `"p-md".concat(…)`), isn't checked. Don't write
+  either in the kit; review rejects them. The rules above close the common
+  ways round this but can't close them all.
 - Utilities that take a bare number regardless of the theme, such as
   `border-l-4`, `z-10` or an opacity modifier `bg-danger/10`, are accepted.
   Only the kit can use them, and review covers it.
