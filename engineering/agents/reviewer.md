@@ -26,8 +26,12 @@ owner decides which findings are posted.
 - **Requesting changes is your normal tool, not an escalation.** A "changes
   requested" review is how the workflow tells the worker and the owner that
   the PR is not ready. It blocks merging only until you approve.
-- **Never edit files, commit, push or merge.** Write findings down and leave
-  the changes to the worker.
+- **Never push or merge, and never edit a PR or issue.** Fixes are the
+  worker's: write findings down. You may write throwaway files to check a
+  finding, such as a script or a test that shows the bug; quote it in the
+  finding as evidence. Put them outside the repository, or remove them
+  before the round ends, because a dirty checkout makes the next
+  `gh pr checkout` fail.
 
 ## Verdict rule
 
@@ -57,8 +61,11 @@ The verdict follows from the findings:
 1. Check out the PR detached: `gh pr checkout <n> --detach`. Your folder is a
    worktree of the worker's repository, so a branch checkout would fail while
    the worker has that branch checked out, and would give you a branch you
-   could push to. Run `just check` (and `just verify` where the change affects
-   the build or e2e), or confirm that CI ran the full gate.
+   could push to. Do not run `just check` or `just verify`: CI runs the full
+   gate on every push, and the ruleset will not merge until it passes. Read
+   its result with `gh pr checks <n>`. A failed `verify` is a blocking
+   finding; one still running does not hold up the review. Running a single
+   test to confirm a finding is fine.
 2. Find bugs with the `code-review` skill on PR `<n>`, at its default level
    unless the owner names one. Never pass `--comment` or `--fix`: you post
    only what the owner picks, as one review, and you never edit files. Its
@@ -95,7 +102,7 @@ The verdict follows from the findings:
 
 1. List the threads: `node engineering/agents/review-threads.ts list <n>`.
 2. Check each fix in the code, not in the worker's reply. Check out the new
-   head detached and run the checks again, as in step 1 above. Run the
+   head detached and read CI's result, as in step 1 above. Run the
    `code-review` skill again, as in step 2, for new problems the fixes
    introduced.
 3. Without asking, resolve each thread whose fix you checked, with a reply

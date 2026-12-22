@@ -67,7 +67,10 @@ Conventions, which the platform does not enforce:
   set out in the reviewer procedure.
 - **Only the reviewer resolves its threads.** GitHub lets anyone with write
   access resolve any thread, but the audit trail shows which account did.
-- **The reviewer does not edit, commit, push or merge.** Classic tokens cannot
+- **The reviewer does not push, merge or edit PRs and issues.** It may write
+  throwaway files to check a finding, because evidence that runs is stronger
+  than a described scenario, and files that are never pushed change nothing.
+  Classic tokens cannot
   separate reviewing from pushing, so the reviewer's token could push. Local
   deny rules (below) make that unlikely, and the ruleset makes it harmless:
   the last pusher's approval does not count, and the owner's approval is still
@@ -94,8 +97,9 @@ Conventions, which the platform does not enforce:
 - Tokens are classic, with only the `public_repo` scope and a 90-day expiry.
   Fine-grained tokens cannot reach a repository the account only collaborates
   on. Rotate each token before it expires.
-- The reviewer's settings also deny the edit tools, `git commit`, `git push`,
-  `git merge` and `gh pr merge`.
+- The reviewer's settings also deny `git push`, `gh pr merge`, and the `gh`
+  commands that edit, close or reopen PRs and issues. They cannot deny
+  everything: posting a review needs `gh api`, which can also edit an issue.
 - A `SessionStart` hook in `.claude/settings.json` runs
   [session-role.ts](agents/session-role.ts), which tells each session its
   role and the procedure to read before starting. Without it, agents
