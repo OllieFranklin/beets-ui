@@ -3,15 +3,20 @@
 An import is a Beets import session, run on a background thread as
 ``beet import -A <folder>`` would run it, except that beets-ui reads the
 files itself (see :func:`_read_tasks`), so that Beets never writes into the
-inbox. See engineering/beets.md#importing.
+inbox. See engineering/importing.md.
+
+While an album saves, a record of it is kept next to the library, so that
+an album a restart or a failure leaves half-imported can be cleaned up
+(``recovery.py``).
 """
 
 import logging
 import os
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from threading import Lock, Thread
-from typing import Annotated, ClassVar, Literal, override
+from typing import Annotated, ClassVar, Literal, Unpack, override
 lazy from collections.abc import Iterator, Sequence
 
 import mutagen
@@ -19,21 +24,30 @@ import mutagen.wave
 from beets import config
 from beets.importer import DuplicateAction, ImportSession, ImportTask, SentinelImportTask
 from beets.importer import stages as beets_stages
-from beets.importer.session import QUEUE_SIZE
 from beets.importer.tasks import albums_in_dir
-from beets.library import Album, Item, ReadError
-from beets.util import pipeline
+from beets.library import Album, Item, Library, ReadError
+from beets.plugins import BeetsPlugin
+from beets.util import MoveOperation, pipeline
 from pydantic import BaseModel, ConfigDict, Field
 
 # Defined by Beets for type checking only. Annotations are never evaluated.
+lazy from beets.events import ItemPathEventArgs
 lazy from beets.importer.stages import StageCoro, StageMessage
 
 from beets_ui.library.beets_db import ScopedBeetsLibrary
 from beets_ui.library.errors import (
+    ImportCleanupPendingError,
     ImportFolderNotFoundError,
     ImportRunningError,
     InvalidImportFolderError,
     LibrarySchemaMismatchError,
+)
+from beets_ui.library.paths import relative_report
+from beets_ui.library.recovery import (
+    InterruptedAlbum,
+    SavingRecorder,
+    clean_up_interrupted,
+    has_record,
 )
 from beets_ui.library.schema import pending_changes
 
@@ -113,16 +127,28 @@ class ImportFinished(_ImportFields):
 
 
 class ImportFailed(_ImportFields):
-    """The import stopped. Albums listed were finished before it did; an album
-    being saved at the time may be half-imported.
-    """
+    """The import stopped. Albums listed were finished before it did."""
 
     status: Literal["failed"]
     message: str
+    interrupted: InterruptedAlbum | None = Field(
+        description="The album being saved when it stopped, which was left half-imported "
+        + "and cleaned up. Null if no album was being saved."
+    )
+
+
+class ImportInterrupted(_Model):
+    """beets-ui restarted while an album was being saved. At startup the album
+    was cleaned up. Reported until the next import starts.
+    """
+
+    status: Literal["interrupted"]
+    interrupted: InterruptedAlbum
 
 
 type ImportStatus = Annotated[
-    ImportRunning | ImportFinished | ImportFailed, Field(discriminator="status")
+    ImportRunning | ImportFinished | ImportFailed | ImportInterrupted,
+    Field(discriminator="status"),
 ]
 
 
@@ -154,39 +180,40 @@ def report_path(path: bytes, inbox: Path) -> str:
 
     A name that is not valid UTF-8 (possible on Linux) has its invalid bytes
     escaped, such as ``caf\\xe9.jpg``, so the status can always be sent as
-    JSON. Beets keeps the real bytes.
+    JSON. Beets keeps the real bytes. Beets' paths start with the resolved
+    inbox, as given to it.
     """
-    # On bytes, not text: decoding a name that is not valid UTF-8 fails on
-    # Windows. Beets' paths start with the resolved inbox, as given to it.
-    root = os.fsencode(inbox)
-    if path == root:
-        return "."
-    relative = path.removeprefix(root + os.fsencode(os.sep))
-    if relative == path:
-        msg = f"{path!r} is not in the inbox"
-        raise ValueError(msg)
-    # Separators first, so an escape's backslash is not taken for one.
-    return relative.replace(os.fsencode(os.sep), b"/").decode("utf-8", "backslashreplace")
+    return relative_report(path, inbox)
 
 
 class Importer:
     """Runs one import at a time, and keeps the current or last one's status.
 
-    The status lives in memory only: after a restart there is no last import.
+    The status lives in memory only: after a restart there is no last import,
+    unless the restart interrupted one (:meth:`interrupted`).
     """
 
     def __init__(self) -> None:
         self._lock: Lock = Lock()
         self._run: _Run | None = None
+        self._interrupted: InterruptedAlbum | None = None
+
+    def interrupted(self, album: InterruptedAlbum) -> None:
+        """Report ``album``, cleaned up at startup, until the next import starts."""
+        with self._lock:
+            self._interrupted = album
 
     def start(
-        self, *, library: Path, music_dir: Path, inbox_dir: Path, folder: str
+        self, *, library: Path, record: Path, music_dir: Path, inbox_dir: Path, folder: str
     ) -> ImportRunning:
         """Start importing ``folder`` (relative to ``inbox_dir``) on a
-        background thread, and return its status as it starts.
+        background thread, and return its status as it starts. ``record`` is
+        the file that records each album while it saves.
 
-        Raises :class:`ImportRunningError` while another import runs, the
-        errors of :func:`resolve_folder`, and those of opening the library:
+        Raises :class:`ImportRunningError` while another import runs,
+        :class:`ImportCleanupPendingError` while an album an earlier import
+        left half-imported is still to be cleaned up, the errors of
+        :func:`resolve_folder`, and those of opening the library:
         :class:`LibraryNotFoundError`, :class:`LibrarySchemaMismatchError` (the
         library needs migrating, which only startup does),
         :class:`LibraryNewerThanBeetsError` and
@@ -195,6 +222,9 @@ class Importer:
         with self._lock:
             if self._run is not None and self._run.is_running():
                 raise ImportRunningError
+            # Its album would be found as a duplicate of the broken one.
+            if has_record(record):
+                raise ImportCleanupPendingError
             source = resolve_folder(inbox_dir, folder)
             # Checked before Beets opens the library for writing, because
             # Beets would migrate it on opening. Only startup migrates.
@@ -203,9 +233,16 @@ class Importer:
                 raise LibrarySchemaMismatchError(library, changes)
             beets_library = ScopedBeetsLibrary(library, mode="rw", music_dir=music_dir)
             run = _Run(inbox=inbox_dir.resolve(), folder=folder)
+            target = _Target(
+                beets_library=beets_library,
+                library=library,
+                record=record,
+                music_dir=music_dir,
+                inbox_dir=inbox_dir,
+            )
             thread = Thread(
                 target=_import,
-                args=(beets_library, source, run),
+                args=(target, source, run),
                 name="beets-ui-import",
                 daemon=True,
             )
@@ -216,12 +253,29 @@ class Importer:
                 beets_library.close()
                 raise
             self._run = run
+            self._interrupted = None
             return ImportRunning(status="running", folder=folder, albums=[], left_out=[])
 
     def status(self) -> ImportStatus | None:
         """The current or last import, or None if there has been none."""
         with self._lock:
-            return None if self._run is None else self._run.status()
+            if self._run is not None:
+                return self._run.status()
+            if self._interrupted is not None:
+                return ImportInterrupted(status="interrupted", interrupted=self._interrupted)
+            return None
+
+
+@dataclass(frozen=True)
+class _Target:
+    """Where an import saves albums."""
+
+    beets_library: ScopedBeetsLibrary
+    """The library, opened for writing, for this import only."""
+    library: Path
+    record: Path
+    music_dir: Path
+    inbox_dir: Path
 
 
 @dataclass
@@ -235,6 +289,7 @@ class _Run:
     _left_out: list[LeftOutFile] = field(default_factory=list)
     _ended: bool = False
     _failure: str | None = None
+    _interrupted: InterruptedAlbum | None = None
 
     def is_running(self) -> bool:
         with self._lock:
@@ -251,10 +306,11 @@ class _Run:
         with self._lock:
             self._left_out.extend(files)
 
-    def end(self, failure: str | None) -> None:
+    def end(self, failure: str | None, interrupted: InterruptedAlbum | None = None) -> None:
         with self._lock:
             self._ended = True
             self._failure = failure
+            self._interrupted = interrupted
 
     def status(self) -> ImportStatus:
         with self._lock:
@@ -274,24 +330,35 @@ class _Run:
                 albums=albums,
                 left_out=left_out,
                 message=self._failure,
+                interrupted=self._interrupted,
             )
 
 
-def _import(beets_library: ScopedBeetsLibrary, source: Path, run: _Run) -> None:
-    """Run the import session to the end, and record how it ended."""
+def _import(target: _Target, source: Path, run: _Run) -> None:
+    """Run the import session to the end, and record how it ended.
+
+    If it fails while an album is saving, that album is cleaned up at once.
+    """
     try:
-        with beets_library.music_dir_context():
-            _Session(beets_library, source, run).run()
+        with target.beets_library.music_dir_context():
+            _Session(target, source, run).run()
     except Exception as error:
         # Beets' import code is not beets-ui's, and may raise anything. The
         # message may name a host path, so only a reason without one is
         # reported; the server log has the full error.
         logger.exception("The import of %s failed", source)
-        run.end(_reason(error))
+        target.beets_library.close()
+        interrupted = clean_up_interrupted(
+            record=target.record,
+            library=target.library,
+            music_dir=target.music_dir,
+            inbox_dir=target.inbox_dir,
+        )
+        run.end(_reason(error), interrupted)
     else:
         run.end(None)
     finally:
-        beets_library.close()
+        target.beets_library.close()
 
 
 def _reason(error: Exception) -> str:
@@ -300,8 +367,32 @@ def _reason(error: Exception) -> str:
     return type(error).__name__
 
 
+_saving: ContextVar[SavingRecorder | None] = ContextVar("beets_ui_saving", default=None)
+"""The record of the album being saved on this thread, if one is."""
+
+
+def _record_copy(**event: Unpack[ItemPathEventArgs]) -> None:
+    """Beets' ``item_copied`` event: a copy has finished. Every copy belongs to
+    an album being saved, so one that does not is a bug.
+    """
+    recorder = _saving.get()
+    if recorder is None:
+        msg = "Beets copied a file with no album being saved"
+        raise RuntimeError(msg)
+    recorder.copied(event["source"], event["destination"])
+
+
+# Beets sends events only to the listeners in this registry. Plugins add
+# theirs with ``BeetsPlugin.register_listener``, whose overloads Beets 2.15
+# annotates so that no function type-checks against them, so beets-ui adds
+# its own directly. It is a listener, not a plugin: none is ever loaded.
+BeetsPlugin.listeners["item_copied"].append(_record_copy)
+
+
 class _AlbumTask(ImportTask):
-    """An album, as Beets' own reader would create it, that reports its result."""
+    """An album, as Beets' own reader would create it, that reports its result
+    and keeps a record of itself while it saves.
+    """
 
     def __init__(
         self,
@@ -310,10 +401,52 @@ class _AlbumTask(ImportTask):
         items: Sequence[Item],
         left_out: Sequence[LeftOutFile],
         run: _Run,
+        target: _Target,
     ) -> None:
         super().__init__(toppath, paths, items)
         self._left_out: tuple[LeftOutFile, ...] = tuple(left_out)
         self._import_run: _Run = run
+        self._target: _Target = target
+
+    @override
+    def add(self, lib: Library) -> None:
+        """Beets adds the album to the library: saving starts. The record is
+        written first, and names the album before Beets commits it.
+        """
+        recorder = SavingRecorder(
+            self._target.record, [self._import_run.relative(path) for path in self.paths]
+        )
+        _ = _saving.set(recorder)
+        with lib.transaction():
+            try:
+                super().add(lib)
+                album = _AlbumFields.model_validate(self.album)
+                recorder.added(album.id, album.albumartist, album.album)
+            except BaseException:
+                # Beets commits a transaction even when an exception leaves
+                # it, and its add goes on after inserting the album's row. The
+                # whole add is undone, so the library never holds an album, or
+                # part of one, that the record does not name.
+                self._target.beets_library.sqlite_connection().rollback()
+                raise
+
+    @override
+    def manipulate_files(
+        self,
+        session: ImportSession,
+        operation: MoveOperation | None = None,
+        write: bool = False,
+    ) -> None:
+        """Beets copies the files, stores their paths and runs the
+        ``import_task_files`` handlers. Then the album has saved.
+        """
+        super().manipulate_files(session, operation, write)
+        recorder = _saving.get()
+        if recorder is None:
+            msg = "No record of the album being saved"
+            raise RuntimeError(msg)
+        recorder.finished()
+        _ = _saving.set(None)
 
     @override
     def finalize(self, session: ImportSession) -> None:
@@ -347,27 +480,38 @@ class _AlbumId(BaseModel):
     id: int
 
 
+class _AlbumFields(_AlbumId):
+    albumartist: str
+    album: str
+
+
 class _Session(ImportSession):
     """``beet import -A <folder>``, with beets-ui's reader and no questions."""
 
-    def __init__(self, beets_library: ScopedBeetsLibrary, source: Path, run: _Run) -> None:
-        super().__init__(beets_library, None, [os.fsencode(source)])
-        self._import_run: _Run = run
+    def __init__(self, target: _Target, source: Path, run: _Run) -> None:
+        super().__init__(target.beets_library, None, [os.fsencode(source)])
+        self.import_run: _Run = run
+        self.target: _Target = target
 
     @override
     def run(self) -> None:
         """Beets' pipeline for an import without autotagging or plugins, as
         ``ImportSession.run`` builds it, with beets-ui's reader first.
+
+        Run on one thread, as Beets runs it with ``threaded: no``: each album
+        goes through every stage before the next is read. So only one album
+        is ever saving, between being added and its files' last handler, and
+        the record names it.
         """
         self.set_config(config["import"])
         pl: pipeline.Pipeline[StageMessage, StageCoro] = pipeline.Pipeline(
             [
-                _read_tasks(self, self._import_run),
+                _read_tasks(self),
                 beets_stages.import_asis(self),
                 beets_stages.manipulate_files(self),
             ]
         )
-        pl.run_parallel(QUEUE_SIZE)
+        pl.run_sequential()
 
     @override
     def get_duplicate_action(
@@ -379,7 +523,7 @@ class _Session(ImportSession):
         return DuplicateAction.SKIP
 
 
-def _read_tasks(session: _Session, run: _Run) -> Iterator[ImportTask]:
+def _read_tasks(session: _Session) -> Iterator[ImportTask]:
     """The albums in the session's folder, as Beets' ``read_tasks`` finds them.
 
     Files are grouped into albums by Beets' own ``albums_in_dir``, and each is
@@ -389,6 +533,7 @@ def _read_tasks(session: _Session, run: _Run) -> Iterator[ImportTask]:
     not imported, and reported.
     """
     [toppath] = session.paths
+    run = session.import_run
     for dirs, paths in albums_in_dir(toppath):
         items: list[Item] = []
         left_out: list[LeftOutFile] = []
@@ -399,7 +544,7 @@ def _read_tasks(session: _Session, run: _Run) -> Iterator[ImportTask]:
             else:
                 left_out.append(LeftOutFile(path=run.relative(path), reason=item))
         if items:
-            task = _AlbumTask(toppath, dirs, items, left_out, run)
+            task = _AlbumTask(toppath, dirs, items, left_out, run, session.target)
             yield from task.handle_created(session)
         else:
             run.add_left_out(left_out)

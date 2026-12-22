@@ -11,20 +11,26 @@ size and lifecycle: music is large and often on separate storage, the database
 and config are small and backed up together, and an inbox is often a
 downloads folder shared with other tools.
 
-| Area   | Variable              | Image path | Holds                                                               |
-| ------ | --------------------- | ---------- | ------------------------------------------------------------------- |
-| config | `BEETS_UI_CONFIG_DIR` | `/config`  | the library database, `library.db`; reserved: the Beets config file |
-| music  | `BEETS_UI_MUSIC_DIR`  | `/music`   | the music library: imports copy files into it                       |
-| inbox  | `BEETS_UI_INBOX_DIR`  | `/inbox`   | files waiting to be imported; never written                         |
+| Area   | Variable              | Image path | Holds                                                                                        |
+| ------ | --------------------- | ---------- | -------------------------------------------------------------------------------------------- |
+| config | `BEETS_UI_CONFIG_DIR` | `/config`  | the library database, `library.db`, and the import's record; reserved: the Beets config file |
+| music  | `BEETS_UI_MUSIC_DIR`  | `/music`   | the music library: imports copy files into it                                                |
+| inbox  | `BEETS_UI_INBOX_DIR`  | `/inbox`   | files waiting to be imported; never written                                                  |
 
 - `beets_ui.locations` is the only definition of the variables, the areas and
   the database's file name. `main.py` reads them from the environment once;
   tests pass a `Locations` to `create_app` directly.
 - **What is written.** Reading (`GET /api/tracks`) uses only the library
-  database. An import (`POST /api/import`, [beets.md](beets.md#importing))
+  database. An import (`POST /api/import`, [importing.md](importing.md))
   writes the library database, and copies files into the music area, in
-  folders it creates there. It only reads the inbox: no file in it is
-  created, changed or deleted, which tests check byte for byte. Only
+  folders it creates there. While an album saves, it keeps a record of it
+  next to the library, `import-saving.json`, written as
+  `import-saving.json.new` and renamed; the record is gone once the album
+  has saved. Cleaning up an album an import left half-imported
+  ([importing.md](importing.md#interrupted-imports)) deletes the copies its
+  record lists, and the folders in the music area it leaves empty. It only
+  reads the inbox: no file in it is created, changed or deleted, which
+  tests check byte for byte. Only
   `POST /api/import` validates the music and inbox areas. The Beets config
   file reserved in the config area is not read: beets-ui's Beets
   configuration is committed in the repo
@@ -33,10 +39,16 @@ downloads folder shared with other tools.
   backup file next to `library.db` in the config area
   (`library.db.<time>.before-beets-<version>.bak`, see
   [beets.md](beets.md#migration-on-startup)), so the config area must be
-  writable when a migration is needed. Backups are not pruned.
-- **Nothing is created.** Apart from those backups and the folders an import
-  copies into, beets-ui never creates an area, a directory or an empty
-  library, so a mistyped path cannot look like an empty library. Each
+  writable when a migration is needed. Before cleaning up a half-imported
+  album it writes `library.db.<time>.before-import-cleanup.bak`. A name
+  already taken in the same second gets a number
+  (`...before-import-cleanup.2.bak`). An unreadable import record is moved
+  aside, to `import-saving.json.<time>.invalid`. Backups and those files
+  are not pruned.
+- **Nothing is created.** Apart from those files, the import's record and
+  the folders an import copies into, beets-ui never creates an area, a
+  directory or an empty library, so a mistyped path cannot look like an
+  empty library. Each
   failure has its own 503 error from `GET /api/tracks`:
   `config_dir_not_configured` (the variable is unset or empty),
   `config_dir_not_found` (the path does not exist, is not a directory, or
