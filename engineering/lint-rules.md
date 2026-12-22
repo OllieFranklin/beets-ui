@@ -236,6 +236,16 @@ boundaries. These wait for real features (§7).
 The rules that keep pages to the kit and the kit to the design tokens, and the
 defects each prevents, are in [frontend.md](frontend.md#rules).
 
+## End-to-end tests
+
+`eslint-plugin-playwright` checks `e2e/tests/`: its recommended rules as
+errors, plus opt-in rules for locating elements as a user does, tests that
+end without an assertion, commented-out tests, magic timeouts, stricter
+matchers and one way to write a title. They catch tests that can't fail (an
+assertion without `await`) and flaky ones (fixed waits, `networkidle`). Left
+off: rules that impose one test structure (`require-top-level-describe`,
+`no-hooks`, `require-tags`, `max-expects`) or need per-project lists.
+
 ## Considered and rejected
 
 Candidates from the review for issue #7, with the reason each was not

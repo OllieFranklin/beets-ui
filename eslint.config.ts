@@ -2,6 +2,7 @@
 import js from "@eslint/js";
 import prettier from "eslint-config-prettier";
 import betterTailwindcss from "eslint-plugin-better-tailwindcss";
+import playwright from "eslint-plugin-playwright";
 import vue from "eslint-plugin-vue";
 import { defineConfig } from "eslint/config";
 import globals from "globals";
@@ -202,6 +203,14 @@ export default defineConfig(
       "better-tailwindcss/no-conflicting-classes": "error",
       "better-tailwindcss/no-duplicate-classes": "error",
       "better-tailwindcss/no-deprecated-classes": "error",
+      // One way to write a class list, so that screens written by different
+      // agents read alike and diffs show only real changes. All fixed by
+      // `just format`.
+      "better-tailwindcss/enforce-consistent-class-order": "error",
+      "better-tailwindcss/enforce-consistent-variant-order": "error",
+      "better-tailwindcss/no-unnecessary-whitespace": "error",
+      "better-tailwindcss/enforce-shorthand-classes": "error",
+      "better-tailwindcss/enforce-canonical-classes": "error",
       // Arbitrary values (`p-[13px]`) and CSS-variable values (`p-(--x)`)
       // are generated whatever the theme says, so they are banned here.
       "better-tailwindcss/no-restricted-classes": [
@@ -301,6 +310,37 @@ export default defineConfig(
           message: "A dynamic component can render any raw element. Use the kit.",
         },
       ],
+    },
+  },
+  {
+    // End-to-end tests: the plugin's recommended rules, all as errors, plus
+    // the opt-in ones below. Rationale: engineering/lint-rules.md#end-to-end-tests.
+    files: ["e2e/tests/**/*.ts"],
+    ...playwright.configs["flat/recommended"],
+    rules: {
+      ...Object.fromEntries(
+        Object.keys(playwright.configs["flat/recommended"].rules ?? {})
+          .filter((rule) => rule.startsWith("playwright/"))
+          .map((rule) => [rule, "error"]),
+      ),
+      // Find elements the way a user does, through roles, labels and text.
+      "playwright/no-raw-locators": "error",
+      "playwright/prefer-native-locators": "error",
+      // A test that ends with an action, not an assertion, checks nothing
+      // about that action.
+      "playwright/prefer-ending-with-an-expect": "error",
+      "playwright/no-commented-out-tests": "error",
+      "playwright/no-magic-timeouts": "error",
+      // Stricter and clearer assertions: these give better failure messages,
+      // and toStrictEqual also compares undefined properties and types.
+      "playwright/prefer-strict-equal": "error",
+      "playwright/prefer-to-be": "error",
+      "playwright/prefer-to-contain": "error",
+      "playwright/prefer-comparison-matcher": "error",
+      "playwright/prefer-equality-matcher": "error",
+      // One way to write a title.
+      "playwright/prefer-lowercase-title": "error",
+      "playwright/no-template-literal-title": "error",
     },
   },
   {

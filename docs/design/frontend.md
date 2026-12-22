@@ -16,14 +16,15 @@ The screens the frontend will need are described in [import.md](import.md).
 still gives the justification
 [dependency-policy.md](../../engineering/dependency-policy.md) requires.
 
-| Library                                    | Use                                                                                    | Runtime | Added by          |
-| ------------------------------------------ | -------------------------------------------------------------------------------------- | ------- | ----------------- |
-| Reka UI                                    | Accessible headless parts (dialog, tree, listbox, checkbox, toast) used inside the kit | yes     | first kit part    |
-| TanStack Query (`@tanstack/vue-query`)     | All server state: loading, errors, polling, refetching after a change                  | yes     | the library story |
-| Lucide (`@lucide/vue`)                     | Icons, through the named set only                                                      | yes     | first icon        |
-| TanStack Virtual (`@tanstack/vue-virtual`) | Long lists                                                                             | yes     | deferred          |
-| TanStack Table (`@tanstack/vue-table`)     | Tables whose columns can be sorted or filtered                                         | yes     | deferred          |
-| TanStack Form (`@tanstack/vue-form`)       | Typed forms with validation                                                            | yes     | deferred          |
+| Library                                    | Use                                                                                    | Runtime | Added by                   |
+| ------------------------------------------ | -------------------------------------------------------------------------------------- | ------- | -------------------------- |
+| Reka UI                                    | Accessible headless parts (dialog, tree, listbox, checkbox, toast) used inside the kit | yes     | first kit part             |
+| TanStack Query (`@tanstack/vue-query`)     | All server state: loading, errors, polling, refetching after a change                  | yes     | the library story          |
+| Lucide (`@lucide/vue`)                     | Icons, through the named set only                                                      | yes     | first icon                 |
+| TanStack Virtual (`@tanstack/vue-virtual`) | Long lists                                                                             | yes     | deferred                   |
+| TanStack Table (`@tanstack/vue-table`)     | Tables whose columns can be sorted or filtered                                         | yes     | deferred                   |
+| TanStack Form (`@tanstack/vue-form`)       | Typed forms with validation                                                            | yes     | deferred                   |
+| `eslint-plugin-vuejs-accessibility`        | Accessibility checks on templates (labels, keyboard access, ARIA, focus)               | dev     | first interactive kit part |
 
 Why each one:
 
@@ -34,6 +35,20 @@ Why each one:
 - **TanStack Query** owns everything that comes from the API. The import is
   mostly "poll `GET /api/import`, post an answer, refetch". Written by hand
   with `ref`s, that is where stale data and races come from.
+
+- **eslint-plugin-vuejs-accessibility** checks templates for the common
+  accessibility mistakes: a control a screen reader can't name, something
+  clickable that a keyboard can't reach, misspelt or incomplete ARIA, a
+  positive `tabindex`. A mistake in a kit component repeats on every screen,
+  and the kit is the only code with raw elements, so the rules run on
+  `components/ui/` (and everywhere, as pages have nothing for them to
+  find). It comes with the first interactive kit component, such as
+  `Button`, because today's layout and text components give it little to
+  check. That story turns on its recommended rules as errors and records any
+  left off, as for the other plugins
+  ([engineering/frontend.md](../../engineering/frontend.md#rules)). Checked
+  on 2026-12-22: version 2.6.3, supports ESLint 10, depends only on
+  `aria-query` and `vue-eslint-parser`, about 940k downloads a week.
 
 Deferred, each with what triggers it:
 
@@ -141,6 +156,7 @@ Each comes with the story that first uses what it guards, in
 | No import of `reka-ui`                      | `no-restricted-imports`                          | outside the kit       |
 | No import of the icon package               | `no-restricted-imports`                          | outside the icon list |
 | No import of the API client, and no `fetch` | `no-restricted-imports`, `no-restricted-globals` | outside `queries/`    |
+| Accessibility of templates                  | `eslint-plugin-vuejs-accessibility`              | everywhere            |
 
 ## Stories
 

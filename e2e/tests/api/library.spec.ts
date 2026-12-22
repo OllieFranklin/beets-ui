@@ -23,7 +23,7 @@ test("the API serves the seeded library's tracks", async ({ request }) => {
 
   expect(response.status()).toBe(200);
   const tracks: unknown = await response.json();
-  expect(tracks).toEqual(SEEDED_TRACKS);
+  expect(tracks).toStrictEqual(SEEDED_TRACKS);
 });
 
 test("an inbox album imported through the API joins the library", async ({ request }) => {
@@ -44,7 +44,7 @@ test("an inbox album imported through the API joins the library", async ({ reque
   const response = await request.get("/api/tracks");
   expect(response.status()).toBe(200);
   const tracks: unknown = await response.json();
-  expect(tracks).toEqual([
+  expect(tracks).toStrictEqual([
     ...SEEDED_TRACKS,
     expect.objectContaining({
       title: "Be My Husband",

@@ -7,7 +7,7 @@ defineSlots<{ default: () => unknown }>();
 </script>
 
 <template>
-  <main class="mx-auto flex w-full max-w-page flex-col gap-lg px-md py-lg wide:px-xl wide:py-xl">
+  <main class="mx-auto flex w-full max-w-page flex-col gap-lg px-md py-lg wide:p-xl">
     <Heading :level="1">{{ title }}</Heading>
     <slot />
   </main>

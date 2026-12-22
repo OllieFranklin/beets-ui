@@ -55,12 +55,17 @@ _page_path = (
 _PAGE_LOAD = {"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
 
 
-@given(path=_page_path)
-def test_page_loads_outside_api_serve_the_frontend(path: str) -> None:
-    """The frontend's router owns every other path, so loading or reloading one works."""
-    client = TestClient(create_app(static_dir=STATIC_FIXTURE, locations=NO_LOCATIONS))
+@pytest.fixture(scope="module")
+def frontend_client() -> TestClient:
+    """One app for every example of a property test: building one per example
+    is slow enough to break Hypothesis's deadline. Requests don't change it."""
+    return TestClient(create_app(static_dir=STATIC_FIXTURE, locations=NO_LOCATIONS))
 
-    response = client.get(path, headers=_PAGE_LOAD)
+
+@given(path=_page_path)
+def test_page_loads_outside_api_serve_the_frontend(frontend_client: TestClient, path: str) -> None:
+    """The frontend's router owns every other path, so loading or reloading one works."""
+    response = frontend_client.get(path, headers=_PAGE_LOAD)
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
@@ -105,11 +110,11 @@ def test_the_api_root_is_a_json_404(path: str) -> None:
 
 
 @given(path=_unknown_api_path)
-def test_unknown_api_paths_are_json_404s_not_frontend_html(path: str) -> None:
+def test_unknown_api_paths_are_json_404s_not_frontend_html(
+    frontend_client: TestClient, path: str
+) -> None:
     """Serving the frontend at "/" must never mask a missing API route as a page."""
-    client = TestClient(create_app(static_dir=STATIC_FIXTURE, locations=NO_LOCATIONS))
-
-    response = client.get(path, headers=_PAGE_LOAD)
+    response = frontend_client.get(path, headers=_PAGE_LOAD)
 
     assert response.status_code == 404
     assert response.headers["content-type"] == "application/json"

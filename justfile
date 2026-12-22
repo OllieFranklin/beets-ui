@@ -64,10 +64,15 @@ ps:
 stop:
     docker compose --profile dev --profile prod down --remove-orphans
 
-# Rewrite source files to the project's formatting.
+# Rewrite source files to the project's formatting. In the frontend, ESLint
+# applies only its "layout" fixes, which never change behaviour: class lists
+# (engineering/frontend.md#rules), the order of Vue's macros and the first
+# attribute's line break. It exits non-zero while any other lint problem
+# remains, which `just lint` reports, so that doesn't stop formatting.
 format:
     uv run --directory backend --locked ruff format
     uv run --directory backend --locked ruff check --select I --fix
+    -pnpm exec eslint --flag unstable_native_nodejs_ts_config --fix --fix-type layout --quiet frontend/src
     pnpm exec prettier --write .
 
 # Check formatting without modifying files.

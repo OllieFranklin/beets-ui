@@ -103,14 +103,15 @@ lints sample source text through ESLint's API.
 
 Which classes exist, everywhere in `frontend/src/`:
 
-| Rule                                                                     | Defect it prevents                                                                                |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| better-tailwindcss `no-unknown-classes`, with `theme.css` as entry point | a value outside the tokens (`p-4`, `bg-red-500`), an unknown breakpoint (`lg:`), a misspelt class |
-| better-tailwindcss `no-restricted-classes`: `[` and `(`                  | arbitrary values (`p-[13px]`, `p-(--x)`), which Tailwind generates whatever the theme says        |
-| better-tailwindcss `no-restricted-classes`: `!`                          | important (`p-md!`), which overrides other classes instead of changing the kit                    |
-| better-tailwindcss `no-concatenated-classes`                             | a class built from pieces (`` `w-${size}` ``), which is never checked, and never generated        |
-| better-tailwindcss `no-conflicting-classes`                              | two classes setting one property (`p-md p-lg`): CSS order decides, not the order written          |
-| better-tailwindcss `no-duplicate-classes`, `no-deprecated-classes`       | dead classes, and classes a Tailwind upgrade removes                                              |
+| Rule                                                                                                                                                                           | Defect it prevents                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| better-tailwindcss `no-unknown-classes`, with `theme.css` as entry point                                                                                                       | a value outside the tokens (`p-4`, `bg-red-500`), an unknown breakpoint (`lg:`), a misspelt class                        |
+| better-tailwindcss `no-restricted-classes`: `[` and `(`                                                                                                                        | arbitrary values (`p-[13px]`, `p-(--x)`), which Tailwind generates whatever the theme says                               |
+| better-tailwindcss `no-restricted-classes`: `!`                                                                                                                                | important (`p-md!`), which overrides other classes instead of changing the kit                                           |
+| better-tailwindcss `no-concatenated-classes`                                                                                                                                   | a class built from pieces (`` `w-${size}` ``), which is never checked, and never generated                               |
+| better-tailwindcss `no-conflicting-classes`                                                                                                                                    | two classes setting one property (`p-md p-lg`): CSS order decides, not the order written                                 |
+| better-tailwindcss `no-duplicate-classes`, `no-deprecated-classes`                                                                                                             | dead classes, and classes a Tailwind upgrade removes                                                                     |
+| better-tailwindcss `enforce-consistent-class-order`, `enforce-consistent-variant-order`, `no-unnecessary-whitespace`, `enforce-shorthand-classes`, `enforce-canonical-classes` | the same class list written in different ways by different agents, and diffs that only reorder. `just format` fixes them |
 
 Where a class can come from, everywhere in `frontend/src/`:
 
@@ -146,14 +147,14 @@ index must be a prop or variable (`sizeClasses[size]`), not a literal
 
 Considered and left off:
 
-| Rule                                                                                                                                                                                                               | Reason                                                                                                   |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| better-tailwindcss `enforce-consistent-class-order`, `enforce-consistent-line-wrapping`, `no-unnecessary-whitespace`, `enforce-consistent-variant-order`, `enforce-shorthand-classes`, `enforce-canonical-classes` | how a class list is written, not what it does: style (constitution §7). Prettier owns formatting.        |
-| better-tailwindcss `enforce-consistent-important-position`, `enforce-consistent-variable-syntax`                                                                                                                   | important and `(--x)` values are banned outright                                                         |
-| better-tailwindcss `enforce-logical-properties`                                                                                                                                                                    | matters for right-to-left languages, which aren't planned                                                |
-| better-tailwindcss `enforce-baseline`                                                                                                                                                                              | needs a declared set of supported browsers, which the project doesn't have yet. Reconsider when it does. |
-| `vue/no-duplicate-class-names`, `vue/no-static-inline-styles`, `vue/no-restricted-class`                                                                                                                           | covered by `no-duplicate-classes`, the `style` ban and `no-unknown-classes`                              |
-| `vue/prefer-separate-static-class`, `vue/no-multiple-objects-in-class`                                                                                                                                             | style                                                                                                    |
+| Rule                                                                                             | Reason                                                                                                   |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| better-tailwindcss `enforce-consistent-line-wrapping`                                            | Prettier already wraps long attributes. Reconsider if Prettier leaves long class lists hard to read.     |
+| better-tailwindcss `enforce-consistent-important-position`, `enforce-consistent-variable-syntax` | important and `(--x)` values are banned outright                                                         |
+| better-tailwindcss `enforce-logical-properties`                                                  | matters for right-to-left languages, which aren't planned                                                |
+| better-tailwindcss `enforce-baseline`                                                            | needs a declared set of supported browsers, which the project doesn't have yet. Reconsider when it does. |
+| `vue/no-duplicate-class-names`, `vue/no-static-inline-styles`, `vue/no-restricted-class`         | covered by `no-duplicate-classes`, the `style` ban and `no-unknown-classes`                              |
+| `vue/prefer-separate-static-class`, `vue/no-multiple-objects-in-class`                           | style                                                                                                    |
 
 Limits:
 
