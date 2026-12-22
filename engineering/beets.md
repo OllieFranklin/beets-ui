@@ -24,8 +24,8 @@ The boundary:
   `LibraryError` and `ImportRefusedError` subclasses) uses only beets-ui's
   own types. No Beets type or exception, and no `Any`, crosses it.
 - `beets_db.py` holds the Beets-facing database code. Importing it sets
-  Beets' global configuration to beets-ui's own ([Configuration](#configuration)).
-  Plugins are never loaded.
+  Beets' global configuration to beets-ui's own
+  ([Configuration](#configuration)). Plugins are never loaded.
 
 Trust rules:
 
@@ -107,12 +107,13 @@ import runs at a time.
 - **Before starting**, everything that can be checked is: the areas (as for
   reading), that the music folder, the config folder and the library can be
   written (by creating a temporary file, and opening the library for
-  writing, because Beets adds an album before copying it), the folder (not absolute, no `..`, inside the inbox after
-  resolving links, an existing folder), no import running, and the library's
-  schema. Beets migrates a library it opens for writing, so a library that
-  needs migrating is refused, as for reading; only startup migrates. The
-  library is then opened in SQLite's read-write mode, which never creates a
-  missing file. Nothing is written before the import starts.
+  writing, because Beets adds an album before copying it), the folder (not
+  absolute, no `..`, inside the inbox after resolving links, an existing
+  folder), no import running, and the library's schema. Beets migrates a
+  library it opens for writing, so a library that needs migrating is
+  refused, as for reading; only startup migrates. The library is then opened
+  in SQLite's read-write mode, which never creates a missing file. Nothing
+  is written before the import starts.
 - **The pipeline.** `_Session.run` builds Beets' pipeline for an import
   without autotagging or plugins, as `ImportSession.run` would: a reader,
   then Beets' own `import_asis` and `manipulate_files` stages (from

@@ -44,10 +44,10 @@ downloads folder shared with other tools.
   `POST /api/import` reports the same, and `music_dir_not_configured`,
   `music_dir_not_found`, `music_dir_not_writable`,
   `inbox_dir_not_configured`, `inbox_dir_not_found` and
-  `library_not_writable`. `/api/health` does not depend on them. The folder is opened with
-  `os.scandir` rather than checked with `Path.is_dir()`: a host folder the
-  container's user cannot read still passes `is_dir()`, and the database
-  inside it would then look missing.
+  `library_not_writable`. `/api/health` does not depend on them. The folder
+  is opened with `os.scandir` rather than checked with `Path.is_dir()`: a
+  host folder the container's user cannot read still passes `is_dir()`, and
+  the database inside it would then look missing.
 - **In the image** the variables are fixed to `/config`, `/music` and
   `/inbox`, directories owned by the `beets-ui` user. The operator mounts a
   host folder or volume onto each (`-v /srv/beets-ui/config:/config`).
