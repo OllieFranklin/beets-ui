@@ -30,11 +30,13 @@ function owner(path: string): { path: string; uid: number; gid: number } {
   return { path, uid, gid };
 }
 
-test("an import by an app run with PUID and PGID writes files owned by that user", async ({
-  playwright,
-}) => {
-  const request = await playwright.request.newContext({ baseURL: mappedURL });
+// Playwright's own request fixture, pointed at the mapped instance, is disposed
+// of after the test.
+test.use({ baseURL: mappedURL });
 
+test("an import by an app run with PUID and PGID writes files owned by that user", async ({
+  request,
+}) => {
   const started = await request.post("/api/import", { data: { folder: INBOX_ALBUM } });
   expect(started.status()).toBe(202);
   await expect
@@ -50,11 +52,9 @@ test("an import by an app run with PUID and PGID writes files owned by that user
   const written = walk("/mapped/music");
   // The folder itself, artist and album folders, and the two tracks.
   expect(written.length).toBeGreaterThanOrEqual(5);
-  expect(written.map(owner)).toEqual(written.map((path) => ({ path, ...MAPPED_USER })));
-  expect(owner("/mapped/config/library.db")).toEqual({
+  expect(written.map(owner)).toStrictEqual(written.map((path) => ({ path, ...MAPPED_USER })));
+  expect(owner("/mapped/config/library.db")).toStrictEqual({
     path: "/mapped/config/library.db",
     ...MAPPED_USER,
   });
-
-  await request.dispose();
 });
