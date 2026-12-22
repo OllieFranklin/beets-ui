@@ -105,7 +105,9 @@ background thread and returns at once; `GET /api/import` reports it. One
 import runs at a time.
 
 - **Before starting**, everything that can be checked is: the areas (as for
-  reading), the folder (not absolute, no `..`, inside the inbox after
+  reading), that the music folder, the config folder and the library can be
+  written (by creating a temporary file, and opening the library for
+  writing, because Beets adds an album before copying it), the folder (not absolute, no `..`, inside the inbox after
   resolving links, an existing folder), no import running, and the library's
   schema. Beets migrates a library it opens for writing, so a library that
   needs migrating is refused, as for reading; only startup migrates. The
@@ -131,7 +133,9 @@ import runs at a time.
   `mp3_in_wav` (detected as Beets does, with mutagen), `not_audio`,
   `unreadable`, or `outside_inbox` (a link out of the inbox). Files in a
   folder with no importable audio belong to no album, and are reported on
-  the import itself.
+  the import itself. Reported paths are relative to the inbox; bytes of a
+  name that is not valid UTF-8 are escaped (`caf\xe9.jpg`), so the status
+  is always valid JSON.
 - **Results.** Each album reports its result when Beets finalizes it
   (`_AlbumTask.finalize`): imported, with its album ID and track count, or
   skipped as a duplicate. An exception from Beets fails the import, with a
@@ -225,7 +229,8 @@ responses: 503
 `library_migration_failed`, 503 `library_unreadable`, and 500
 `invalid_library_data` with `item_id` and `field` (each null when unknown).
 `POST /api/import` also refuses with 503 `music_dir_not_configured`,
-`music_dir_not_found`, `inbox_dir_not_configured` or `inbox_dir_not_found`,
+`music_dir_not_found`, `music_dir_not_writable`, `inbox_dir_not_configured`,
+`inbox_dir_not_found` or `library_not_writable`,
 400 `invalid_folder`, 404 `folder_not_found` and 409 `import_running`.
 Messages never include a host path, which would reveal the host's
 filesystem layout to API clients; the full error is logged on the server.

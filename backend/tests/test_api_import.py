@@ -1,11 +1,14 @@
 """POST and GET /api/import: importing inbox albums with their own tags."""
 
 import hashlib
+import os
 import sqlite3
 import sys
+import threading
 import time
 from contextlib import closing
 from dataclasses import dataclass
+from typing import override
 lazy from pathlib import Path
 
 import pytest
@@ -13,12 +16,20 @@ from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
 lazy from httpx2 import Response
 
-from beets_ui.library import ImportedAlbum, ImportStatus, LeftOutFile, SkippedAlbum
+from beets_ui.library import (
+    ImportedAlbum,
+    ImportStatus,
+    LeftOutFile,
+    SkippedAlbum,
+    importer,
+    report_path,
+)
 from beets_ui.locations import Locations
 from beets_ui.main import create_app
 from tests.inbox_builder import InboxFile, build_inbox
 from tests.library_builder import TrackSpec, build_library
 from tests.seed import AGAETIS_BYRJUN, DUMMY, INBOX_FILES, PASTEL_BLUES, WHITE_ALBUM
+from tests.test_api_tracks import read_only
 
 type _MaybeStatus = ImportStatus | None
 _Status = TypeAdapter[_MaybeStatus](_MaybeStatus)
@@ -484,3 +495,82 @@ def test_tracks_can_be_read_while_an_import_writes(areas: Areas) -> None:
     assert statuses[-1] is not None
     assert statuses[-1].status == "finished"
     assert len(after) == 1 + 8
+
+
+def test_a_music_dir_that_cannot_be_written_is_refused(areas: Areas) -> None:
+    """Beets adds an album before copying it, so the import would leave it
+    half-imported.
+    """
+    with read_only(areas.music):
+        # Control: fails if permissions are not enforced, e.g. when run as root.
+        with pytest.raises(PermissionError):
+            (areas.music / "probe").write_text("", encoding="utf-8")
+        _assert_refused(
+            areas,
+            PASTEL_BLUES,
+            503,
+            {
+                "error": "music_dir_not_writable",
+                "message": "The music directory cannot be written to: imports copy files into it.",
+            },
+        )
+
+
+_LIBRARY_NOT_WRITABLE = {
+    "error": "library_not_writable",
+    "message": "The library database, or the config directory that holds it, cannot be "
+    + "written to.",
+}
+
+
+def test_a_config_dir_that_cannot_be_written_is_refused(areas: Areas) -> None:
+    """SQLite writes its journal next to the library."""
+    with read_only(areas.config):
+        with pytest.raises(PermissionError):
+            (areas.config / "probe").write_text("", encoding="utf-8")
+        _assert_refused(areas, PASTEL_BLUES, 503, _LIBRARY_NOT_WRITABLE)
+
+
+def test_a_library_that_cannot_be_written_is_refused(areas: Areas) -> None:
+    areas.library.chmod(0o444)
+    try:
+        with pytest.raises(PermissionError):
+            _ = areas.library.open("r+b")
+        _assert_refused(areas, PASTEL_BLUES, 503, _LIBRARY_NOT_WRITABLE)
+    finally:
+        areas.library.chmod(0o644)
+
+
+class _UnstartableThread(threading.Thread):
+    @override
+    def start(self) -> None:
+        msg = "can't start new thread"
+        raise RuntimeError(msg)
+
+
+def test_an_import_whose_thread_cannot_start_does_not_block_the_next(
+    areas: Areas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = areas.client()
+    monkeypatch.setattr(importer, "Thread", _UnstartableThread)
+    with pytest.raises(RuntimeError):
+        _ = client.post("/api/import", json={"folder": PASTEL_BLUES})
+    monkeypatch.undo()
+
+    after_failure = _status(client.get("/api/import"))
+    status = _import(client, PASTEL_BLUES)
+
+    assert after_failure is None
+    assert status.status == "finished"
+
+
+def test_names_that_are_not_utf8_are_reported_escaped(tmp_path: Path) -> None:
+    """Possible on Linux, where a name is bytes. Windows names are always text."""
+    inbox = tmp_path / "inbox"
+    sep = os.fsencode(os.sep)
+    path = os.fsencode(inbox) + sep + b"Album" + sep + b"caf\xe9.jpg"
+
+    reported = report_path(path, inbox)
+
+    assert reported == "Album/caf\\xe9.jpg"
+    assert LeftOutFile(path=reported, reason="not_audio").model_dump_json()

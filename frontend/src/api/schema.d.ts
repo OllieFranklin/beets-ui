@@ -190,7 +190,7 @@ export interface components {
          */
         ImportUnavailable: {
             /** Error */
-            error: ("config_dir_not_configured" | "config_dir_not_found" | "library_not_found" | "library_schema_mismatch" | "library_newer_than_beets" | "library_migration_unsupported" | "library_backup_failed" | "library_migration_failed" | "library_unreadable") | ("music_dir_not_configured" | "music_dir_not_found" | "inbox_dir_not_configured" | "inbox_dir_not_found");
+            error: ("config_dir_not_configured" | "config_dir_not_found" | "library_not_found" | "library_schema_mismatch" | "library_newer_than_beets" | "library_migration_unsupported" | "library_backup_failed" | "library_migration_failed" | "library_unreadable") | ("music_dir_not_configured" | "music_dir_not_found" | "music_dir_not_writable" | "inbox_dir_not_configured" | "inbox_dir_not_found" | "library_not_writable");
             /** Message */
             message: string;
         };
@@ -254,7 +254,7 @@ export interface components {
         LeftOutFile: {
             /**
              * Path
-             * @description Relative to the inbox, with forward slashes.
+             * @description Relative to the inbox, with forward slashes. Bytes of a name that is not valid UTF-8 are escaped, as in caf\xe9.jpg.
              */
             path: string;
             reason: components["schemas"]["LeftOutReason"];

@@ -42,8 +42,9 @@ downloads folder shared with other tools.
   `config_dir_not_found` (the path does not exist, is not a directory, or
   cannot be listed) and `library_not_found` (no `library.db` in it).
   `POST /api/import` reports the same, and `music_dir_not_configured`,
-  `music_dir_not_found`, `inbox_dir_not_configured` and
-  `inbox_dir_not_found`. `/api/health` does not depend on them. The folder is opened with
+  `music_dir_not_found`, `music_dir_not_writable`,
+  `inbox_dir_not_configured`, `inbox_dir_not_found` and
+  `library_not_writable`. `/api/health` does not depend on them. The folder is opened with
   `os.scandir` rather than checked with `Path.is_dir()`: a host folder the
   container's user cannot read still passes `is_dir()`, and the database
   inside it would then look missing.
@@ -79,9 +80,8 @@ Consequences and limitations:
 
 - The container runs as uid 10001, which must be able to read the host
   folders, and write the config and music folders. There is no PUID/PGID
-  mapping yet. A music folder it cannot write fails the import, after Beets
-  has added the album to the library (see the half-imported album in
-  [beets.md](beets.md)).
+  mapping yet. An import is refused if it cannot write the music folder,
+  the config folder or the library.
 - A library from a standalone `beet` install stores host paths, which do not
   match `/music`. Rewriting them is a later story.
 - The named volumes `just prod` creates persist after `just stop` and after a

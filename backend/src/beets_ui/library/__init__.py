@@ -30,6 +30,7 @@ from beets_ui.library.importer import (
     LeftOutFile,
     LeftOutReason,
     SkippedAlbum,
+    report_path,
 )
 from beets_ui.library.migration import Migrated, migrate_library
 from beets_ui.library.reader import Library, Track, open_library
@@ -62,4 +63,5 @@ __all__ = [
     "Track",
     "migrate_library",
     "open_library",
+    "report_path",
 ]

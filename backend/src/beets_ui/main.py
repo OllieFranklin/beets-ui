@@ -2,6 +2,7 @@
 
 import logging
 import os
+import tempfile
 from contextlib import asynccontextmanager
 from importlib.metadata import version
 from typing import ClassVar, Literal
@@ -62,8 +63,10 @@ UnavailableReason = Literal[
 AreaUnavailableReason = Literal[
     "music_dir_not_configured",
     "music_dir_not_found",
+    "music_dir_not_writable",
     "inbox_dir_not_configured",
     "inbox_dir_not_found",
+    "library_not_writable",
 ]
 
 ImportRefusal = Literal["invalid_folder", "folder_not_found", "import_running"]
@@ -229,6 +232,21 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
                 "inbox_dir_not_found",
                 "The inbox directory does not exist or is not an accessible directory.",
             )
+        # Checked before starting: Beets adds each album to the library before
+        # copying its files, so a failed copy would leave it half-imported.
+        if not _is_writable_dir(music_dir):
+            logger.warning("POST /api/import: cannot write to the music directory %s", music_dir)
+            return _area_unavailable(
+                "music_dir_not_writable",
+                "The music directory cannot be written to: imports copy files into it.",
+            )
+        if not _is_writable_dir(database.parent) or not _is_writable_file(database):
+            logger.warning("POST /api/import: cannot write to the library %s", database)
+            return _area_unavailable(
+                "library_not_writable",
+                "The library database, or the config directory that holds it, cannot be "
+                + "written to.",
+            )
         try:
             return importer.start(
                 library=database, music_dir=music_dir, inbox_dir=inbox_dir, folder=request.folder
@@ -351,6 +369,32 @@ def _import_refused_response(error: ImportRefusedError) -> JSONResponse:
             )
         case _:
             raise error
+
+
+def _is_writable_dir(path: Path) -> bool:
+    """Whether this process can create a file in the directory ``path``.
+
+    Tried rather than checked with ``os.access``, which misses Windows ACLs.
+    The temporary file is removed at once.
+    """
+    try:
+        with tempfile.TemporaryFile(dir=path):
+            return True
+    except OSError:
+        return False
+
+
+def _is_writable_file(path: Path) -> bool:
+    """Whether this process can open the file ``path`` for writing, without
+    writing to it. A missing file is reported elsewhere, so it counts as writable.
+    """
+    try:
+        with path.open("r+b"):
+            return True
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
 
 
 def _library_error_response(error: LibraryError) -> JSONResponse:

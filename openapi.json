@@ -256,8 +256,10 @@
                 "enum": [
                   "music_dir_not_configured",
                   "music_dir_not_found",
+                  "music_dir_not_writable",
                   "inbox_dir_not_configured",
-                  "inbox_dir_not_found"
+                  "inbox_dir_not_found",
+                  "library_not_writable"
                 ],
                 "type": "string"
               }
@@ -369,7 +371,7 @@
         "description": "A file in the imported folder that was not imported.\n\n- ``not_audio``: Beets cannot read it as audio, such as cover art or a log.\n- ``no_extension``: Beets would probe it with ``ffprobe`` and write a copy\n  with an extension into the inbox.\n- ``mp3_in_wav``: a WAV file holding MP3 audio. Beets would write the MP3\n  stream next to it and delete the WAV. Rename or convert it to ``.mp3``.\n- ``unreadable``: an audio file Beets could not read.\n- ``outside_inbox``: a link to a file outside the inbox.",
         "properties": {
           "path": {
-            "description": "Relative to the inbox, with forward slashes.",
+            "description": "Relative to the inbox, with forward slashes. Bytes of a name that is not valid UTF-8 are escaped, as in caf\\xe9.jpg.",
             "title": "Path",
             "type": "string"
           },

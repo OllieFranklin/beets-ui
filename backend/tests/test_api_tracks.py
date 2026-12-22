@@ -157,8 +157,11 @@ def _unreadable(directory: Path) -> AbstractContextManager[None]:
     return _denied(directory, windows_rights="(RD)", posix_mode=0)
 
 
-def _read_only(directory: Path) -> AbstractContextManager[None]:
-    """Deny this process permission to create files in ``directory``."""
+def read_only(directory: Path) -> AbstractContextManager[None]:
+    """Deny this process permission to create files in ``directory``.
+
+    Also used by test_api_import.py.
+    """
     return _denied(directory, windows_rights="(WD,AD)", posix_mode=0o500)
 
 
@@ -329,7 +332,7 @@ def test_startup_does_not_migrate_when_the_backup_cannot_be_written(tmp_path: Pa
     _make_older(config_dir / "library.db")
     before = _snapshot(config_dir)
 
-    with _read_only(config_dir):
+    with read_only(config_dir):
         # Control: fails if permissions are not enforced, e.g. when run as root.
         with pytest.raises(PermissionError):
             (config_dir / "probe").touch()

@@ -8,9 +8,9 @@ inbox. See engineering/beets.md#importing.
 
 import logging
 import os
-import threading
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath, PureWindowsPath
+from threading import Lock, Thread
 from typing import Annotated, ClassVar, Literal, override
 lazy from collections.abc import Iterator, Sequence
 
@@ -63,7 +63,10 @@ class LeftOutFile(_Model):
     - ``outside_inbox``: a link to a file outside the inbox.
     """
 
-    path: str = Field(description="Relative to the inbox, with forward slashes.")
+    path: str = Field(
+        description="Relative to the inbox, with forward slashes. Bytes of a name that "
+        + "is not valid UTF-8 are escaped, as in caf\\xe9.jpg."
+    )
     reason: LeftOutReason
 
 
@@ -145,6 +148,27 @@ def resolve_folder(inbox_dir: Path, folder: str) -> Path:
     return resolved
 
 
+def report_path(path: bytes, inbox: Path) -> str:
+    """``path``, a file or folder in ``inbox``, as the API reports it: relative
+    to the inbox, with forward slashes.
+
+    A name that is not valid UTF-8 (possible on Linux) has its invalid bytes
+    escaped, such as ``caf\\xe9.jpg``, so the status can always be sent as
+    JSON. Beets keeps the real bytes.
+    """
+    # On bytes, not text: decoding a name that is not valid UTF-8 fails on
+    # Windows. Beets' paths start with the resolved inbox, as given to it.
+    root = os.fsencode(inbox)
+    if path == root:
+        return "."
+    relative = path.removeprefix(root + os.fsencode(os.sep))
+    if relative == path:
+        msg = f"{path!r} is not in the inbox"
+        raise ValueError(msg)
+    # Separators first, so an escape's backslash is not taken for one.
+    return relative.replace(os.fsencode(os.sep), b"/").decode("utf-8", "backslashreplace")
+
+
 class Importer:
     """Runs one import at a time, and keeps the current or last one's status.
 
@@ -152,7 +176,7 @@ class Importer:
     """
 
     def __init__(self) -> None:
-        self._lock: threading.Lock = threading.Lock()
+        self._lock: Lock = Lock()
         self._run: _Run | None = None
 
     def start(
@@ -179,15 +203,20 @@ class Importer:
                 raise LibrarySchemaMismatchError(library, changes)
             beets_library = ScopedBeetsLibrary(library, mode="rw", music_dir=music_dir)
             run = _Run(inbox=inbox_dir.resolve(), folder=folder)
-            self._run = run
-            started = ImportRunning(status="running", folder=folder, albums=[], left_out=[])
-            threading.Thread(
+            thread = Thread(
                 target=_import,
                 args=(beets_library, source, run),
                 name="beets-ui-import",
                 daemon=True,
-            ).start()
-            return started
+            )
+            try:
+                thread.start()
+            except BaseException:
+                # Nothing was imported: the last import stays the last one.
+                beets_library.close()
+                raise
+            self._run = run
+            return ImportRunning(status="running", folder=folder, albums=[], left_out=[])
 
     def status(self) -> ImportStatus | None:
         """The current or last import, or None if there has been none."""
@@ -201,7 +230,7 @@ class _Run:
 
     inbox: Path
     folder: str
-    _lock: threading.Lock = field(default_factory=threading.Lock)
+    _lock: Lock = field(default_factory=Lock)
     _albums: list[ImportedAlbum | SkippedAlbum] = field(default_factory=list)
     _left_out: list[LeftOutFile] = field(default_factory=list)
     _ended: bool = False
@@ -212,8 +241,7 @@ class _Run:
             return not self._ended
 
     def relative(self, path: bytes) -> str:
-        """``path``, relative to the inbox, with forward slashes."""
-        return Path(os.fsdecode(path)).relative_to(self.inbox).as_posix()
+        return report_path(path, self.inbox)
 
     def add_album(self, album: ImportedAlbum | SkippedAlbum) -> None:
         with self._lock:
