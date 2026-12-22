@@ -40,6 +40,7 @@ from tests.seed import (
     AGAETIS_BYRJUN,
     INBOX_FILES,
     PASTEL_BLUES,
+    SHORT_RELEASE,
     UNREACHABLE_ARTIST,
     WHITE_ALBUM,
 )
@@ -298,6 +299,41 @@ def test_stopping_keeps_albums_already_imported_and_imports_no_more(areas: Areas
     assert len(_music_files(areas)) == 2
 
 
+def test_files_a_release_has_no_track_for_are_reported_as_left_out(areas: Areas) -> None:
+    build_inbox(
+        areas.inbox / "Trio",
+        [
+            InboxFile(
+                f"0{number} {title}.mp3",
+                "mp3",
+                title=title,
+                artist=SHORT_RELEASE.artist,
+                album=SHORT_RELEASE.album,
+                track=number,
+            )
+            for number, title in enumerate(("One", "Two", "Three"), start=1)
+        ],
+    )
+    with areas.client() as client:
+        waiting = _start(client, "Trio")
+
+        status = answer_settled(client, {"action": "apply", "album": 1, "candidate": 0})
+
+        assert [c.track_count for c in waiting.question.candidates] == [2]
+        assert status.status == "finished"
+        assert status.albums == [
+            ImportedAlbum(
+                result="imported",
+                folders=["Trio"],
+                tags="candidate",
+                album_id=1,
+                track_count=2,
+                left_out=[LeftOutFile(path="Trio/03 Three.mp3", reason="no_track_in_release")],
+            )
+        ]
+        assert [title for title, _, _ in tracks(client)] == ["Hey Jude", "One", "Two"]
+
+
 def test_an_album_with_no_candidates_waits_for_its_own_tags_or_a_skip(areas: Areas) -> None:
     with areas.client() as client:
         first = _start(client, WHITE_ALBUM)
@@ -330,9 +366,12 @@ def test_an_album_matching_one_in_the_library_is_still_skipped_as_a_duplicate(
     with areas.client() as client:
         _ = import_as_is(client, PASTEL_BLUES)
         before = tracks(client)
-        _ = _start(client, PASTEL_BLUES)
+        waiting = _start(client, PASTEL_BLUES)
 
-        status = answer_settled(client, {"action": "apply", "album": 1, "candidate": CLOSE_MATCH})
+        status = answer_settled(
+            client,
+            {"action": "apply", "album": waiting.question.album, "candidate": CLOSE_MATCH},
+        )
 
         assert status.status == "finished"
         assert status.albums == [
@@ -406,6 +445,28 @@ def test_an_answer_for_an_album_that_is_not_waiting_is_refused(areas: Areas, act
             },
         )
         assert isinstance(second, ImportWaiting)
+
+
+def test_an_answer_meant_for_an_earlier_import_is_refused(areas: Areas) -> None:
+    """Album numbers count across imports: a page still showing the first
+    import's album cannot answer the next import's first album.
+    """
+    with areas.client() as client:
+        first = _start(client, PASTEL_BLUES)
+        _ = answer_settled(client, {"action": "stop", "album": first.question.album})
+        second = _start(client, AGAETIS_BYRJUN)
+
+        _assert_refused(
+            client,
+            {"action": "apply", "album": first.question.album, "candidate": 0},
+            409,
+            {
+                "error": "album_not_current",
+                "message": "Album 1 is not waiting for an answer; album 2 is.",
+            },
+        )
+        assert second.question.album == 2
+        assert second.question.folders == [AGAETIS_BYRJUN]
 
 
 def test_a_candidate_the_album_does_not_have_is_refused(areas: Areas) -> None:

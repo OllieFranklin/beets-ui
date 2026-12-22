@@ -6,7 +6,7 @@
         "description": "An album waiting for an answer: ``POST /api/import/answer``.",
         "properties": {
           "album": {
-            "description": "The album's number in this import, from 1. An answer names it.",
+            "description": "The album's number, from 1, counted across every import since the app started. An answer names it, so an answer meant for another import's album is refused.",
             "title": "Album",
             "type": "integer"
           },
@@ -783,7 +783,7 @@
       },
       "LeftOutFile": {
         "additionalProperties": false,
-        "description": "A file in the imported folder that was not imported.\n\n- ``not_audio``: Beets cannot read it as audio, such as cover art or a log.\n- ``no_extension``: Beets would probe it with ``ffprobe`` and write a copy\n  with an extension into the inbox.\n- ``mp3_in_wav``: a WAV file holding MP3 audio. Beets would write the MP3\n  stream next to it and delete the WAV. Rename or convert it to ``.mp3``.\n- ``unreadable``: an audio file Beets could not read.\n- ``outside_inbox``: a link to a file outside the inbox.",
+        "description": "A file in the imported folder that was not imported.\n\n- ``not_audio``: Beets cannot read it as audio, such as cover art or a log.\n- ``no_extension``: Beets would probe it with ``ffprobe`` and write a copy\n  with an extension into the inbox.\n- ``mp3_in_wav``: a WAV file holding MP3 audio. Beets would write the MP3\n  stream next to it and delete the WAV. Rename or convert it to ``.mp3``.\n- ``unreadable``: an audio file Beets could not read.\n- ``outside_inbox``: a link to a file outside the inbox.\n- ``no_track_in_release``: the album was added with a candidate's tags,\n  and the release has no track for this file.",
         "properties": {
           "path": {
             "description": "Relative to the inbox, with forward slashes. Bytes of a name that is not valid UTF-8 are escaped, as in caf\\xe9.jpg.",
@@ -807,7 +807,8 @@
           "no_extension",
           "mp3_in_wav",
           "unreadable",
-          "outside_inbox"
+          "outside_inbox",
+          "no_track_in_release"
         ],
         "type": "string"
       },

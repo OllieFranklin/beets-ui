@@ -201,6 +201,17 @@ AGAETIS_BYRJUN_RELEASE = Release(
 )
 """A close match for the Ágætis byrjun files."""
 
+SHORT_RELEASE = Release(
+    id="fake-two-of-three",
+    artist="The Trio",
+    album="Two of Three",
+    year=2001,
+    label="Fake",
+    tracks=("One", "Two"),
+)
+"""A release with fewer tracks than its album's folder has files. No demo
+inbox album is by its artist: a test builds one."""
+
 UNREACHABLE_ARTIST = "Unreachable"
 """Looking up an album by this artist fails in the fake metadata source, as
 when MusicBrainz cannot be reached."""
@@ -210,6 +221,7 @@ RELEASES = (
     PASTEL_BLUES_EXPANDED_RELEASE,
     LITTLE_GIRL_BLUE_RELEASE,
     AGAETIS_BYRJUN_RELEASE,
+    SHORT_RELEASE,
 )
 """Every release the fake metadata source knows. It offers those by the
 artist Beets searches for, so the other inbox albums have no candidates.

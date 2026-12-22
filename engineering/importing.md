@@ -40,7 +40,7 @@ that waits. One import runs at a time; a waiting import counts as running.
   After its answer, each album is added to the library and its files copied
   into the music area at the configured paths. Tags are written into the
   copies only for an applied candidate; a file the release has no track for
-  is not imported. With its own tags, the files are copied unchanged.
+  is not imported, and is reported as left out (`no_track_in_release`). With its own tags, the files are copied unchanged.
   Duplicates (an album with the same album artist and album in the library,
   by the chosen tags) are skipped: `get_duplicate_action` answers `SKIP`.
 - **Looking up.** Beets asks each metadata source plugin for releases, and
@@ -91,9 +91,10 @@ Beets object or `Any`), publishes the question, and blocks on a
 `threading.Event` until an answer arrives. The album before it has finished
 saving by then, and the album after it is not looked up yet.
 
-Each question carries `album`, the album's number in the import, from 1. An
-answer names it, so an answer meant for an album that no longer waits is
-refused rather than applied to the next one. `apply` with a candidate's
+Each question carries `album`, the album's number, from 1, counted across
+every import since the app started. An answer names it, so an answer meant
+for an album that no longer waits, in this import or an earlier one, is
+refused rather than applied to another album. `apply` with a candidate's
 index returns that `AlbumMatch` (Beets' `APPLY`), `as_is` returns `ASIS`,
 `skip` returns `SKIP`. Each answer is checked and handed over under one lock,
 so a refused answer changes nothing.

@@ -98,7 +98,7 @@ export interface components {
         AlbumQuestion: {
             /**
              * Album
-             * @description The album's number in this import, from 1. An answer names it.
+             * @description The album's number, from 1, counted across every import since the app started. An answer names it, so an answer meant for another import's album is refused.
              */
             album: number;
             /**
@@ -487,6 +487,8 @@ export interface components {
          *       stream next to it and delete the WAV. Rename or convert it to ``.mp3``.
          *     - ``unreadable``: an audio file Beets could not read.
          *     - ``outside_inbox``: a link to a file outside the inbox.
+         *     - ``no_track_in_release``: the album was added with a candidate's tags,
+         *       and the release has no track for this file.
          */
         LeftOutFile: {
             /**
@@ -497,7 +499,7 @@ export interface components {
             reason: components["schemas"]["LeftOutReason"];
         };
         /** @enum {string} */
-        LeftOutReason: "not_audio" | "no_extension" | "mp3_in_wav" | "unreadable" | "outside_inbox";
+        LeftOutReason: "not_audio" | "no_extension" | "mp3_in_wav" | "unreadable" | "outside_inbox" | "no_track_in_release";
         /**
          * LibraryUnavailable
          * @description The library cannot be opened. Nothing about its contents is known.

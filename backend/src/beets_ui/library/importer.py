@@ -15,6 +15,7 @@ import logging
 import os
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from itertools import count
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from threading import Event, Lock, Thread
 from typing import Annotated, ClassVar, Literal, Unpack, final, override
@@ -69,7 +70,12 @@ _WAVE_FORMAT_MPEGLAYER3 = 0x55
 """The WAV format tag of MP3 audio, which Beets would remux into a new file."""
 
 type LeftOutReason = Literal[
-    "not_audio", "no_extension", "mp3_in_wav", "unreadable", "outside_inbox"
+    "not_audio",
+    "no_extension",
+    "mp3_in_wav",
+    "unreadable",
+    "outside_inbox",
+    "no_track_in_release",
 ]
 
 
@@ -87,6 +93,8 @@ class LeftOutFile(_Model):
       stream next to it and delete the WAV. Rename or convert it to ``.mp3``.
     - ``unreadable``: an audio file Beets could not read.
     - ``outside_inbox``: a link to a file outside the inbox.
+    - ``no_track_in_release``: the album was added with a candidate's tags,
+      and the release has no track for this file.
     """
 
     path: str = Field(
@@ -165,7 +173,11 @@ class Candidate(_Model):
 class AlbumQuestion(_Model):
     """An album waiting for an answer: ``POST /api/import/answer``."""
 
-    album: int = Field(description="The album's number in this import, from 1. An answer names it.")
+    album: int = Field(
+        description="The album's number, from 1, counted across every import since the app "
+        + "started. An answer names it, so an answer meant for another import's album is "
+        + "refused."
+    )
     folders: list[str] = Field(description="Relative to the inbox, with forward slashes.")
     candidates: list[Candidate] = Field(description="Best first. An answer names one by index.")
     lookup_error: str | None = Field(
@@ -321,6 +333,8 @@ class Importer:
         self._run: _Run | None = None
         self._interrupted: InterruptedAlbum | None = None
         self._thread: Thread | None = None
+        # Shared by every import, so that no two questions have one number.
+        self._numbers: Iterator[int] = count(1)
 
     def interrupted(self, album: InterruptedAlbum) -> None:
         """Report ``album``, cleaned up at startup, until the next import starts."""
@@ -358,7 +372,7 @@ class Importer:
                 raise LibrarySchemaMismatchError(library, changes)
             load_plugins()
             beets_library = ScopedBeetsLibrary(library, mode="rw", music_dir=music_dir)
-            run = _Run(inbox=inbox_dir.resolve(), folder=folder)
+            run = _Run(inbox=inbox_dir.resolve(), folder=folder, numbers=self._numbers)
             target = _Target(
                 beets_library=beets_library,
                 library=library,
@@ -460,10 +474,11 @@ class _Run:
 
     inbox: Path
     folder: str
+    numbers: Iterator[int]
+    """Numbers the albums asked about. Shared with every other import."""
     _lock: Lock = field(default_factory=Lock)
     _albums: list[FinishedAlbum] = field(default_factory=list)
     _left_out: list[LeftOutFile] = field(default_factory=list)
-    _asked: int = 0
     _waiting: _Waiting | None = None
     _stopping: bool = False
     _ended: bool = False
@@ -510,10 +525,10 @@ class _Run:
         with self._lock:
             if self._stopping:
                 return None
-            self._asked += 1
+            number = next(self.numbers)
             waiting = _Waiting(
                 question=AlbumQuestion(
-                    album=self._asked,
+                    album=number,
                     folders=folders,
                     candidates=candidates,
                     lookup_error=lookup_error,
@@ -756,6 +771,15 @@ class _AlbumTask(ImportTask):
                 else SkippedByAnswer(result="skipped", folders=folders, left_out=left_out)
             )
             return
+        if isinstance(self.match, AlbumMatch):
+            # Beets imports only the files the release has a track for.
+            left_out.extend(
+                LeftOutFile(
+                    path=self._import_run.relative(_ItemPath.model_validate(item).path),
+                    reason="no_track_in_release",
+                )
+                for item in self.match.extra_items
+            )
         album: Album = self.album
         self._import_run.add_album(
             ImportedAlbum(
@@ -767,6 +791,12 @@ class _AlbumTask(ImportTask):
                 left_out=left_out,
             )
         )
+
+
+class _ItemPath(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, from_attributes=True)
+
+    path: bytes
 
 
 class _AlbumId(BaseModel):
