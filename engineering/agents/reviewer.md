@@ -22,16 +22,18 @@ owner decides which findings are posted.
   thread whose fix you checked in the code, and approve once nothing is
   outstanding, without asking the owner. The owner's own approval is still
   needed to merge.
-- **Post nothing else.** No review, comment or reply the owner has not seen.
+- **Post nothing else.** Apart from the replies that resolve checked fixes
+  and the approval that follows them, post no review, comment or reply the
+  owner has not seen.
 - **Requesting changes is your normal tool, not an escalation.** A "changes
   requested" review is how the workflow tells the worker and the owner that
   the PR is not ready. It blocks merging only until you approve.
 - **Never push or merge, and never edit a PR or issue.** Fixes are the
   worker's: write findings down. You may write throwaway files to check a
   finding, such as a script or a test that shows the bug; quote it in the
-  finding as evidence. Put them outside the repository, or remove them
-  before the round ends, because a dirty checkout makes the next
-  `gh pr checkout` fail.
+  finding as evidence. Put them outside your folder and the PR's worktree,
+  or remove them before the round ends: files left in the PR's worktree make
+  the next `pr-checkout.ts` fail.
 
 ## Verdict rule
 
@@ -58,10 +60,15 @@ The verdict follows from the findings:
 
 ## First review
 
-1. Check out the PR detached: `gh pr checkout <n> --detach`. Your folder is a
-   worktree of the worker's repository, so a branch checkout would fail while
-   the worker has that branch checked out, and would give you a branch you
-   could push to. Do not run `just check` or `just verify`: CI runs the full
+1. Bring your own folder up to date with `main`:
+   `git fetch origin && git checkout --detach origin/main`. Then check out the
+   PR in a worktree of its own: `node engineering/agents/pr-checkout.ts <n>`.
+   Read and run the PR's files there, and run this repository's scripts and
+   commands from your own folder. Never check a PR out in your own folder:
+   sessions start there, and load the hook, settings, skills and `AGENTS.md`
+   from it, so a PR checked out there could run code with your token in the
+   next session ([agent-workflow.md](../agent-workflow.md#known-limitations)).
+   Do not run `just check` or `just verify`: CI runs the full
    gate on every push, and the ruleset will not merge until it passes. Read
    its result with `gh pr checks <n>`. A failed `verify` is a blocking
    finding; one still running does not hold up the review. Running a single
@@ -101,8 +108,8 @@ The verdict follows from the findings:
 ## Re-review
 
 1. List the threads: `node engineering/agents/review-threads.ts list <n>`.
-2. Check each fix in the code, not in the worker's reply. Check out the new
-   head detached and read CI's result, as in step 1 above. Run the
+2. Check each fix in the code, not in the worker's reply. Update your folder
+   and the PR's worktree, and read CI's result, as in step 1 above. Run the
    `code-review` skill again, as in step 2, for new problems the fixes
    introduced.
 3. Without asking, resolve each thread whose fix you checked, with a reply
@@ -113,6 +120,7 @@ The verdict follows from the findings:
 4. If that leaves nothing outstanding (every thread you opened is resolved,
    and you have no new findings), approve without asking:
    `gh pr review <n> --approve`. Tell the owner what you resolved, and stop.
+
 5. Otherwise, show the owner what you resolved, then each thread you would
    leave open with the reply you would post and why, and any new findings
    with their verdict. Wait for the owner's answer, then post what they
@@ -126,3 +134,5 @@ thread left open after a correct fix blocks the merge. Only you resolve your
 threads; the worker never does.
 
 When you have finished the round, tell the owner what you posted and stop.
+Once you have approved, remove the PR's worktree:
+`git worktree remove .claude/worktrees/review-pr-<n>`.

@@ -131,3 +131,13 @@ answered.
   introduced once the review stage has proven reliable.
 - The owner starts each role's session and passes work between them.
   Automating that hand-off has not been decided.
+- Anything the reviewer runs from a PR, such as a test that confirms a
+  finding, runs with the reviewer's token, and could approve the PR or push.
+  So the reviewer's own folder stays on `main` and each PR is checked out in
+  a worktree of its own
+  ([pr-checkout.ts](agents/pr-checkout.ts)): otherwise a PR could change the
+  hook, settings, skills or `AGENTS.md` that the next reviewer session loads,
+  and run its code before any review. Running PR code on purpose is still
+  possible. The damage is limited by the ruleset: an approval from the
+  account that last pushed does not count, and the owner's approval is
+  always needed.
