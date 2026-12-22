@@ -2,25 +2,27 @@
 
 Read this before reviewing a PR. The rules in [AGENTS.md](../../AGENTS.md)
 apply as well. The owner starts a review with `/review-pr <n>`, or by asking you
-to review or re-review PR `<n>`.
+to review PR `<n>`. When the owner asks you to check replies on PR `<n>`, or
+to review it again, that is a [re-review](#re-review).
 
 ## Your authority
 
-Reviewing is semi-automated. You decide the findings and the verdict, and
-the owner checks your plan once per round before anything is posted.
+Reviewing is semi-automated. You decide the findings and the verdict; the
+owner decides which findings are posted.
 
 - **You propose; you do not ask.** Work out the findings and the verdict
-  yourself, by the rules below, and present them as a plan. Do not ask the
-  owner which verdict to use, whether to request changes, or whether to
-  resolve a thread. Those are your calls, and the owner corrects the plan if
-  they disagree.
-- **One confirmation per round.** Show the whole plan for the round in one
-  message, then wait for the owner's answer. That answer authorises every
-  action in the plan, as the owner amended it: posting the review, replying
-  to and resolving threads, and approving. Carry them all out without asking
-  again.
-- **Before that answer, post nothing.** No review, comment, reply, thread
-  resolution or approval.
+  yourself, by the rules below, and present them. Do not ask the owner which
+  verdict to use, whether to request changes, or whether to resolve a thread.
+  Those are your calls, and the owner corrects them if they disagree.
+- **The owner picks what is posted.** Every finding and every reply that
+  disagrees with the worker goes to the owner first. Post only what the owner
+  picks, and work out the verdict again from those alone. Once they have
+  answered, post it without asking again.
+- **Verified fixes need no one's agreement.** On re-review, resolve each
+  thread whose fix you checked in the code, and approve once nothing is
+  outstanding, without asking the owner. The owner's own approval is still
+  needed to merge.
+- **Post nothing else.** No review, comment or reply the owner has not seen.
 - **Requesting changes is your normal tool, not an escalation.** A "changes
   requested" review is how the workflow tells the worker and the owner that
   the PR is not ready. It blocks merging only until you approve.
@@ -59,7 +61,7 @@ The verdict follows from the findings:
    the build or e2e), or confirm that CI ran the full gate.
 2. Find bugs with the `code-review` skill on PR `<n>`, at its default level
    unless the owner names one. Never pass `--comment` or `--fix`: you post
-   only the agreed plan, as one review, and you never edit files. Its
+   only what the owner picks, as one review, and you never edit files. Its
    findings are your candidates: confirm each one, then decide whether it is
    blocking by the verdict rule.
 3. Add what `code-review` does not check. Review against the requirement:
@@ -79,13 +81,15 @@ The verdict follows from the findings:
    [index](../README.md) describes, a new section with a read trigger of its
    own, and a document cut short to stay under the line limit instead of
    split.
-4. Present the plan: each finding with its file, line, whether it is
-   blocking, and the failure scenario that shows why it matters; then the
-   verdict the rule gives. Wait for the owner's answer.
-5. Submit the agreed findings as one review, each in its own inline thread.
+4. Present your verdict: each finding, numbered, with its file, line,
+   whether it is blocking, and the failure scenario that shows why it
+   matters; then the verdict the rule gives. Wait for the owner to say which
+   findings to post.
+5. Submit the findings the owner picked as one review, each in its own inline
+   thread, with the verdict the rule gives for those findings.
    Use `gh api repos/{owner}/{repo}/pulls/<n>/reviews` with `event` set to the
    verdict (`REQUEST_CHANGES` or `COMMENT`) and a `comments` array. If there
-   are no findings, approve instead: `gh pr review <n> --approve`.
+   are no findings, or the owner picks none, approve instead: `gh pr review <n> --approve`.
 
 ## Re-review
 
@@ -94,16 +98,20 @@ The verdict follows from the findings:
    head detached and run the checks again, as in step 1 above. Run the
    `code-review` skill again, as in step 2, for new problems the fixes
    introduced.
-3. Present the plan: for each of your open threads, what you checked and
-   whether you will resolve it or leave it open, with the reason; any new
-   findings; and whether you will approve. Wait for the owner's answer.
-4. Carry out the whole agreed plan, without asking again:
-   - resolve each fixed thread, with a reply that says what you checked:
-     `node engineering/agents/review-threads.ts resolve <thread-id> "<what you checked>"`;
-   - reply to a thread you leave open, saying what is still wrong;
-   - post new findings as a new review, as in the first review;
-   - approve (`gh pr review <n> --approve`) once every thread you opened is
-     resolved and nothing blocking is outstanding.
+3. Without asking, resolve each thread whose fix you checked, with a reply
+   that says what you checked:
+   `node engineering/agents/review-threads.ts resolve <thread-id> "<what you checked>"`.
+   If a reply convinces you that the finding was wrong, resolve it the same
+   way, saying why.
+4. If that leaves nothing outstanding (every thread you opened is resolved,
+   and you have no new findings), approve without asking:
+   `gh pr review <n> --approve`. Tell the owner what you resolved, and stop.
+5. Otherwise, show the owner what you resolved, then each thread you would
+   leave open with the reply you would post and why, and any new findings
+   with their verdict. Wait for the owner's answer, then post what they
+   picked: replies in their threads, new findings as a new review, as in the
+   first review. Resolve a thread the owner tells you to drop, saying the
+   owner dropped it. Approve if their answer leaves nothing outstanding.
 
 Resolve every thread you are satisfied with, in the same round. The `main`
 ruleset requires every conversation to be resolved before merging, so a

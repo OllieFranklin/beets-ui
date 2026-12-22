@@ -1,6 +1,6 @@
 ---
 name: review-pr
-description: Review or re-review a pull request as the reviewer. Use when the owner asks you to review, re-review or check a PR.
+description: Review or re-review a pull request as the reviewer. Use when the owner asks you to review a PR, re-review it, or check the replies on it.
 argument-hint: <PR number>
 ---
 

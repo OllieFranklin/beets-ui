@@ -41,7 +41,8 @@ PRs and review, but cannot administer the repository or bypass the ruleset.
    context, reviews the diff against the requirement. The PR description is
    the worker's own account of the change, so it is a set of claims to check,
    not the requirement. Reviewing is semi-automated, at the owner's request:
-   the reviewer drafts, and posts nothing to GitHub until the owner agrees.
+   the owner picks which findings are posted
+   ([who decides what](#who-decides-what-in-review)).
 5. **Merge.** The owner gives the second approval and squash-merges.
 
 ## What is enforced and what is convention
@@ -61,8 +62,9 @@ Enforced by the `main` ruleset and `.github/CODEOWNERS`:
 
 Conventions, which the platform does not enforce:
 
-- **The reviewer posts only what the owner agreed to.** This is set out in the
-  reviewer procedure.
+- **The reviewer posts only findings and disagreeing replies the owner
+  picked.** Resolving checked fixes and approving need no agreement. This is
+  set out in the reviewer procedure.
 - **Only the reviewer resolves its threads.** GitHub lets anyone with write
   access resolve any thread, but the audit trail shows which account did.
 - **The reviewer does not edit, commit, push or merge.** Classic tokens cannot
@@ -104,13 +106,18 @@ Conventions, which the platform does not enforce:
 
 ## Who decides what in review
 
-The reviewer applies the verdict rule in its procedure and proposes the
-verdict itself. The owner checks the reviewer's plan once per round, and that
-answer authorises everything in it: posting the review, resolving threads and
-approving. Asking for agreement step by step, with the verdict left to the
-owner, made the reviewer stop to ask whether to request changes or resolve
-each thread. Requesting review on GitHub does not start a review: the owner
-starts the reviewer's session.
+The reviewer works out the findings and the verdict itself, by the verdict
+rule in its procedure. The owner picks which findings, and which replies
+that disagree with the worker, are posted. On re-review the reviewer resolves
+threads whose fixes it has checked, and approves once nothing is
+outstanding, without asking: the owner's approval is still needed to merge,
+so this costs no control. Leaving the verdict and each step to the owner
+made the reviewer stop to ask whether to request changes or resolve each
+thread.
+
+Requesting review on GitHub does not start a review. The owner starts the
+reviewer's session, and tells it to check replies once the worker has
+answered.
 
 ## Known limitations
 
