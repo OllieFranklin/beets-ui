@@ -20,10 +20,3 @@ test("an unknown path shows the not-found page, also on reload", async ({ page }
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
 });
-
-test("an unknown API path is a JSON 404, not a page", async ({ request }) => {
-  const response = await request.get("/api/no-such-endpoint");
-
-  expect(response.status()).toBe(404);
-  expect(response.headers()["content-type"]).toBe("application/json");
-});

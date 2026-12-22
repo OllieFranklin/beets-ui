@@ -157,8 +157,12 @@ path is still a JSON 404 (`FrontendFiles` in `backend/src/beets_ui/main.py`).
 ## Screen widths
 
 Every screen works from a phone held upright to a desktop. Playwright runs
-every end-to-end test at two widths, as two projects in
+every browser test at two widths, as two projects in
 `e2e/playwright.config.ts`: `narrow` (360 pixels) and `wide` (1280 pixels).
+
+Tests that use only the API go in `e2e/tests/api/` and run once, in the `api`
+project. Width means nothing to them, and some change the server's state (an
+import), which a second run against the same server would conflict with.
 
 ## Screenshots
 

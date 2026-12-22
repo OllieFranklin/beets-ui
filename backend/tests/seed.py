@@ -11,7 +11,7 @@ folder; one that holds anything is kept.
 
 This lives under ``tests/`` because only the development and end-to-end
 stacks may seed: the production image contains ``backend/src`` alone, so it
-cannot. ``e2e/tests/library.spec.ts`` checks the same tracks through the API,
+cannot. ``e2e/tests/api/library.spec.ts`` checks the same tracks through the API,
 and imports one of the inbox's albums.
 See engineering/architecture.md#seeded-libraries.
 """

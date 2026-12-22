@@ -102,7 +102,7 @@ real data can be seen and tested with no setup.
   there is one way to build a library. Its schema is whatever the pinned
   Beets version writes ([beets.md](beets.md)); no database file is
   committed. `tests/test_seed.py` checks the library it builds, and
-  `e2e/tests/library.spec.ts` checks the same tracks through the API.
+  `e2e/tests/api/library.spec.ts` checks the same tracks through the API.
 - **The `seed` service** (profiles `dev` and `e2e`, `backend-dev` image)
   runs `python -m tests.seed /config` and exits. It writes `library.db`
   into the project's `seeded-config` volume only if there is none. Each run
@@ -129,11 +129,11 @@ real data can be seen and tested with no setup.
 - **End-to-end.** Each run's project has its own new `seeded-config` and
   `seeded-inbox` volumes, removed with the project afterwards, including on
   failure. `e2e-app` imports into the image's own `/music`.
-  `e2e/tests/library.spec.ts` imports an album and finds its tracks.
+  `e2e/tests/api/library.spec.ts` imports an album and finds its tracks.
   `e2e-app-mapped` runs the same image with `PUID` and `PGID`, on a copy of
   the library that `seed-mapped` gives to that user, importing into a new
   `mapped-music` volume. The `e2e` runner mounts both read-only, and
-  `e2e/tests/user-mapping.spec.ts` checks who owns what the import wrote
+  `e2e/tests/api/user-mapping.spec.ts` checks who owns what the import wrote
   ([production-image.md](production-image.md#startup)).
 - **Never in production.** Seeding code lives under `backend/tests/`, and the
   `prod` image contains only `backend/src`, so it cannot seed; the app itself
