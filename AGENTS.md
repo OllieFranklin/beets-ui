@@ -32,8 +32,9 @@ approval and squash-merges. Agents never merge. Why, and what is enforced:
 [engineering/agent-workflow.md](engineering/agent-workflow.md).
 
 Each role has its own GitHub account. Each agent works in its own folder,
-where that folder's `.claude/settings.local.json` sets the account. Find out
-which role you are from `gh api user --jq .login`. Other files name roles, not
+where that folder's `.claude/settings.local.json` sets the account. A note at
+session start tells you your role and which procedure to read first. Without
+it, run `gh api user --jq .login` and read on. Other files name roles, not
 accounts; this table is the only place that maps one to the other.
 
 | Role     | Account                 | Does                          |

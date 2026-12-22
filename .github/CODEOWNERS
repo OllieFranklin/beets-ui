@@ -11,6 +11,8 @@
 /CONSTITUTION.md          @OllieFranklin
 /AGENTS.md                @OllieFranklin
 /engineering/             @OllieFranklin
+/.claude/settings.json    @OllieFranklin
+/.claude/skills/          @OllieFranklin
 /.github/                 @OllieFranklin
 
 /justfile                 @OllieFranklin

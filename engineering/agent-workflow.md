@@ -94,6 +94,23 @@ Conventions, which the platform does not enforce:
   on. Rotate each token before it expires.
 - The reviewer's settings also deny the edit tools, `git commit`, `git push`,
   `git merge` and `gh pr merge`.
+- A `SessionStart` hook in `.claude/settings.json` runs
+  [session-role.ts](agents/session-role.ts), which tells each session its
+  role and the procedure to read before starting. Without it, agents
+  started work without checking their account. If the account has
+  no agent role, or `gh` fails, the note tells the session to post nothing.
+- `/review <n>` (`.claude/skills/review/`) starts a review. It only points to
+  the [reviewer procedure](agents/reviewer.md), which stays the one source.
+
+## Who decides what in review
+
+The reviewer applies the verdict rule in its procedure and proposes the
+verdict itself. The owner checks the reviewer's plan once per round, and that
+answer authorises everything in it: posting the review, resolving threads and
+approving. Asking for agreement step by step, with the verdict left to the
+owner, made the reviewer stop to ask whether to request changes or resolve
+each thread. Requesting review on GitHub does not start a review: the owner
+starts the reviewer's session.
 
 ## Known limitations
 
