@@ -8,7 +8,8 @@
 #         on the seeded demo library and inbox             (just dev)
 #   prod  the production image                             (just prod)
 #   e2e   production image on a freshly seeded library and
-#         inbox + Playwright, no host ports                (just test-e2e)
+#         inbox, also run with PUID and PGID, + Playwright,
+#         no host ports                                    (just test-e2e)
 
 x-app: &app
   build:
@@ -24,20 +25,32 @@ x-backend-dev-build: &backend-dev-build
 services:
   # Puts the demo library (backend/tests/seed.py) in this project's
   # seeded-config volume if it has no library yet, then exits. `just reseed`
-  # runs it with --replace. It then gives the volume to the prod image's user
-  # (uid 10001), so that e2e-app can write the library when it imports.
-  # Never part of the prod profile.
-  seed:
+  # runs it with --replace. It then gives the volume to SEED_OWNER, the prod
+  # image's user (uid 10001), so that e2e-app can write the library when it
+  # imports. Never part of the prod profile.
+  seed: &seed
     profiles: [dev, e2e]
     build: *backend-dev-build
     entrypoint:
       - sh
       - -c
-      - /opt/venv/bin/python -m tests.seed "$$@" && chown -R 10001:10001 /config
+      - /opt/venv/bin/python -m tests.seed "$$@" && chown -R "$$SEED_OWNER" /config
       - seed
     command: ["/config"]
+    environment:
+      SEED_OWNER: 10001:10001
     volumes:
       - seeded-config:/config
+
+  # The same demo library, in a volume of its own, given to the user that
+  # e2e-app-mapped runs as.
+  seed-mapped:
+    <<: *seed
+    profiles: [e2e]
+    environment:
+      SEED_OWNER: 1234:5678
+    volumes:
+      - mapped-config:/config
 
   # Generates the demo inbox's audio files (backend/tests/seed.py) in this
   # project's seeded-inbox volume if it is empty, then exits. The dev backend
@@ -115,6 +128,11 @@ services:
   app:
     <<: *app
     profiles: [prod]
+    # The user and group the app runs as (engineering/production-image.md).
+    # Passed on from the environment or .env, and unset when they are unset.
+    environment:
+      PUID:
+      PGID:
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-}:8000"
     volumes:
@@ -138,6 +156,27 @@ services:
       seed-inbox:
         condition: service_completed_successfully
 
+  # The same image run with PUID and PGID, on a library owned by that user.
+  # Its music folder is a new named volume, so the entry point gives it to
+  # that user. The e2e runner mounts both read-only to check who owns what an
+  # import writes.
+  e2e-app-mapped:
+    <<: *app
+    profiles: [e2e]
+    restart: "no"
+    environment:
+      PUID: "1234"
+      PGID: "5678"
+    volumes:
+      - mapped-config:/config
+      - mapped-music:/music
+      - seeded-inbox:/inbox:ro
+    depends_on:
+      seed-mapped:
+        condition: service_completed_successfully
+      seed-inbox:
+        condition: service_completed_successfully
+
   e2e:
     profiles: [e2e]
     build:
@@ -147,8 +186,14 @@ services:
     ipc: host # recommended by Playwright for Chromium in Docker
     environment:
       E2E_BASE_URL: http://e2e-app:8000
+      E2E_MAPPED_URL: http://e2e-app-mapped:8000
+    volumes:
+      - mapped-config:/mapped/config:ro
+      - mapped-music:/mapped/music:ro
     depends_on:
       e2e-app:
+        condition: service_healthy
+      e2e-app-mapped:
         condition: service_healthy
 
 # Named without a fixed `name:`, so Compose prefixes each with the project name.
@@ -159,3 +204,5 @@ volumes:
   seeded-config:
   seeded-inbox:
   dev-music:
+  mapped-config:
+  mapped-music:

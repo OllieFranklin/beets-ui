@@ -10,9 +10,10 @@ backend port is exposed separately.
 
 - One image: the `prod` target in `Dockerfile`. FastAPI serves the built Vite
   assets with `StaticFiles` alongside `/api`.
-- It runs as the non-root user `beets-ui` (uid 10001) and has a `HEALTHCHECK`
-  on `/api/health`. Uvicorn runs as PID 1 in exec form, so SIGTERM triggers a
-  graceful shutdown.
+- It runs the app as a non-root user, by default `beets-ui` (uid and gid
+  10001), or the user and group set by `PUID` and `PGID`
+  ([Startup](#startup)). It has a `HEALTHCHECK` on `/api/health`. Uvicorn
+  runs as PID 1, so SIGTERM triggers a graceful shutdown.
 - It is configured by environment variables only, and depends on no
   Compose-only services. Its data lives in mounted folders
   ([data-locations.md](data-locations.md)).
@@ -28,8 +29,49 @@ Consequences and limitations:
 
 Deferred until there is a requirement:
 
-- the image release workflow, registry, versioning and multi-arch builds;
-- PUID/PGID user mapping.
+- the image release workflow, registry, versioning and multi-arch builds.
+
+## Startup
+
+Operators run the image against their own folders, owned by their own user,
+which uid 10001 usually cannot write. `PUID` and `PGID` choose the user and
+group the app runs as, as in most self-hosted media images, so operators
+neither change who owns their folders nor work out `docker run --user`.
+
+- The image starts as root, and its entry point,
+  `backend/docker-entrypoint.sh`, is the only code that runs as root. It
+  reads `PUID` and `PGID`, each defaulting to the `beets-ui` user's id when
+  unset or empty, and refuses to start, naming the variable, unless each is a
+  whole number from 1 to 2147483647. 0 is refused, so the app never runs as
+  root.
+- It gives a data area's top folder to that user and group only when the
+  folder is exactly as a new named volume starts: empty and owned by the
+  `beets-ui` user. It never changes anything inside a data area
+  ([data-locations.md](data-locations.md)).
+- It logs the uid and gid, then `exec`s `setpriv` with those ids and no
+  supplementary groups, which `exec`s Uvicorn. Uvicorn therefore replaces
+  both as PID 1 and receives SIGTERM from `docker stop`.
+- Started as a non-root user (`docker run --user`, or a platform that sets
+  the user), it cannot switch user, so it runs the app as that user, and
+  logs a warning if `PUID` or `PGID` is set.
+- The entry point is a POSIX shell script because it only switches user:
+  `setpriv` is in Debian's essential `util-linux`, so it needs no new
+  package. It lives under `backend/` because `.dockerignore` admits only
+  `backend/`, `frontend/` and `e2e/` to the build.
+- `just test-image` runs `e2e/image/entrypoint.test.ts` against the built
+  image: who the app runs as, each refusal, `--user`, a graceful
+  `docker stop`, and which folders change owner.
+  `e2e/tests/user-mapping.spec.ts` imports through an app run with `PUID`
+  and `PGID`, and checks that the user owns the files written.
+
+Consequences and limitations:
+
+- `docker exec` and the healthcheck run as root by default, since the image's
+  user is root. Pass `--user` to `docker exec` to act as the app.
+- The script has no linter in the toolchain; the tests above are its only
+  check.
+- `HOME` is root's (`/root`), which the app cannot read. Neither beets-ui nor
+  its Beets configuration uses it ([beets.md](beets.md#configuration)).
 
 ## Image size
 

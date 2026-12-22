@@ -109,6 +109,13 @@ audit:
 build:
     docker compose --profile prod build app
 
+# Tests of the production image's containers: the user the app runs as
+# (PUID, PGID), startup refusals, graceful shutdown and the data areas' owners.
+# Runs containers from this instance's image with no published ports, and
+# removes them and their volumes afterwards.
+test-image: build
+    node --test "e2e/image/*.test.ts"
+
 # Browser acceptance tests against the production image, on a freshly seeded
 # library, in a throwaway Compose project with no published ports. Safe
 # alongside running instances. Its containers, network, images and volumes
@@ -149,4 +156,4 @@ check-suppressions:
 check: lint check-suppressions typecheck test check-api check-agent-docs
 
 # Everything CI runs. Run before submitting changes.
-verify: format-check check audit build test-e2e
+verify: format-check check audit build test-image test-e2e

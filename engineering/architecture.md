@@ -127,6 +127,11 @@ real data can be seen and tested with no setup.
   `seeded-inbox` volumes, removed with the project afterwards, including on
   failure. `e2e-app` imports into the image's own `/music`.
   `e2e/tests/library.spec.ts` imports an album and finds its tracks.
+  `e2e-app-mapped` runs the same image with `PUID` and `PGID`, on a copy of
+  the library that `seed-mapped` gives to that user, importing into a new
+  `mapped-music` volume. The `e2e` runner mounts both read-only, and
+  `e2e/tests/user-mapping.spec.ts` checks who owns what the import wrote
+  ([production-image.md](production-image.md#startup)).
 - **Never in production.** Seeding code lives under `backend/tests/`, and the
   `prod` image contains only `backend/src`, so it cannot seed; the app itself
   never creates a library ([data-locations.md](data-locations.md)). The
@@ -137,9 +142,10 @@ real data can be seen and tested with no setup.
 Consequences and limitations:
 
 - The seeded library is written by root in the `backend-dev` image. The
-  `seed` service then gives the `seeded-config` volume to the `prod` image's
-  user (uid 10001, `chown -R`), so `e2e-app` can write the library and its
-  journal. That uid is repeated in `compose.yaml` and `Dockerfile`.
+  `seed` service then gives the `seeded-config` volume to `SEED_OWNER`, the
+  `prod` image's user (uid 10001, `chown -R`), so `e2e-app` can write the
+  library and its journal. That uid is repeated in `compose.yaml` and
+  `Dockerfile`; `seed-mapped` repeats `e2e-app-mapped`'s `PUID` and `PGID`.
 - `just dev` relies on `docker compose up --wait` accepting the exited
   `seed` container as a `service_completed_successfully` dependency.
   Compose v2.40.3 does; some Compose releases have made `--wait` fail on a
