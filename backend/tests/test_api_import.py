@@ -28,8 +28,8 @@ from beets_ui.locations import Locations
 from beets_ui.main import create_app
 from tests.inbox_builder import InboxFile, build_inbox
 from tests.library_builder import TrackSpec, build_library
+from tests.permissions import read_only
 from tests.seed import AGAETIS_BYRJUN, DUMMY, INBOX_FILES, PASTEL_BLUES, WHITE_ALBUM
-from tests.test_api_tracks import read_only
 
 type _MaybeStatus = ImportStatus | None
 _Status = TypeAdapter[_MaybeStatus](_MaybeStatus)
