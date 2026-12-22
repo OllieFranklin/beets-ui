@@ -3,6 +3,7 @@ import type { Space } from "./tokens";
 
 // Children in a row that wraps onto more lines when it runs out of width.
 const { gap = "sm" } = defineProps<{ gap?: Space }>();
+defineSlots<{ default: () => unknown }>();
 
 const gapClasses = {
   xs: "gap-xs",

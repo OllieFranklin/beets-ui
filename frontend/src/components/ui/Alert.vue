@@ -4,6 +4,7 @@
 type Tone = "info" | "success" | "warning" | "danger";
 
 const { tone } = defineProps<{ tone: Tone }>();
+defineSlots<{ default: () => unknown }>();
 
 const toneClasses = {
   info: "border-accent",

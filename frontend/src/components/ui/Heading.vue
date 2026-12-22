@@ -3,6 +3,7 @@
 type Level = 1 | 2 | 3;
 
 const { level } = defineProps<{ level: Level }>();
+defineSlots<{ default: () => unknown }>();
 
 const levelClasses = {
   1: "text-lg font-bold",

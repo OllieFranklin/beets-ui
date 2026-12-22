@@ -11,6 +11,7 @@ const {
   tone = "default",
   status,
 } = defineProps<{ size?: TextSize; weight?: Weight; tone?: Tone; status?: boolean }>();
+defineSlots<{ default: () => unknown }>();
 
 const sizeClasses = {
   sm: "text-sm",

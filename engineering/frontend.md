@@ -72,15 +72,19 @@ the kit going around it are protected, because they are in `eslint.config.ts`.
 | `Alert`       | A message with a `tone`; `danger` has role `alert`, the others role `status` |
 | `TokenSample` | Shows one token, for the kit page only                                       |
 
-Conventions, checked in review:
+How a kit component is written. Lint enforces the first three; review checks
+the rest.
 
-- **Every prop that picks a style is a union of names,** such as
-  `gap?: Space`, never a free string, so a value outside the set fails the
-  type check.
-- **Variant maps are named `…Classes`** and written with
-  `satisfies Record<Variant, string>`. The lint rules check class strings
-  only in templates and in variables with such a name, so a map named
-  `tones` would escape them.
+- **Every prop is a TypeScript type** (`vue/define-props-declaration`), and
+  a prop that picks a style is a union of names, such as `gap?: Space`, so a
+  value outside the set fails the type check.
+- **Classes come from literals or `…Classes` variables.** A variant map is a
+  `…Classes` object, written with `satisfies Record<Variant, string>`; a
+  class chosen in code is a `…Classes` arrow function or computed value.
+  Lint checks the strings in exactly these places, and a `:class` value from
+  anywhere else is rejected (see [Rules](#rules)).
+- **Slots are declared** with `defineSlots` (`vue/require-explicit-slots`),
+  so a caller's use of them is type-checked.
 - **Narrow screen first.** Only the kit responds to screen size, because
   pages can't use classes. `Cluster` wraps and `Page` sets the width and
   padding, so a page built from the kit works at every width without doing
@@ -95,25 +99,61 @@ element outside the kit in `eslint.config.ts`.
 
 In `eslint.config.ts`, and tested in
 [frontend/src/kit-rules.test.ts](../frontend/src/kit-rules.test.ts), which
-lints sample source text through ESLint's API:
+lints sample source text through ESLint's API.
 
-| Rule                                                                      | Where           | Defect it prevents                                                                                |
-| ------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------- |
-| better-tailwindcss `no-unknown-classes`, with `theme.css` as entry point  | everywhere      | a value outside the tokens (`p-4`, `bg-red-500`), an unknown breakpoint (`lg:`), a misspelt class |
-| better-tailwindcss `no-restricted-classes`: `[` and `(`                   | everywhere      | arbitrary values (`p-[13px]`, `p-(--x)`), which Tailwind generates whatever the theme says        |
-| `vue/no-restricted-block`: `<style>`                                      | everywhere      | CSS that bypasses the tokens                                                                      |
-| `vue/no-restricted-static-attribute`, `vue/no-restricted-v-bind`: `style` | everywhere      | inline styles that bypass the tokens                                                              |
-| `vue/no-restricted-static-attribute`, `vue/no-restricted-v-bind`: `class` | outside the kit | a page styling itself, or overriding a kit component's classes through its root element           |
-| `vue/no-restricted-html-elements`: `h1`–`h6`, `p`, `main`                 | outside the kit | a raw element styled differently from the kit component that wraps it                             |
+Which classes exist, everywhere in `frontend/src/`:
 
-Besides templates, better-tailwindcss checks the strings in any variable whose
-name ends in `Classes` (its `selectors` setting). Class strings elsewhere in a
-script are not checked; the naming convention for variant maps covers that,
-and review checks it.
+| Rule                                                                     | Defect it prevents                                                                                |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| better-tailwindcss `no-unknown-classes`, with `theme.css` as entry point | a value outside the tokens (`p-4`, `bg-red-500`), an unknown breakpoint (`lg:`), a misspelt class |
+| better-tailwindcss `no-restricted-classes`: `[` and `(`                  | arbitrary values (`p-[13px]`, `p-(--x)`), which Tailwind generates whatever the theme says        |
+| better-tailwindcss `no-restricted-classes`: `!`                          | important (`p-md!`), which overrides other classes instead of changing the kit                    |
+| better-tailwindcss `no-concatenated-classes`                             | a class built from pieces (`` `w-${size}` ``), which is never checked, and never generated        |
+| better-tailwindcss `no-conflicting-classes`                              | two classes setting one property (`p-md p-lg`): CSS order decides, not the order written          |
+| better-tailwindcss `no-duplicate-classes`, `no-deprecated-classes`       | dead classes, and classes a Tailwind upgrade removes                                              |
+
+Where a class can come from, everywhere in `frontend/src/`:
+
+| Rule                                                                      | Defect it prevents                                                                     |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| better-tailwindcss `selectors`: `…Classes` variables, including returns   | class strings in script that would otherwise go unchecked                              |
+| `vue/no-restricted-syntax`: `:class` from a call or a non-`…Classes` name | a bound class whose strings lint never sees (`:class="pick(size)"`, `:class="picked"`) |
+| `no-restricted-syntax`: `function xClasses()`                             | the same, through a function declaration, which the `selectors` setting doesn't match  |
+| `no-restricted-imports`: `h`, `createVNode`, `render` from `vue`          | elements, classes and styles created in a render function, which no template rule sees |
+| `vue/no-restricted-block`: `<style>`                                      | CSS that bypasses the tokens                                                           |
+| `vue/no-restricted-static-attribute`, `vue/no-restricted-v-bind`: `style` | inline styles that bypass the tokens                                                   |
+| `vue/no-restricted-v-bind`: `v-bind="{ … }"`                              | a class or style passed in an object, which no attribute rule sees                     |
+
+Outside the kit:
+
+| Rule                                                                      | Defect it prevents                                                                      |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `vue/no-restricted-static-attribute`, `vue/no-restricted-v-bind`: `class` | a page styling itself, or overriding a kit component's classes through its root element |
+| `vue/no-restricted-html-elements`: `h1`–`h6`, `p`, `main`                 | a raw element styled differently from the kit component that wraps it                   |
+| `vue/no-restricted-html-elements`: `component`                            | a dynamic component rendering a raw element (`<component :is="'h1'">`)                  |
+
+Also on for the frontend: `vue/no-deprecated-html-elements`, and the kit
+conventions above (`vue/define-props-declaration`,
+`vue/require-explicit-slots`).
 
 The plugin disables itself, with only a console warning, if it can't find
 Tailwind. Its `cwd` setting points at `frontend/`, where Tailwind is installed,
 and `kit-rules.test.ts` fails if the rules stop reporting.
+
+The plugin reads every string literal in a `:class` value as a class, so an
+index must be a prop or variable (`sizeClasses[size]`), not a literal
+(`sizeClasses['sm']`, reported as the unknown class `sm`).
+
+Considered and left off:
+
+| Rule                                                                                                                                                                                                               | Reason                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| better-tailwindcss `enforce-consistent-class-order`, `enforce-consistent-line-wrapping`, `no-unnecessary-whitespace`, `enforce-consistent-variant-order`, `enforce-shorthand-classes`, `enforce-canonical-classes` | how a class list is written, not what it does: style (constitution §7). Prettier owns formatting.        |
+| better-tailwindcss `enforce-consistent-important-position`, `enforce-consistent-variable-syntax`                                                                                                                   | important and `(--x)` values are banned outright                                                         |
+| better-tailwindcss `enforce-logical-properties`                                                                                                                                                                    | matters for right-to-left languages, which aren't planned                                                |
+| better-tailwindcss `enforce-baseline`                                                                                                                                                                              | needs a declared set of supported browsers, which the project doesn't have yet. Reconsider when it does. |
+| `vue/no-duplicate-class-names`, `vue/no-static-inline-styles`, `vue/no-restricted-class`                                                                                                                           | covered by `no-duplicate-classes`, the `style` ban and `no-unknown-classes`                              |
+| `vue/prefer-separate-static-class`, `vue/no-multiple-objects-in-class`                                                                                                                                             | style                                                                                                    |
 
 Limits:
 

@@ -3,6 +3,7 @@ import Heading from "./Heading.vue";
 
 // One per route: the page's title, and the width its content may take.
 defineProps<{ title: string }>();
+defineSlots<{ default: () => unknown }>();
 </script>
 
 <template>

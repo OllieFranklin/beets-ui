@@ -51,6 +51,17 @@ describe("in the kit", () => {
     ],
     ["a style attribute", `<div style="padding: 3px" />`, "vue/no-restricted-static-attribute"],
     ["a style binding", `<div :style="{ padding: '3px' }" />`, "vue/no-restricted-v-bind"],
+    ["an important modifier", `<div class="p-md!" />`, "better-tailwindcss/no-restricted-classes"],
+    [
+      "conflicting classes",
+      `<div class="p-md p-lg" />`,
+      "better-tailwindcss/no-conflicting-classes",
+    ],
+    ["a duplicate class", `<div class="p-md p-md" />`, "better-tailwindcss/no-duplicate-classes"],
+    ["a deprecated class", `<div class="flex-grow" />`, "better-tailwindcss/no-deprecated-classes"],
+    ["an object v-bind", `<div v-bind="{ class: 'p-4' }" />`, "vue/no-restricted-v-bind"],
+    ["a deprecated element", `<center />`, "vue/no-deprecated-html-elements"],
+    ["an undeclared slot", `<div><slot /></div>`, "vue/require-explicit-slots"],
   ])("reports %s", async (_case, template, rule) => {
     expect(await ruleIds(kitFile, component(template))).toContain(rule);
   });
@@ -70,13 +81,104 @@ const toneClasses = { calm: "bg-accent", loud: "bg-red-500" } satisfies Record<s
     expect(await ruleIds(kitFile, source)).toContain("vue/no-restricted-block");
   });
 
+  it.each([
+    ["a runtime prop declaration", `defineProps({ gap: String });`, "vue/define-props-declaration"],
+    [
+      "a render function",
+      `import { h } from "vue";\nconst Big = () => h("h1", { class: "p-4" });`,
+      "no-restricted-imports",
+    ],
+  ])("reports %s", async (_case, script, rule) => {
+    expect(await ruleIds(kitFile, component("<div />", script))).toContain(rule);
+  });
+
   it("accepts token classes, a breakpoint and a variant map", async () => {
     const script = `
 defineProps<{ gap: "sm" | "md" }>();
+defineSlots<{ default: () => unknown }>();
 const gapClasses = { sm: "gap-sm", md: "gap-md" } satisfies Record<string, string>;`;
     const template = `<div class="flex bg-surface-raised p-md wide:p-xl" :class="gapClasses[gap]"><h2 class="text-lg font-bold"><slot /></h2></div>`;
 
     expect(await ruleIds(kitFile, component(template, script))).toEqual([]);
+  });
+});
+
+// Lint checks class strings only in templates and in `…Classes` variables, so
+// a bound class may come only from those.
+describe("where a bound class comes from", () => {
+  const props = `const { size = "md", on = false } = defineProps<{ size?: "sm" | "md"; on?: boolean }>();`;
+
+  it.each([
+    ["a template literal", "", "`w-${size}`", "better-tailwindcss/no-concatenated-classes"],
+    ["concatenation", "", "'w-' + size", "better-tailwindcss/no-concatenated-classes"],
+    [
+      "a template literal in a …Classes map",
+      "const sizeClasses = { sm: `w-${size}`, md: 'w-md' };",
+      "sizeClasses[size]",
+      "better-tailwindcss/no-concatenated-classes",
+    ],
+    [
+      "a bad class returned by a …Classes function",
+      "const sizeClasses = (s: string) => (s === 'sm' ? 'w-big' : 'w-md');",
+      "sizeClasses(size)",
+      "better-tailwindcss/no-unknown-classes",
+    ],
+    [
+      "a function declaration named …Classes",
+      "function sizeClasses(s: string): string { return s === 'sm' ? 'w-big' : 'w-md'; }",
+      "sizeClasses(size)",
+      "no-restricted-syntax",
+    ],
+    [
+      "a function call",
+      "function pick(s: string): string { return s; }",
+      "pick(size)",
+      "vue/no-restricted-syntax",
+    ],
+    ["a plain variable", "const picked = 'w-md';", "picked", "vue/no-restricted-syntax"],
+    [
+      "a plain variable in an array",
+      "const picked = 'w-md';",
+      "['flex', picked]",
+      "vue/no-restricted-syntax",
+    ],
+    [
+      "a plain variable in a conditional",
+      "const picked = 'w-md';",
+      "on ? picked : 'w-sm'",
+      "vue/no-restricted-syntax",
+    ],
+    [
+      "a lookup in a map not named …Classes",
+      "const sizes = { sm: 'w-sm', md: 'w-md' };",
+      "sizes[size]",
+      "vue/no-restricted-syntax",
+    ],
+  ])("reports %s", async (_case, script, binding, rule) => {
+    const source = component(`<div :class="${binding}" />`, `${props}\n${script}`);
+
+    expect(await ruleIds(kitFile, source)).toContain(rule);
+  });
+
+  it("accepts literals, conditions and lookups in …Classes variables", async () => {
+    const script = `${props}
+const sizeClasses = { sm: "w-sm", md: "w-md" };
+const kindClasses = { sm: "bg-accent", md: "bg-danger" };
+const pickedClasses = computed(() => (on ? "p-md" : "p-sm"));`;
+    const bindings = [
+      "sizeClasses[size]",
+      "[sizeClasses[size], pickedClasses]",
+      "on ? 'bg-accent' : 'bg-surface'",
+      "{ 'font-bold': on }",
+      "[kindClasses[size], on && 'text-sm']",
+    ];
+    const template = bindings.map((binding) => `<div :class="${binding}" />`).join("\n  ");
+    const source = component(
+      `<div>\n  ${template}\n</div>`,
+      `import { computed } from "vue";\n${script}`,
+    );
+
+    expect(await ruleIds(kitFile, source)).toEqual([]);
   });
 });
 
@@ -94,6 +196,12 @@ describe("outside the kit", () => {
     ["a raw h4", `<h4>Hi</h4>`, "vue/no-restricted-html-elements"],
     ["a raw p", `<p>Hi</p>`, "vue/no-restricted-html-elements"],
     ["a raw main", `<main>Hi</main>`, "vue/no-restricted-html-elements"],
+    [
+      "a dynamic component",
+      `<component :is="'h1'">Hi</component>`,
+      "vue/no-restricted-html-elements",
+    ],
+    ["an object v-bind", `<Text v-bind="{ class: 'p-md' }">Hi</Text>`, "vue/no-restricted-v-bind"],
   ])("reports %s", async (_case, template, rule) => {
     const source = component(template, `import Text from "../components/ui/Text.vue";`);
 

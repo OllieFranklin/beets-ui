@@ -15,6 +15,29 @@ const styleAttribute = [{ key: "style", message: styleMessage }];
 const styleBinding = [{ argument: "style", message: styleMessage }];
 const classAttribute = [{ key: "class", message: classMessage }];
 const classBinding = [{ argument: "class", message: classMessage }];
+// `v-bind="{ class: … }"` passes classes and styles that no rule sees.
+const objectBinding = [
+  { argument: null, message: "Bind each attribute by name, so the class and style rules see it." },
+];
+
+// Where a template's `:class` value may not come from: a function call, or a
+// variable whose name doesn't end in `Classes`, in any position that becomes
+// the class. Indexes and conditions (`sizeClasses[size]`, `ok ? … : …`) are
+// fine. Tested in frontend/src/kit-rules.test.ts.
+const classValue = "VAttribute[directive=true][key.name.name='bind'][key.argument.name='class']";
+const notClasses = "[name!=/Classes$/]";
+const uncheckedClassMessage =
+  "Bind classes from a literal or a `…Classes` variable, whose strings lint checks.";
+const uncheckedClassSources = [
+  `${classValue} CallExpression[callee.name!=/Classes$/]`,
+  `${classValue} > VExpressionContainer > Identifier${notClasses}`,
+  `${classValue} ArrayExpression > Identifier${notClasses}`,
+  `${classValue} ConditionalExpression > Identifier.consequent${notClasses}`,
+  `${classValue} ConditionalExpression > Identifier.alternate${notClasses}`,
+  `${classValue} LogicalExpression > Identifier.right${notClasses}`,
+  `${classValue} > VExpressionContainer > MemberExpression > Identifier.object${notClasses}`,
+  `${classValue} ArrayExpression > MemberExpression > Identifier.object${notClasses}`,
+].map((selector) => ({ selector, message: uncheckedClassMessage }));
 
 export default defineConfig(
   {
@@ -148,13 +171,21 @@ export default defineConfig(
         cwd: "frontend",
         entryPoint: "src/theme.css",
         // Besides templates, class strings are checked in any variable whose
-        // name ends in `Classes`: the kit's variant maps.
+        // name ends in `Classes`: the kit's variant maps, and functions or
+        // computed values that return a class.
         selectors: {
           extends: [
             {
               kind: "variable",
               name: "^.*Classes$",
-              match: [{ type: "strings" }, { type: "objectValues" }],
+              match: [
+                { type: "strings" },
+                { type: "objectValues" },
+                {
+                  type: "anonymousFunctionReturn",
+                  match: [{ type: "strings" }, { type: "objectValues" }],
+                },
+              ],
             },
           ],
         },
@@ -163,6 +194,14 @@ export default defineConfig(
     rules: {
       // Only classes that the tokens or Tailwind's own utilities define.
       "better-tailwindcss/no-unknown-classes": "error",
+      // A class built from pieces (`w-${size}`) is never seen whole, so it
+      // is neither checked nor generated.
+      "better-tailwindcss/no-concatenated-classes": "error",
+      // Two classes that set the same property: which wins depends on CSS
+      // order, not on the order written.
+      "better-tailwindcss/no-conflicting-classes": "error",
+      "better-tailwindcss/no-duplicate-classes": "error",
+      "better-tailwindcss/no-deprecated-classes": "error",
       // Arbitrary values (`p-[13px]`) and CSS-variable values (`p-(--x)`)
       // are generated whatever the theme says, so they are banned here.
       "better-tailwindcss/no-restricted-classes": [
@@ -177,6 +216,10 @@ export default defineConfig(
               pattern: String.raw`\(`,
               message: "CSS-variable values bypass the tokens in theme.css. Use a token class.",
             },
+            {
+              pattern: "!",
+              message: "Important (`p-md!`) overrides other classes. Change the kit instead.",
+            },
           ],
         },
       ],
@@ -185,7 +228,48 @@ export default defineConfig(
         { element: "style", message: "Style with token classes in the kit, not with CSS." },
       ],
       "vue/no-restricted-static-attribute": ["error", ...styleAttribute],
-      "vue/no-restricted-v-bind": ["error", ...styleBinding],
+      "vue/no-restricted-v-bind": ["error", ...styleBinding, ...objectBinding],
+      // A class bound in a template comes from a literal or a `…Classes`
+      // variable, never from a function or another variable, whose strings
+      // the class rules above can't see.
+      "vue/no-restricted-syntax": ["error", ...uncheckedClassSources],
+      // Render functions create elements, classes and styles that no
+      // template rule sees.
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "vue",
+              importNames: ["h", "createVNode", "render"],
+              message: "Build elements in templates, from the kit.",
+            },
+          ],
+        },
+      ],
+      // Every prop is a TypeScript type, so a style prop can be a union of
+      // token names; a runtime declaration (`gap: String`) takes any string.
+      "vue/define-props-declaration": ["error", "type-based"],
+      // Slots are declared with defineSlots, so their use is type-checked.
+      "vue/require-explicit-slots": "error",
+      "vue/no-deprecated-html-elements": "error",
+    },
+  },
+  {
+    // better-tailwindcss checks what a `…Classes` variable returns, but not a
+    // function declaration of that name. Test files keep their own
+    // no-restricted-syntax rule (above), so they are left out here.
+    files: ["frontend/src/**/*.ts", "frontend/src/**/*.vue"],
+    ignores: ["**/*.test.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "FunctionDeclaration[id.name=/Classes$/]",
+          message:
+            "Write a `…Classes` function as `const xClasses = (…) => …`, so lint checks the classes it returns.",
+        },
+      ],
     },
   },
   {
@@ -203,7 +287,7 @@ export default defineConfig(
     ignores: ["frontend/src/components/ui/**"],
     rules: {
       "vue/no-restricted-static-attribute": ["error", ...styleAttribute, ...classAttribute],
-      "vue/no-restricted-v-bind": ["error", ...styleBinding, ...classBinding],
+      "vue/no-restricted-v-bind": ["error", ...styleBinding, ...objectBinding, ...classBinding],
       "vue/no-restricted-html-elements": [
         "error",
         {
@@ -212,6 +296,10 @@ export default defineConfig(
         },
         { element: ["p"], message: "Use the kit's Text." },
         { element: ["main"], message: "Use the kit's Page." },
+        {
+          element: ["component"],
+          message: "A dynamic component can render any raw element. Use the kit.",
+        },
       ],
     },
   },

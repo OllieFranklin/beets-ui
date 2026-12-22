@@ -3,6 +3,7 @@ import type { Space } from "./tokens";
 
 // Children in a column.
 const { gap = "md" } = defineProps<{ gap?: Space }>();
+defineSlots<{ default: () => unknown }>();
 
 const gapClasses = {
   xs: "gap-xs",
