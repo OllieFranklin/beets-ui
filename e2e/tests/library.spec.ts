@@ -1,7 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-// The demo library defined in backend/tests/seed.py, which `just test-e2e`
-// seeds into a fresh volume for each run.
+// The demo library and inbox defined in backend/tests/seed.py, which
+// `just test-e2e` seeds into fresh volumes for each run. The inbox is mounted
+// read-only.
+//
+// The tests in this file run in order, in one worker: the import adds tracks
+// to the library the first test reads.
 const SEEDED_TRACKS = [
   { id: 1, title: "Airbag", artist: "Radiohead", album: "OK Computer", length: 284 },
   { id: 2, title: "Paranoid Android", artist: "Radiohead", album: "OK Computer", length: 383 },
@@ -12,10 +16,45 @@ const SEEDED_TRACKS = [
   { id: 7, title: "Hey Jude", artist: "The Beatles", album: null, length: 431 },
 ];
 
+const INBOX_ALBUM = "Nina Simone - Pastel Blues";
+
 test("the API serves the seeded library's tracks", async ({ request }) => {
   const response = await request.get("/api/tracks");
 
   expect(response.status()).toBe(200);
   const tracks: unknown = await response.json();
   expect(tracks).toEqual(SEEDED_TRACKS);
+});
+
+test("an inbox album imported through the API joins the library", async ({ request }) => {
+  const started = await request.post("/api/import", { data: { folder: INBOX_ALBUM } });
+  expect(started.status()).toBe(202);
+
+  await expect
+    .poll(async () => {
+      const status: unknown = await (await request.get("/api/import")).json();
+      return status;
+    })
+    .toMatchObject({
+      status: "finished",
+      folder: INBOX_ALBUM,
+      albums: [{ result: "imported", folders: [INBOX_ALBUM], track_count: 2 }],
+    });
+
+  const response = await request.get("/api/tracks");
+  expect(response.status()).toBe(200);
+  const tracks: unknown = await response.json();
+  expect(tracks).toEqual([
+    ...SEEDED_TRACKS,
+    expect.objectContaining({
+      title: "Be My Husband",
+      artist: "Nina Simone",
+      album: "Pastel Blues",
+    }),
+    expect.objectContaining({
+      title: "Nobody Knows You When You're Down and Out",
+      artist: "Nina Simone",
+      album: "Pastel Blues",
+    }),
+  ]);
 });

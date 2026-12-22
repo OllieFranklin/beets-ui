@@ -4,16 +4,23 @@ import logging
 import os
 from contextlib import asynccontextmanager
 from importlib.metadata import version
-from typing import Literal
+from typing import ClassVar, Literal
 lazy from collections.abc import AsyncGenerator
 lazy from pathlib import Path
 
 from fastapi import FastAPI, status
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from beets_ui.library import (
+    Importer,
+    ImportFolderNotFoundError,
+    ImportRefusedError,
+    ImportRunning,
+    ImportRunningError,
+    ImportStatus,
+    InvalidImportFolderError,
     InvalidTrackError,
     LibraryBackupError,
     LibraryError,
@@ -29,7 +36,9 @@ from beets_ui.library import (
 )
 from beets_ui.locations import (
     CONFIG_DIR_VARIABLE,
+    INBOX_DIR_VARIABLE,
     LIBRARY_DATABASE,
+    MUSIC_DIR_VARIABLE,
     Locations,
     path_from_environment,
 )
@@ -49,6 +58,15 @@ UnavailableReason = Literal[
     "library_migration_failed",
     "library_unreadable",
 ]
+
+AreaUnavailableReason = Literal[
+    "music_dir_not_configured",
+    "music_dir_not_found",
+    "inbox_dir_not_configured",
+    "inbox_dir_not_found",
+]
+
+ImportRefusal = Literal["invalid_folder", "folder_not_found", "import_running"]
 
 type StartupFailure = LibraryMigrationUnsupportedError | LibraryBackupError | LibraryMigrationError
 
@@ -81,9 +99,46 @@ class InvalidLibraryData(BaseModel):
     field: str | None
 
 
+class ImportUnavailable(BaseModel):
+    """An import cannot start: a data area or the library is unavailable.
+    Nothing was written.
+
+    Messages never include a host path; it is logged on the server.
+    """
+
+    error: UnavailableReason | AreaUnavailableReason
+    message: str
+
+
+class ImportRefused(BaseModel):
+    """An import was not started. Nothing was written."""
+
+    error: ImportRefusal
+    message: str
+
+
+class ImportRequest(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, extra="forbid")
+
+    folder: str = Field(
+        description="The folder to import, relative to the inbox. Every album Beets finds "
+        + "in it, and in the folders below it, is imported."
+    )
+
+
 def _unavailable(error: UnavailableReason, message: str) -> JSONResponse:
     body = LibraryUnavailable(error=error, message=message)
     return JSONResponse(body.model_dump(), status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+
+def _area_unavailable(error: AreaUnavailableReason, message: str) -> JSONResponse:
+    body = ImportUnavailable(error=error, message=message)
+    return JSONResponse(body.model_dump(), status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+
+def _refused(error: ImportRefusal, message: str, status_code: int) -> JSONResponse:
+    body = ImportRefused(error=error, message=message)
+    return JSONResponse(body.model_dump(), status_code=status_code)
 
 
 def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
@@ -98,6 +153,7 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
     reported by library endpoints until the app is restarted.
     """
     startup_failure: StartupFailure | None = None
+    importer = Importer()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
@@ -120,6 +176,78 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
         },
     )
     def tracks() -> list[Track] | JSONResponse:
+        database = _library_database("GET /api/tracks")
+        if isinstance(database, JSONResponse):
+            return database
+        try:
+            with open_library(database) as library:
+                return library.tracks()
+        except LibraryError as error:
+            # The full message, including the path, stays in the server log.
+            logger.warning("GET /api/tracks: %s", error)
+            return _library_error_response(error)
+
+    @app.post(
+        "/api/import",
+        status_code=status.HTTP_202_ACCEPTED,
+        response_model=ImportRunning,
+        responses={
+            status.HTTP_400_BAD_REQUEST: {"model": ImportRefused},
+            status.HTTP_404_NOT_FOUND: {"model": ImportRefused},
+            status.HTTP_409_CONFLICT: {"model": ImportRefused},
+            status.HTTP_503_SERVICE_UNAVAILABLE: {"model": ImportUnavailable},
+        },
+    )
+    def start_import(request: ImportRequest) -> ImportRunning | JSONResponse:
+        """Start importing a folder of the inbox, with its files' own tags, as
+        ``beet import -A`` would. Returns at once; ``GET /api/import`` follows it.
+        """
+        database = _library_database("POST /api/import")
+        if isinstance(database, JSONResponse):
+            return database
+        music_dir = locations.music_dir
+        if music_dir is None:
+            return _area_unavailable(
+                "music_dir_not_configured",
+                f"No music directory is configured: set {MUSIC_DIR_VARIABLE}.",
+            )
+        if not _is_accessible_dir(music_dir):
+            logger.warning("POST /api/import: no music directory at %s", music_dir)
+            return _area_unavailable(
+                "music_dir_not_found",
+                "The music directory does not exist or is not an accessible directory.",
+            )
+        inbox_dir = locations.inbox_dir
+        if inbox_dir is None:
+            return _area_unavailable(
+                "inbox_dir_not_configured",
+                f"No inbox directory is configured: set {INBOX_DIR_VARIABLE}.",
+            )
+        if not _is_accessible_dir(inbox_dir):
+            logger.warning("POST /api/import: no inbox directory at %s", inbox_dir)
+            return _area_unavailable(
+                "inbox_dir_not_found",
+                "The inbox directory does not exist or is not an accessible directory.",
+            )
+        try:
+            return importer.start(
+                library=database, music_dir=music_dir, inbox_dir=inbox_dir, folder=request.folder
+            )
+        except ImportRefusedError as error:
+            return _import_refused_response(error)
+        except LibraryError as error:
+            logger.warning("POST /api/import: %s", error)
+            return _library_error_response(error)
+
+    @app.get("/api/import")
+    def import_status() -> ImportStatus | None:
+        """The current or last import, or null if there has been none since the
+        app started.
+        """
+        return importer.status()
+
+    def _library_database(endpoint: str) -> Path | JSONResponse:
+        """The library database's path, or the response for why it is unavailable."""
         if startup_failure is not None:
             return _library_error_response(startup_failure)
         config_dir = locations.config_dir
@@ -131,18 +259,12 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
         # Checked here so that a mistyped path is reported as such, and never
         # mistaken for an empty library. Nothing is created.
         if not _is_accessible_dir(config_dir):
-            logger.warning("GET /api/tracks: no config directory at %s", config_dir)
+            logger.warning("%s: no config directory at %s", endpoint, config_dir)
             return _unavailable(
                 "config_dir_not_found",
                 "The config directory does not exist or is not an accessible directory.",
             )
-        try:
-            with open_library(config_dir / LIBRARY_DATABASE) as library:
-                return library.tracks()
-        except LibraryError as error:
-            # The full message, including the path, stays in the server log.
-            logger.warning("GET /api/tracks: %s", error)
-            return _library_error_response(error)
+        return config_dir / LIBRARY_DATABASE
 
     if static_dir is not None:
         app.mount("/", StaticFiles(directory=static_dir, html=True), name="frontend")
@@ -204,6 +326,31 @@ def _is_accessible_dir(path: Path) -> bool:
             return True
     except OSError:
         return False
+
+
+def _import_refused_response(error: ImportRefusedError) -> JSONResponse:
+    """The response for an import that was not started, without host paths."""
+    match error:
+        case ImportRunningError():
+            return _refused(
+                "import_running",
+                "Another import is running. Wait until it has finished.",
+                status.HTTP_409_CONFLICT,
+            )
+        case InvalidImportFolderError():
+            return _refused(
+                "invalid_folder",
+                f"The folder must be inside the inbox, given relative to it: {error.reason}.",
+                status.HTTP_400_BAD_REQUEST,
+            )
+        case ImportFolderNotFoundError():
+            return _refused(
+                "folder_not_found",
+                f"The inbox has no folder {error.folder!r}.",
+                status.HTTP_404_NOT_FOUND,
+            )
+        case _:
+            raise error
 
 
 def _library_error_response(error: LibraryError) -> JSONResponse:

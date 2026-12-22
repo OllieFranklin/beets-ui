@@ -112,7 +112,7 @@ def open_library(path: Path) -> Generator[Library]:
     if changes:
         raise LibrarySchemaMismatchError(path, changes)
 
-    beets_library = ScopedBeetsLibrary(path, read_only=True)
+    beets_library = ScopedBeetsLibrary(path, mode="ro")
     try:
         yield Library(beets_library.all_items)
     finally:

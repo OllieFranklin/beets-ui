@@ -109,3 +109,33 @@ class InvalidTrackError(LibraryError):
         item = "An item" if item_id is None else f"Item {item_id}"
         what = "is not a valid track" if field is None else f"has an invalid {field!r}"
         super().__init__(f"{item} {what}: {reason}")
+
+
+class ImportRefusedError(Exception):
+    """An import was not started. Nothing was written."""
+
+
+class ImportRunningError(ImportRefusedError):
+    """Another import is running. One import runs at a time."""
+
+    def __init__(self) -> None:
+        super().__init__("Another import is running")
+
+
+class InvalidImportFolderError(ImportRefusedError):
+    """The folder to import is not a folder inside the inbox, by its name:
+    it is absolute, contains ``..``, or resolves outside the inbox.
+    """
+
+    def __init__(self, folder: str, reason: str) -> None:
+        self.folder: str = folder
+        self.reason: str = reason
+        super().__init__(f"Cannot import {folder!r}: {reason}")
+
+
+class ImportFolderNotFoundError(ImportRefusedError):
+    """The inbox has no folder by that name."""
+
+    def __init__(self, folder: str) -> None:
+        self.folder: str = folder
+        super().__init__(f"The inbox has no folder {folder!r}")

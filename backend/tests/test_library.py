@@ -147,7 +147,7 @@ def test_a_library_that_disappears_before_beets_opens_it_is_reported_and_not_cre
 ) -> None:
     """The file can be deleted between open_library's check and Beets opening it."""
     with pytest.raises(LibraryNotFoundError):
-        ScopedBeetsLibrary(tmp_path / "library.db", read_only=True)
+        ScopedBeetsLibrary(tmp_path / "library.db", mode="ro")
 
     assert list(tmp_path.iterdir()) == []
 

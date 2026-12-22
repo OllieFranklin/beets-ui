@@ -28,7 +28,7 @@ class TrackSpec:
 
 def build_library(path: Path, tracks: Sequence[TrackSpec]) -> list[int]:
     """Create a library at ``path`` holding ``tracks``, and return their ids."""
-    library = ScopedBeetsLibrary(path, read_only=False)
+    library = ScopedBeetsLibrary(path, mode="rwc")
     try:
         ids: list[int] = []
         for track in tracks:

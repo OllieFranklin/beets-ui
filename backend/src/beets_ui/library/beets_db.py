@@ -1,39 +1,43 @@
 """The one place where beets-ui touches Beets' database code.
 
-Importing this module isolates Beets from its environment. Beets keeps a
-global, lazily read configuration (``beets.config``) that would otherwise come
-from ``BEETSDIR`` or the user's home directory. It is replaced here, before any
-Beets code reads it, by Beets' built-in defaults alone. Plugins are never
-loaded: only Beets' command line loads them.
+Importing this module isolates Beets from its environment: it replaces
+Beets' global configuration with beets-ui's own (``config.py``), before any
+Beets code reads it. Plugins are never loaded: only Beets' command line
+loads them.
 
-Beets' own backups before data migrations are turned off: they run only
-before data migrations, after Beets has already added columns and indexes.
-``migration.py`` takes one backup of its own before Beets opens a library for
-writing. Reading refuses a library that would need a migration before Beets
-opens it, so none runs there.
+Beets' own backups before data migrations are turned off there: they run
+only before data migrations, after Beets has already added columns and
+indexes. ``migration.py`` takes one backup of its own before Beets opens a
+library for writing. Reading and importing refuse a library that would need
+a migration before Beets opens it, so none runs there.
 """
 
 import sqlite3
 from pathlib import Path
-from typing import override
+from typing import Literal, override
 lazy from collections.abc import Sequence
 
 import beets
 from beets.dbcore.db import DBAccessError
 from beets.library import Library
 
+from beets_ui.library.config import configure
 from beets_ui.library.errors import (
     LibraryNotFoundError,
     LibrarySchemaMismatchError,
     LibraryUnreadableError,
 )
 
-beets.config.clear()
-beets.config.read(user=False, defaults=True)
-beets.config.set({"create_backup_before_migrations": False})
+configure()
 
 BEETS_VERSION: str = beets.__version__
 """The pinned Beets version, which names migration backups."""
+
+type OpenMode = Literal["ro", "rw", "rwc", "memory"]
+"""SQLite's open modes: read-only, read-write, and read-write creating a
+missing file, which only building a new library does. ``"memory"`` opens a
+new in-memory database, whatever the path.
+"""
 
 
 class ScopedBeetsLibrary(Library):
@@ -43,46 +47,50 @@ class ScopedBeetsLibrary(Library):
     file handles. This subclass records each connection so that ``close``
     can release them.
 
-    With ``read_only``, every connection is opened in SQLite's read-only
-    mode, so neither Beets nor beets-ui can change the file, and a missing file
-    is not created (``SQLITE_CANTOPEN``). If Beets tries to write while opening
-    it (to create or alter tables, or migrate data), opening fails with
-    :class:`LibrarySchemaMismatchError`. Every other SQLite or Beets database
-    error becomes :class:`LibraryNotFoundError` or
+    Every connection is opened in SQLite's ``mode``. In ``"ro"`` neither Beets
+    nor beets-ui can change the file. Only ``"rwc"`` creates a missing file;
+    otherwise opening it fails (``SQLITE_CANTOPEN``). If Beets tries to write
+    while opening a read-only library (to create or alter tables, or migrate
+    data), opening fails with :class:`LibrarySchemaMismatchError`. Every other
+    SQLite or Beets database error becomes :class:`LibraryNotFoundError` or
     :class:`LibraryUnreadableError`, so none escapes the adapter.
+
+    ``music_dir`` is the folder Beets copies files into, and stores their paths
+    relative to. It is never Beets' global music folder: code that reads or
+    writes item paths runs inside :meth:`music_dir_context`. Without one,
+    the database's own folder is given, so that Beets does not fall back to
+    the user's home; reading tracks does not use it.
     """
 
-    def __init__(self, path: Path | str, *, read_only: bool) -> None:
-        self._read_only: bool = read_only
+    def __init__(self, path: Path, *, mode: OpenMode, music_dir: Path | None = None) -> None:
+        self._mode: OpenMode = mode
         self._opened: list[sqlite3.Connection] = []
-        # The music directory is not used to read the database. It is given
-        # explicitly so that Beets does not fall back to the user's home.
-        directory = Path(path).parent
+        directory = path.parent if music_dir is None else music_dir
         try:
             super().__init__(path, directory=directory, set_music_dir=False)
         except (DBAccessError, sqlite3.DatabaseError) as error:
             self.close()
-            if read_only and _is_write_refusal(error):
+            if mode == "ro" and _is_write_refusal(error):
                 raise LibrarySchemaMismatchError(
-                    Path(path), ["Beets tried to modify it on opening"]
+                    path, ["Beets tried to modify it on opening"]
                 ) from error
             if _is_cannot_open(error):
-                raise LibraryNotFoundError(Path(path)) from error
-            raise LibraryUnreadableError(Path(path), str(error)) from error
+                raise LibraryNotFoundError(path) from error
+            raise LibraryUnreadableError(path, str(error)) from error
         except BaseException:
             self.close()
             raise
 
     @override
     def _create_connection(self) -> sqlite3.Connection:
-        if self._read_only:
+        if self._mode == "memory":
+            conn = sqlite3.connect(":memory:", check_same_thread=False)
+        else:
             conn = sqlite3.connect(
-                f"{Path(self.path).absolute().as_uri()}?mode=ro",
+                f"{Path(self.path).absolute().as_uri()}?mode={self._mode}",
                 uri=True,
                 check_same_thread=False,
             )
-        else:
-            conn = sqlite3.connect(self.path, check_same_thread=False)
         self._opened.append(conn)
         self.add_functions(conn)
         conn.row_factory = sqlite3.Row

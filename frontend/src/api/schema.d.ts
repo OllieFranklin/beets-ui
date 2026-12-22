@@ -21,6 +21,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Import Status
+         * @description The current or last import, or null if there has been none since the
+         *     app started.
+         */
+        get: operations["import_status_api_import_get"];
+        put?: never;
+        /**
+         * Start Import
+         * @description Start importing a folder of the inbox, with its files' own tags, as
+         *     ``beet import -A`` would. Returns at once; ``GET /api/import`` follows it.
+         */
+        post: operations["start_import_api_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tracks": {
         parameters: {
             query?: never;
@@ -42,6 +68,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AlbumResult: components["schemas"]["ImportedAlbum"] | components["schemas"]["SkippedAlbum"];
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
         /** Health */
         Health: {
             /**
@@ -51,6 +83,141 @@ export interface components {
             status: "ok";
             /** Version */
             version: string;
+        };
+        /**
+         * ImportFailed
+         * @description The import stopped. Albums listed were finished before it did; an album
+         *     being saved at the time may be half-imported.
+         */
+        ImportFailed: {
+            /**
+             * Albums
+             * @description Each album Beets found that has finished, in Beets' order.
+             */
+            albums: components["schemas"]["AlbumResult"][];
+            /**
+             * Folder
+             * @description The imported folder, relative to the inbox.
+             */
+            folder: string;
+            /**
+             * Left Out
+             * @description Files in folders that held no importable audio, so belong to no album.
+             */
+            left_out: components["schemas"]["LeftOutFile"][];
+            /** Message */
+            message: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "failed";
+        };
+        /** ImportFinished */
+        ImportFinished: {
+            /**
+             * Albums
+             * @description Each album Beets found that has finished, in Beets' order.
+             */
+            albums: components["schemas"]["AlbumResult"][];
+            /**
+             * Folder
+             * @description The imported folder, relative to the inbox.
+             */
+            folder: string;
+            /**
+             * Left Out
+             * @description Files in folders that held no importable audio, so belong to no album.
+             */
+            left_out: components["schemas"]["LeftOutFile"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "finished";
+        };
+        /**
+         * ImportRefused
+         * @description An import was not started. Nothing was written.
+         */
+        ImportRefused: {
+            /**
+             * Error
+             * @enum {string}
+             */
+            error: "invalid_folder" | "folder_not_found" | "import_running";
+            /** Message */
+            message: string;
+        };
+        /** ImportRequest */
+        ImportRequest: {
+            /**
+             * Folder
+             * @description The folder to import, relative to the inbox. Every album Beets finds in it, and in the folders below it, is imported.
+             */
+            folder: string;
+        };
+        /** ImportRunning */
+        ImportRunning: {
+            /**
+             * Albums
+             * @description Each album Beets found that has finished, in Beets' order.
+             */
+            albums: components["schemas"]["AlbumResult"][];
+            /**
+             * Folder
+             * @description The imported folder, relative to the inbox.
+             */
+            folder: string;
+            /**
+             * Left Out
+             * @description Files in folders that held no importable audio, so belong to no album.
+             */
+            left_out: components["schemas"]["LeftOutFile"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "running";
+        };
+        ImportStatus: components["schemas"]["ImportRunning"] | components["schemas"]["ImportFinished"] | components["schemas"]["ImportFailed"];
+        /**
+         * ImportUnavailable
+         * @description An import cannot start: a data area or the library is unavailable.
+         *     Nothing was written.
+         *
+         *     Messages never include a host path; it is logged on the server.
+         */
+        ImportUnavailable: {
+            /** Error */
+            error: ("config_dir_not_configured" | "config_dir_not_found" | "library_not_found" | "library_schema_mismatch" | "library_newer_than_beets" | "library_migration_unsupported" | "library_backup_failed" | "library_migration_failed" | "library_unreadable") | ("music_dir_not_configured" | "music_dir_not_found" | "inbox_dir_not_configured" | "inbox_dir_not_found");
+            /** Message */
+            message: string;
+        };
+        /**
+         * ImportedAlbum
+         * @description An album added to the library.
+         */
+        ImportedAlbum: {
+            /** Album Id */
+            album_id: number;
+            /**
+             * Folders
+             * @description Relative to the inbox, with forward slashes.
+             */
+            folders: string[];
+            /**
+             * Left Out
+             * @description Files in its folders that were not imported.
+             */
+            left_out: components["schemas"]["LeftOutFile"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            result: "imported";
+            /** Track Count */
+            track_count: number;
         };
         /**
          * InvalidLibraryData
@@ -73,6 +240,28 @@ export interface components {
             message: string;
         };
         /**
+         * LeftOutFile
+         * @description A file in the imported folder that was not imported.
+         *
+         *     - ``not_audio``: Beets cannot read it as audio, such as cover art or a log.
+         *     - ``no_extension``: Beets would probe it with ``ffprobe`` and write a copy
+         *       with an extension into the inbox.
+         *     - ``mp3_in_wav``: a WAV file holding MP3 audio. Beets would write the MP3
+         *       stream next to it and delete the WAV. Rename or convert it to ``.mp3``.
+         *     - ``unreadable``: an audio file Beets could not read.
+         *     - ``outside_inbox``: a link to a file outside the inbox.
+         */
+        LeftOutFile: {
+            /**
+             * Path
+             * @description Relative to the inbox, with forward slashes.
+             */
+            path: string;
+            reason: components["schemas"]["LeftOutReason"];
+        };
+        /** @enum {string} */
+        LeftOutReason: "not_audio" | "no_extension" | "mp3_in_wav" | "unreadable" | "outside_inbox";
+        /**
          * LibraryUnavailable
          * @description The library cannot be opened. Nothing about its contents is known.
          *
@@ -86,6 +275,29 @@ export interface components {
             error: "config_dir_not_configured" | "config_dir_not_found" | "library_not_found" | "library_schema_mismatch" | "library_newer_than_beets" | "library_migration_unsupported" | "library_backup_failed" | "library_migration_failed" | "library_unreadable";
             /** Message */
             message: string;
+        };
+        /**
+         * SkippedAlbum
+         * @description An album not imported because the library already has it.
+         *
+         *     Beets finds it by album artist and album title. The library is unchanged.
+         */
+        SkippedAlbum: {
+            /**
+             * Folders
+             * @description Relative to the inbox, with forward slashes.
+             */
+            folders: string[];
+            /**
+             * Left Out
+             * @description Files in its folders that were not imported.
+             */
+            left_out: components["schemas"]["LeftOutFile"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            result: "skipped_duplicate";
         };
         /**
          * Track
@@ -115,6 +327,19 @@ export interface components {
              */
             title: string | null;
         };
+        /** ValidationError */
+        ValidationError: {
+            /** Context */
+            ctx?: Record<string, never>;
+            /** Input */
+            input?: unknown;
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -140,6 +365,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    import_status_api_import_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportStatus"] | null;
+                };
+            };
+        };
+    };
+    start_import_api_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportRunning"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportRefused"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportRefused"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportRefused"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportUnavailable"];
                 };
             };
         };
