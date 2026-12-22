@@ -34,6 +34,13 @@ set; they don't just describe it.
   story. The lint rules that stop code outside the kit going around it are
   protected, because they are in `eslint.config.ts`. If the kit starts to
   grow without control, reconsider.
+- **Every screen works on a phone and on a desktop from the start.** This is
+  much harder to add later than a dark theme. See
+  [Screen sizes](#screen-sizes).
+- **Light only for now.** A dark theme can be added later, because every
+  colour is a role token (see [Tokens](#tokens)).
+- **Icons come from a named set,** not from the whole icon package. See
+  [Icons](#icons).
 
 ### The stack
 
@@ -44,6 +51,7 @@ set; they don't just describe it.
 | Vue Router 5                                         | Routes, with typed file-based routing                                                  | yes     | the kit story     |
 | Reka UI                                              | Accessible headless parts (dialog, tree, listbox, checkbox, toast) used inside the kit | yes     | first kit part    |
 | TanStack Query (`@tanstack/vue-query`)               | All server state: loading, errors, polling, refetching after a change                  | yes     | the library story |
+| Lucide (its Vue package)                             | Icons, through the named set only                                                      | yes     | first icon        |
 | TanStack Virtual (`@tanstack/vue-virtual`)           | Long lists                                                                             | yes     | deferred          |
 | TanStack Table (`@tanstack/vue-table`)               | Tables whose columns can be sorted or filtered                                         | yes     | deferred          |
 | TanStack Form (`@tanstack/vue-form`)                 | Typed forms with validation                                                            | yes     | deferred          |
@@ -109,7 +117,13 @@ frontend/src/
 ## Tokens
 
 Tokens are named by role, not by hue, so a component asks for "danger", not
-"red". This also keeps a later dark theme to one file.
+"red".
+
+**A dark theme later** is a second set of values for the same colour tokens,
+in `theme.css`. Nothing else changes, because the checks make sure no
+component names a colour directly. What would make it expensive is colours
+chosen outside the tokens, and those are rejected from the first story. The
+kit page's screenshots would then be taken in both themes.
 
 The starting set, to be settled in the kit story:
 
@@ -119,6 +133,8 @@ The starting set, to be settled in the kit story:
 - **Spacing:** five steps, named rather than numbered (`xs` to `xl`).
 - **Type:** three sizes and two weights.
 - **Radii:** two. **Shadows:** one.
+- **Breakpoints:** two at most, and the default ones are reset, so no other
+  breakpoint exists (see [Screen sizes](#screen-sizes)).
 
 Adding a token is a change to `theme.css` that review sees. Each one needs a
 screen that can't be built without it.
@@ -178,7 +194,59 @@ Each is added by the first story that needs it, not ahead of time.
 A route, `/kit`, shows every kit component in every variant, and every token.
 A Playwright test takes a screenshot of it, so any visual change to the kit
 shows up as a failing screenshot that review has to accept. A test also
-checks that every component in `components/ui/` appears on the page.
+checks that every component in `components/ui/` and every icon name appears
+on the page.
+
+The kit page is left out of production if its screenshot test can still run,
+for example against a development build. End-to-end tests run against the
+production image, so if that isn't possible, the page stays in production at
+an unlinked route. The kit story decides which; it matters little either way.
+
+### Screen sizes
+
+Every screen works from a phone held upright (about 360 pixels wide) to a
+desktop. Styles are written for the narrow screen first, and breakpoints add
+to them.
+
+- **Only the kit responds to screen size.** Pages can't use classes, so they
+  can't use breakpoint prefixes either. The layout primitives do it for
+  them: `Cluster` wraps, `Grid` drops to fewer columns, and `Page` moves its
+  actions below its title. A page that is built from the kit works at every
+  width without doing anything itself.
+- **Tables are the hard part.** The library list and the from → to tables
+  have more columns than a phone can show. Each table in the kit decides
+  what it does on a narrow screen, such as showing each row as a stacked
+  block, and the kit page shows it at both widths. Scrolling sideways is
+  allowed only where a table says so.
+- **Touch.** Anything that can be clicked has a minimum size that a finger can
+  hit, set once in the kit.
+- **Checked by screenshots.** The kit page's screenshot test runs at a narrow
+  width and a wide one. The end-to-end tests of each screen run at both
+  widths, so a screen that breaks on a phone fails a test.
+
+### Icons
+
+Icon packages offer several icons for the same idea: half a dozen crosses and
+many arrows. Left to choose, each screen picks a different one.
+
+So the kit has an `Icon` component that takes a `name` from a fixed list, and
+one file maps each name to one Lucide icon:
+
+```ts
+const icons = { close: X, remove: Trash2, next: ChevronRight } satisfies Record<
+  IconName,
+  Component
+>;
+```
+
+- **Names say what the icon means,** not what it looks like: `close` and
+  `remove`, not `x` and `trash`. Choosing which cross means "close" happens
+  once, in that file.
+- **Only that file imports the icon package** (`no-restricted-imports`), so a
+  page can't reach past the list.
+- **Anyone may add a name.** The file isn't protected, but each new name is a
+  visible line in review that has to make sense next to the others, instead
+  of an import buried in a page.
 
 ## Server state
 
@@ -196,16 +264,17 @@ Every rule is in `eslint.config.ts`, which is protected, so loosening one
 needs the owner's review. All but the first two rows use eslint-plugin-vue
 or ESLint itself, which are already installed.
 
-| Rule                                                                 | Checked by                                                       | Where              |
-| -------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------ |
-| No class that isn't a token or a Tailwind utility                    | better-tailwindcss `no-unregistered-classes`                     | everywhere         |
-| No arbitrary values (`p-[13px]`)                                     | better-tailwindcss `no-restricted-classes`                       | everywhere         |
-| No `<style>` blocks                                                  | `vue/no-restricted-block`                                        | everywhere         |
-| No `style` attribute or binding                                      | `vue/no-restricted-static-attribute`, `vue/no-restricted-v-bind` | everywhere         |
-| No `class` attribute or binding                                      | `vue/no-restricted-static-attribute`, `vue/no-restricted-v-bind` | outside the kit    |
-| No raw element that a kit component wraps (`button`, `table`, `h1`…) | `vue/no-restricted-html-elements`                                | outside the kit    |
-| No import of `reka-ui`                                               | `no-restricted-imports`                                          | outside the kit    |
-| No import of the API client, and no `fetch`                          | `no-restricted-imports`, `no-restricted-globals`                 | outside `queries/` |
+| Rule                                                                 | Checked by                                                       | Where                 |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------- | --------------------- |
+| No class that isn't a token or a Tailwind utility                    | better-tailwindcss `no-unregistered-classes`                     | everywhere            |
+| No arbitrary values (`p-[13px]`)                                     | better-tailwindcss `no-restricted-classes`                       | everywhere            |
+| No `<style>` blocks                                                  | `vue/no-restricted-block`                                        | everywhere            |
+| No `style` attribute or binding                                      | `vue/no-restricted-static-attribute`, `vue/no-restricted-v-bind` | everywhere            |
+| No `class` attribute or binding                                      | `vue/no-restricted-static-attribute`, `vue/no-restricted-v-bind` | outside the kit       |
+| No raw element that a kit component wraps (`button`, `table`, `h1`…) | `vue/no-restricted-html-elements`                                | outside the kit       |
+| No import of `reka-ui`                                               | `no-restricted-imports`                                          | outside the kit       |
+| No import of the icon package                                        | `no-restricted-imports`                                          | outside the icon list |
+| No import of the API client, and no `fetch`                          | `no-restricted-imports`, `no-restricted-globals`                 | outside `queries/`    |
 
 When a kit component starts wrapping an element, the same PR bans that
 element outside the kit.
@@ -222,7 +291,8 @@ Limits:
 
 1. **The kit.** Tailwind and the tokens, the enforcement rules, Vue Router
    with the existing health screen as a page, `Page`, `Stack`, `Cluster`,
-   `Heading`, `Text` and `Alert`, and the kit page with its screenshot test.
+   `Heading`, `Text` and `Alert`, and the kit page with its screenshot test
+   at both widths.
    It updates [architecture.md](../../engineering/architecture.md), which says
    there is no router or CSS framework, and adds a frontend document to
    `engineering/`. It first checks the open questions on tooling below.
@@ -235,19 +305,14 @@ later screen, starting with the inbox and match detail, builds on them.
 
 ## Open questions
 
-1. **Light only, or light and dark from the start?** Role-named tokens make
-   dark cheap to add now and expensive to retrofit.
-2. **Icons:** a package such as `lucide-vue-next`, or a small set of inline
-   SVGs in the kit.
-3. **Screen sizes:** desktop only, or narrow screens too? This decides how
-   many breakpoints the tokens need.
-4. **The kit page in production:** leave it in, or build it only in
-   development.
-5. **Tooling, checked in the kit story:**
-   - Tailwind v4's engine ships native binaries. Check that it installs under
-     `strictDepBuilds` without allowing install scripts, or justify the
-     `allowBuilds` entry.
-   - Check that `no-unregistered-classes` reads a v4 CSS theme and works in
-     `.vue` templates.
-   - Check how to close the spacing scale in v4, which by default allows any
-     multiple of `--spacing`.
+Tooling, checked first in the kit story:
+
+- Tailwind v4's engine ships native binaries. Check that it installs under
+  `strictDepBuilds` without allowing install scripts, or justify the
+  `allowBuilds` entry.
+- Check that `no-unregistered-classes` reads a v4 CSS theme and works in
+  `.vue` templates.
+- Check how to close the spacing scale in v4, which by default allows any
+  multiple of `--spacing`.
+- Check the current name of Lucide's Vue package, and that only the icons
+  used end up in the build.
