@@ -1,10 +1,59 @@
 {
   "components": {
     "schemas": {
+      "AlbumQuestion": {
+        "additionalProperties": false,
+        "description": "An album waiting for an answer: ``POST /api/import/answer``.",
+        "properties": {
+          "album": {
+            "description": "The album's number, from 1, counted across every import since the app started. An answer names it, so an answer meant for another import's album is refused.",
+            "title": "Album",
+            "type": "integer"
+          },
+          "candidates": {
+            "description": "Best first. An answer names one by index.",
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "folders": {
+            "description": "Relative to the inbox, with forward slashes.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "lookup_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why looking the album up failed, such as ConnectionError, or null. Its candidates are then empty; trying again later may find some.",
+            "title": "Lookup Error"
+          }
+        },
+        "required": [
+          "album",
+          "folders",
+          "candidates",
+          "lookup_error"
+        ],
+        "title": "AlbumQuestion",
+        "type": "object"
+      },
       "AlbumResult": {
         "discriminator": {
           "mapping": {
             "imported": "#/components/schemas/ImportedAlbum",
+            "not_imported": "#/components/schemas/NotImportedAlbum",
+            "skipped": "#/components/schemas/SkippedByAnswer",
             "skipped_duplicate": "#/components/schemas/SkippedAlbum"
           },
           "propertyName": "result"
@@ -15,8 +64,160 @@
           },
           {
             "$ref": "#/components/schemas/SkippedAlbum"
+          },
+          {
+            "$ref": "#/components/schemas/SkippedByAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/NotImportedAlbum"
           }
         ]
+      },
+      "AnswerRefused": {
+        "description": "An answer was refused. The import is unchanged: whatever waited still waits.",
+        "properties": {
+          "error": {
+            "enum": [
+              "not_waiting",
+              "album_not_current",
+              "candidate_not_found"
+            ],
+            "title": "Error",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ],
+        "title": "AnswerRefused",
+        "type": "object"
+      },
+      "ApplyAnswer": {
+        "additionalProperties": false,
+        "description": "Add the album to the library with a candidate's tags (Beets' ``APPLY``).",
+        "properties": {
+          "action": {
+            "const": "apply",
+            "title": "Action",
+            "type": "string"
+          },
+          "album": {
+            "title": "Album",
+            "type": "integer"
+          },
+          "candidate": {
+            "description": "The candidate's index in the question.",
+            "minimum": 0.0,
+            "title": "Candidate",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "album",
+          "candidate"
+        ],
+        "title": "ApplyAnswer",
+        "type": "object"
+      },
+      "AsIsAnswer": {
+        "additionalProperties": false,
+        "description": "Add the album to the library with its files' own tags (Beets' ``ASIS``).",
+        "properties": {
+          "action": {
+            "const": "as_is",
+            "title": "Action",
+            "type": "string"
+          },
+          "album": {
+            "title": "Album",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "album"
+        ],
+        "title": "AsIsAnswer",
+        "type": "object"
+      },
+      "Candidate": {
+        "additionalProperties": false,
+        "description": "A release a metadata source offers for the waiting album.",
+        "properties": {
+          "album": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Album"
+          },
+          "artist": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artist"
+          },
+          "data_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The metadata source, such as MusicBrainz.",
+            "title": "Data Source"
+          },
+          "match": {
+            "description": "How well the album's files match the release, as a percentage, rounded to one decimal place, as beet shows it.",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Match",
+            "type": "number"
+          },
+          "track_count": {
+            "description": "The release's tracks, whether or not a file matches.",
+            "title": "Track Count",
+            "type": "integer"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "artist",
+          "album",
+          "year",
+          "track_count",
+          "match",
+          "data_source"
+        ],
+        "title": "Candidate",
+        "type": "object"
       },
       "HTTPValidationError": {
         "properties": {
@@ -251,7 +452,9 @@
             "failed": "#/components/schemas/ImportFailed",
             "finished": "#/components/schemas/ImportFinished",
             "interrupted": "#/components/schemas/ImportInterrupted",
-            "running": "#/components/schemas/ImportRunning"
+            "running": "#/components/schemas/ImportRunning",
+            "stopped": "#/components/schemas/ImportStopped",
+            "waiting": "#/components/schemas/ImportWaiting"
           },
           "propertyName": "status"
         },
@@ -260,7 +463,13 @@
             "$ref": "#/components/schemas/ImportRunning"
           },
           {
+            "$ref": "#/components/schemas/ImportWaiting"
+          },
+          {
             "$ref": "#/components/schemas/ImportFinished"
+          },
+          {
+            "$ref": "#/components/schemas/ImportStopped"
           },
           {
             "$ref": "#/components/schemas/ImportFailed"
@@ -269,6 +478,46 @@
             "$ref": "#/components/schemas/ImportInterrupted"
           }
         ]
+      },
+      "ImportStopped": {
+        "additionalProperties": false,
+        "description": "The import was stopped, by the stop answer or by the app shutting down.\nAlbums imported before it stay in the library; the rest are listed as not\nimported.",
+        "properties": {
+          "albums": {
+            "description": "Each album Beets found that has finished, in Beets' order.",
+            "items": {
+              "$ref": "#/components/schemas/AlbumResult"
+            },
+            "title": "Albums",
+            "type": "array"
+          },
+          "folder": {
+            "description": "The imported folder, relative to the inbox.",
+            "title": "Folder",
+            "type": "string"
+          },
+          "left_out": {
+            "description": "Files in folders that held no importable audio, so belong to no album.",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutFile"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "status": {
+            "const": "stopped",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder",
+          "albums",
+          "left_out",
+          "status"
+        ],
+        "title": "ImportStopped",
+        "type": "object"
       },
       "ImportUnavailable": {
         "description": "An import cannot start: a data area or the library is unavailable.\nNothing was written.\n\nMessages never include a host path; it is logged on the server.",
@@ -315,9 +564,53 @@
         "title": "ImportUnavailable",
         "type": "object"
       },
+      "ImportWaiting": {
+        "additionalProperties": false,
+        "description": "An album waits for an answer. The import goes on once it has one.",
+        "properties": {
+          "albums": {
+            "description": "Each album Beets found that has finished, in Beets' order.",
+            "items": {
+              "$ref": "#/components/schemas/AlbumResult"
+            },
+            "title": "Albums",
+            "type": "array"
+          },
+          "folder": {
+            "description": "The imported folder, relative to the inbox.",
+            "title": "Folder",
+            "type": "string"
+          },
+          "left_out": {
+            "description": "Files in folders that held no importable audio, so belong to no album.",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutFile"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "question": {
+            "$ref": "#/components/schemas/AlbumQuestion"
+          },
+          "status": {
+            "const": "waiting",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder",
+          "albums",
+          "left_out",
+          "status",
+          "question"
+        ],
+        "title": "ImportWaiting",
+        "type": "object"
+      },
       "ImportedAlbum": {
         "additionalProperties": false,
-        "description": "An album added to the library.",
+        "description": "An album added to the library.\n\n- ``candidate``: with the tags of the candidate you chose. Its files were\n  written with them: if one cannot be, the import fails and the album is\n  cleaned up. Files the release has no track for are not imported.\n- ``own``: with its files' own tags. Its files were copied unchanged.",
         "properties": {
           "album_id": {
             "title": "Album Id",
@@ -344,6 +637,14 @@
             "title": "Result",
             "type": "string"
           },
+          "tags": {
+            "enum": [
+              "candidate",
+              "own"
+            ],
+            "title": "Tags",
+            "type": "string"
+          },
           "track_count": {
             "title": "Track Count",
             "type": "integer"
@@ -352,6 +653,7 @@
         "required": [
           "result",
           "folders",
+          "tags",
           "album_id",
           "track_count",
           "left_out"
@@ -481,7 +783,7 @@
       },
       "LeftOutFile": {
         "additionalProperties": false,
-        "description": "A file in the imported folder that was not imported.\n\n- ``not_audio``: Beets cannot read it as audio, such as cover art or a log.\n- ``no_extension``: Beets would probe it with ``ffprobe`` and write a copy\n  with an extension into the inbox.\n- ``mp3_in_wav``: a WAV file holding MP3 audio. Beets would write the MP3\n  stream next to it and delete the WAV. Rename or convert it to ``.mp3``.\n- ``unreadable``: an audio file Beets could not read.\n- ``outside_inbox``: a link to a file outside the inbox.",
+        "description": "A file in the imported folder that was not imported.\n\n- ``not_audio``: Beets cannot read it as audio, such as cover art or a log.\n- ``no_extension``: Beets would probe it with ``ffprobe`` and write a copy\n  with an extension into the inbox.\n- ``mp3_in_wav``: a WAV file holding MP3 audio. Beets would write the MP3\n  stream next to it and delete the WAV. Rename or convert it to ``.mp3``.\n- ``unreadable``: an audio file Beets could not read.\n- ``outside_inbox``: a link to a file outside the inbox.\n- ``no_track_in_release``: the album was added with a candidate's tags,\n  and the release has no track for this file.",
         "properties": {
           "path": {
             "description": "Relative to the inbox, with forward slashes. Bytes of a name that is not valid UTF-8 are escaped, as in caf\\xe9.jpg.",
@@ -505,7 +807,8 @@
           "no_extension",
           "mp3_in_wav",
           "unreadable",
-          "outside_inbox"
+          "outside_inbox",
+          "no_track_in_release"
         ],
         "type": "string"
       },
@@ -537,6 +840,61 @@
           "message"
         ],
         "title": "LibraryUnavailable",
+        "type": "object"
+      },
+      "NotImportedAlbum": {
+        "additionalProperties": false,
+        "description": "An album not imported because the import was stopped before it was\nadded: the one waiting at the time, and every album after it.",
+        "properties": {
+          "folders": {
+            "description": "Relative to the inbox, with forward slashes.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "left_out": {
+            "description": "Files in its folders that were not imported.",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutFile"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "result": {
+            "const": "not_imported",
+            "title": "Result",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result",
+          "folders",
+          "left_out"
+        ],
+        "title": "NotImportedAlbum",
+        "type": "object"
+      },
+      "SkipAnswer": {
+        "additionalProperties": false,
+        "description": "Leave the album out, and go on with the next (Beets' ``SKIP``).",
+        "properties": {
+          "action": {
+            "const": "skip",
+            "title": "Action",
+            "type": "string"
+          },
+          "album": {
+            "title": "Album",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "album"
+        ],
+        "title": "SkipAnswer",
         "type": "object"
       },
       "SkippedAlbum": {
@@ -571,6 +929,61 @@
           "left_out"
         ],
         "title": "SkippedAlbum",
+        "type": "object"
+      },
+      "SkippedByAnswer": {
+        "additionalProperties": false,
+        "description": "An album not imported because you answered skip.",
+        "properties": {
+          "folders": {
+            "description": "Relative to the inbox, with forward slashes.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "left_out": {
+            "description": "Files in its folders that were not imported.",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutFile"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "result": {
+            "const": "skipped",
+            "title": "Result",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result",
+          "folders",
+          "left_out"
+        ],
+        "title": "SkippedByAnswer",
+        "type": "object"
+      },
+      "StopAnswer": {
+        "additionalProperties": false,
+        "description": "Stop the whole import. Albums already imported stay. An album being\nsaved finishes first.",
+        "properties": {
+          "action": {
+            "const": "stop",
+            "title": "Action",
+            "type": "string"
+          },
+          "album": {
+            "title": "Album",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "album"
+        ],
+        "title": "StopAnswer",
         "type": "object"
       },
       "Track": {
@@ -727,7 +1140,7 @@
         "summary": "Import Status"
       },
       "post": {
-        "description": "Start importing a folder of the inbox, with its files' own tags, as\n``beet import -A`` would. Returns at once; ``GET /api/import`` follows it.",
+        "description": "Start importing a folder of the inbox, as ``beet import`` would.\nReturns at once; ``GET /api/import`` follows it. Each album is looked\nup, and then waits for an answer: ``POST /api/import/answer``.",
         "operationId": "start_import_api_import_post",
         "requestBody": {
           "content": {
@@ -802,6 +1215,88 @@
           }
         },
         "summary": "Start Import"
+      }
+    },
+    "/api/import/answer": {
+      "post": {
+        "description": "Answer the album the import waits on. Returns at once, as the import\ngoes on; the next album, if any, then waits in turn.",
+        "operationId": "answer_import_api_import_answer_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "discriminator": {
+                  "mapping": {
+                    "apply": "#/components/schemas/ApplyAnswer",
+                    "as_is": "#/components/schemas/AsIsAnswer",
+                    "skip": "#/components/schemas/SkipAnswer",
+                    "stop": "#/components/schemas/StopAnswer"
+                  },
+                  "propertyName": "action"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ApplyAnswer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AsIsAnswer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SkipAnswer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/StopAnswer"
+                  }
+                ],
+                "title": "Answer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportRunning"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerRefused"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerRefused"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answer Import"
       }
     },
     "/api/tracks": {

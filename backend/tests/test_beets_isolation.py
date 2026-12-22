@@ -14,6 +14,7 @@ lazy from pathlib import Path
 import pytest
 from pydantic import TypeAdapter
 
+from tests.fake_source import FAKE_SOURCE_DIR
 from tests.inbox_builder import build_inbox
 from tests.library_builder import TrackSpec, build_library
 from tests.seed import DUMMY, INBOX_FILES
@@ -119,6 +120,8 @@ def test_a_missing_beetsdir_is_not_created(tmp_path: Path, database: Path) -> No
 
 # Importing, with beets-ui's committed config or another file in its place.
 
+# Looks albums up in the fake source, never on MusicBrainz, and answers each
+# with its own tags.
 IMPORT = """
 import json, sys, time
 from pathlib import Path
@@ -126,14 +129,34 @@ from beets_ui.library.config import configure
 from beets_ui.locations import Locations
 from beets_ui.main import create_app
 from fastapi.testclient import TestClient
+from tests.fake_source import use_fake_source
 config_file, config, music, inbox, folder = sys.argv[1:]
 if config_file:
     configure(Path(config_file))
+use_fake_source()
 client = TestClient(create_app(None, Locations(Path(config), Path(music), Path(inbox))))
 assert client.post("/api/import", json={"folder": folder}).status_code == 202
-while (status := client.get("/api/import").json())["status"] == "running":
+while (status := client.get("/api/import").json())["status"] in ("running", "waiting"):
+    if status["status"] == "waiting":
+        answer = {"action": "as_is", "album": status["question"]["album"]}
+        client.post("/api/import/answer", json=answer)
     time.sleep(0.01)
 print(json.dumps(status))
+"""
+
+# Loads the plugins an import would. Loading them looks nothing up.
+LOAD_PLUGINS = """
+import json, sys
+from pathlib import Path
+import beets, beets.plugins
+from beets_ui.library.config import configure, load_plugins
+if sys.argv[1:]:
+    configure(Path(sys.argv[1]))
+load_plugins()
+print(json.dumps({
+    "plugins": sorted(plugin.name for plugin in beets.plugins.find_plugins()),
+    "musicbrainz_genres": beets.config["musicbrainz"]["genres"].get(bool),
+}))
 """
 
 
@@ -186,14 +209,12 @@ def test_forced_values_win_over_the_config_file(tmp_path: Path) -> None:
         f"""
 directory: {json.dumps(str(elsewhere / "music"))}
 library: {json.dumps(str(elsewhere / "library.db"))}
-plugins: [web, fetchart]
 paths:
   default: from-the-file/$title
 import:
   copy: no
   move: yes
   delete: yes
-  autotag: yes
   remux_mp3_in_wav: yes
   resume: ask
   incremental: yes
@@ -239,3 +260,37 @@ def test_an_import_does_not_create_a_missing_beetsdir(tmp_path: Path) -> None:
 
     assert status["status"] == "finished", status
     assert not beetsdir.exists()
+
+
+# Plugins.
+
+
+def test_imports_look_albums_up_on_musicbrainz_with_genres(tmp_path: Path) -> None:
+    """The committed config, as the production image has it: musicbrainz,
+    and never the fake source tests use.
+    """
+    result = _run(LOAD_PLUGINS, env=_environment(tmp_path, beetsdir=None))
+
+    assert result.returncode == 0, result.stderr
+    assert _Json.validate_json(result.stdout) == {
+        "plugins": ["musicbrainz"],
+        "musicbrainz_genres": True,
+    }
+
+
+def test_a_plugin_from_outside_beets_ui_cannot_be_loaded(tmp_path: Path) -> None:
+    """A config file naming a folder of plugins, such as the fake source's,
+    does not get them loaded: the folders plugins load from are forced.
+    """
+    config_file = tmp_path / "beets.yaml"
+    config_file.write_text(
+        f"plugins: [fakesource]\npluginpath: [{json.dumps(str(FAKE_SOURCE_DIR))}]\n",
+        encoding="utf-8",
+    )
+
+    result = _run(LOAD_PLUGINS, str(config_file), env=_environment(tmp_path, beetsdir=None))
+
+    assert result.returncode != 0
+    assert "RuntimeError: Beets loaded the plugins [], not the configured ['fakesource']" in (
+        result.stderr
+    )

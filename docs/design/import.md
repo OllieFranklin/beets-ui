@@ -94,13 +94,13 @@ through the API. While it waits, the import is just a paused thread.
 
 Your choices map onto Beets' answers:
 
-| You choose                                    | Beets' answer to `choose_match` |
-| --------------------------------------------- | ------------------------------- |
-| a release, then Add to library                | `APPLY` with that match         |
-| the files' own tags                           | `ASIS`                          |
-| the files' own tags, edited                   | `RETAG`                         |
-| skip this album, or cancel a one-album import | `SKIP`                          |
-| stop the whole import                         | abort the session               |
+| You choose                                    | Beets' answer to `choose_match`     |
+| --------------------------------------------- | ----------------------------------- |
+| a release, then Add to library                | `APPLY` with that match             |
+| the files' own tags                           | `ASIS`                              |
+| the files' own tags, edited                   | `RETAG`                             |
+| skip this album, or cancel a one-album import | `SKIP`                              |
+| stop the whole import                         | `SKIP` for it and every later album |
 
 ## Stage by stage
 
@@ -475,17 +475,52 @@ There is no `paths:` section, so Beets' default path formats apply.
 
 ## Open questions and things the spike must prove
 
-1. The pause mechanism: a Beets import thread waiting in `choose_match` and in
-   the "album saved" notification, answered over HTTP, with Beets' types
-   converted to strict models under beets-ui's type checking. Also whether
-   reading and looking up can run ahead on threads of their own while
-   adding, copying and the plugin steps after them stay one album at a time,
-   as the record of the album being saved needs (#31).
+1. **Partly answered (#32):** the pause mechanism works. The import's thread
+   waits in `choose_match` until an answer arrives over HTTP, and the
+   candidates are converted to strict models with no Beets object or `Any`
+   reaching the API
+   ([importing.md](../../engineering/importing.md#waiting-for-an-answer)).
+   What was learned:
+   - The pipeline runs on one thread (#31), so the import's own thread waits,
+     the album before has finished saving, and the next album is not looked
+     up until this one is answered and saved.
+   - Beets' way to stop, raising `ImportAbortError`, ends the import without
+     reporting the albums after it. In Beets' threaded pipeline it also drops
+     albums already added and queued for copying, which stay half-imported.
+     beets-ui stops by answering `SKIP` for the waiting album and every later
+     one. Shutting down does the same.
+   - Beets logs and swallows a failed lookup by default, which looks like an
+     album with no matches. With `raise_on_error` on, beets-ui reports it on
+     the question.
+   - The "album saved" notification, for the review, is not built yet: no
+     review exists. On one thread it can be a wait at the end of saving
+     (`ImportTask.finalize`), before the next album is read.
+
+   Still open: whether reading and looking up can run ahead on threads of
+   their own, while adding, copying and the plugin steps after them stay one
+   album at a time, as the record of the album being saved needs (#31). In
+   Beets' threaded pipeline, `user_query` adds the album and
+   `manipulate_files` copies it, on two threads, so two albums can be saving
+   at once, and the record's context variable does not cross threads. Doing
+   it means a stage of beets-ui's own that answers, adds and copies on one
+   thread, after parallel read and lookup stages. Until then, albums are
+   looked up one at a time, after the album before them is saved.
+
 2. Holding the next album's question until the current review is finished.
+   From the spike (#32): on one thread this needs nothing more. A review
+   that waits at the end of saving holds the next album's lookup and
+   question until it ends. If lookups later run ahead (question 1), only the
+   question is held.
 3. Asking about duplicates before Add to library: running Beets' duplicate
    check for the selected option while `choose_match` waits, then answering
    `resolve_duplicate` automatically. If this can't be done cleanly, the
-   duplicate question comes straight after Add to library.
+   duplicate question comes straight after Add to library. From the spike
+   (#32): Beets checks for duplicates right after `choose_match` returns, on
+   the same thread, with `task.find_duplicates`. It uses the chosen option's
+   tags (for a candidate, the release's album artist and album), so the
+   result depends on the option selected, not only on the files. Running it
+   while waiting needs the task's choice set to that option first, because
+   `find_duplicates` reads `chosen_info()`.
 4. Dropping albums you didn't choose that sit under a folder handed to Beets.
    Beets' `import_task_created` event lets a plugin replace a task, so
    probably with nothing; check that this works and that nothing else sees

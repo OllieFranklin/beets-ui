@@ -13,11 +13,12 @@ test_beets_boundary.py).
 import os
 import struct
 from dataclasses import dataclass
-from typing import Literal
+from typing import ClassVar, Literal
 lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 from beets.library import Item
+from pydantic import BaseModel, ConfigDict
 
 type FileFormat = Literal["flac", "mp3", "mp3_in_wav", "not_audio"]
 """What a file holds, whatever its name.
@@ -116,3 +117,24 @@ def build_inbox(inbox: Path, files: Sequence[InboxFile]) -> None:
             year=file.year,
         ).write(path=os.fsencode(tagged))
         tagged.replace(target)
+
+
+class FileTags(BaseModel):
+    """Tags of an audio file, as Beets reads them. Beets reads a missing tag
+    as an empty string or 0.
+    """
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, from_attributes=True)
+
+    title: str
+    artist: str
+    album: str
+    albumartist: str
+    year: int
+    label: str
+    mb_albumid: str
+
+
+def read_tags(path: Path) -> FileTags:
+    """The tags of the audio file at ``path``. Only reads it."""
+    return FileTags.model_validate(Item.from_path(os.fsencode(path)))

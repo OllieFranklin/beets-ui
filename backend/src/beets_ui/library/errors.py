@@ -149,3 +149,34 @@ class ImportFolderNotFoundError(ImportRefusedError):
     def __init__(self, folder: str) -> None:
         self.folder: str = folder
         super().__init__(f"The inbox has no folder {folder!r}")
+
+
+class ImportAnswerRefusedError(Exception):
+    """An answer to an import's question was refused. The import is unchanged:
+    whatever was waiting still waits.
+    """
+
+
+class NotWaitingError(ImportAnswerRefusedError):
+    """No import is waiting for an answer."""
+
+    def __init__(self) -> None:
+        super().__init__("No import is waiting for an answer")
+
+
+class AlbumNotCurrentError(ImportAnswerRefusedError):
+    """The answer is for an album other than the one waiting."""
+
+    def __init__(self, album: int, current: int) -> None:
+        self.album: int = album
+        self.current: int = current
+        super().__init__(f"Album {album} is not the one waiting; album {current} is")
+
+
+class CandidateNotFoundError(ImportAnswerRefusedError):
+    """The waiting album has no candidate with that index."""
+
+    def __init__(self, candidate: int, count: int) -> None:
+        self.candidate: int = candidate
+        self.count: int = count
+        super().__init__(f"The album has no candidate {candidate}; it has {count}")

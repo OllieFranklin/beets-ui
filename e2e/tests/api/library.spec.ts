@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { OFFLINE_IMPORT_TEST_TIMEOUT, OFFLINE_LOOKUP_TIMEOUT } from "./offline-lookup";
+
 // The demo library and inbox defined in backend/tests/seed.py, which
 // `just test-e2e` seeds into fresh volumes for each run. The inbox is mounted
 // read-only.
@@ -27,8 +29,36 @@ test("the API serves the seeded library's tracks", async ({ request }) => {
 });
 
 test("an inbox album imported through the API joins the library", async ({ request }) => {
+  // e2e-app has no outside network (compose.yaml), so the MusicBrainz lookup
+  // fails, after Beets' retries. The failure is reported on the album's
+  // question, and the album is imported with its files' own tags.
+  test.setTimeout(OFFLINE_IMPORT_TEST_TIMEOUT);
   const started = await request.post("/api/import", { data: { folder: INBOX_ALBUM } });
   expect(started.status()).toBe(202);
+
+  await expect
+    .poll(
+      async () => {
+        const status: unknown = await (await request.get("/api/import")).json();
+        return status;
+      },
+      { timeout: OFFLINE_LOOKUP_TIMEOUT },
+    )
+    .toMatchObject({
+      status: "waiting",
+      folder: INBOX_ALBUM,
+      question: {
+        album: 1,
+        folders: [INBOX_ALBUM],
+        candidates: [],
+        lookup_error: expect.any(String),
+      },
+    });
+
+  const answered = await request.post("/api/import/answer", {
+    data: { action: "as_is", album: 1 },
+  });
+  expect(answered.status()).toBe(202);
 
   await expect
     .poll(async () => {
@@ -38,7 +68,7 @@ test("an inbox album imported through the API joins the library", async ({ reque
     .toMatchObject({
       status: "finished",
       folder: INBOX_ALBUM,
-      albums: [{ result: "imported", folders: [INBOX_ALBUM], track_count: 2 }],
+      albums: [{ result: "imported", folders: [INBOX_ALBUM], tags: "own", track_count: 2 }],
     });
 
   const response = await request.get("/api/tracks");

@@ -1,19 +1,21 @@
 # Importing
 
-How beets-ui imports albums from the inbox into the library, and how it
-cleans up an album an import left half-imported. Read this before changing
-`importer.py`, `recovery.py` or `backup.py` in the library adapter
-(`backend/src/beets_ui/library/`), or `POST` and `GET /api/import`. How
-beets-ui uses Beets in general, and what it trusts Beets with, is in
-[beets.md](beets.md).
+How beets-ui imports albums from the inbox into the library, how an import
+waits for an answer about each album, and how it cleans up an album an
+import left half-imported. Read this before changing `importer.py`,
+`recovery.py` or `backup.py` in the library adapter
+(`backend/src/beets_ui/library/`), the `/api/import` endpoints, or the fake
+metadata source and network guard tests use. How beets-ui uses Beets in
+general, and what it trusts Beets with, is in [beets.md](beets.md).
 
 ## Running an import
 
 `POST /api/import` imports a folder of the inbox, given relative to it, as
-`beet import -A <folder>` would: every album Beets finds in it, with its
-files' own tags. `importer.py` runs it as a Beets `ImportSession` on a
-background thread and returns at once; `GET /api/import` reports it. One
-import runs at a time.
+`beet import <folder>` would: every album Beets finds in it, each looked up
+and then waiting for an answer. `importer.py` runs it as a Beets
+`ImportSession` on a background thread and returns at once.
+`GET /api/import` reports it, and `POST /api/import/answer` answers the album
+that waits. One import runs at a time; a waiting import counts as running.
 
 - **Before starting**, everything that can be checked is: the areas (as for
   reading), that the music folder, the config folder and the library can be
@@ -25,17 +27,34 @@ import runs at a time.
   Beets migrates a library it opens for writing, so a library that needs
   migrating is refused, as for reading; only startup migrates. The library
   is then opened in SQLite's read-write mode, which never creates a missing
-  file. Nothing is written before the import starts.
-- **The pipeline.** `_Session.run` builds Beets' pipeline for an import
-  without autotagging or plugins, as `ImportSession.run` would: a reader,
-  then Beets' own `import_asis` and `manipulate_files` stages (from
-  `beets.importer.stages`, which Beets does not export). It runs on one
+  file. Nothing is written before the import starts. The first import loads
+  Beets' plugins (`load_plugins` in `config.py`), once per process, because
+  Beets keeps them globally: `musicbrainz`, with genres. Beets only logs a
+  plugin it cannot load; `load_plugins` raises.
+- **The pipeline.** `_Session.run` builds Beets' pipeline for an autotagged
+  import without plugin stages, as `ImportSession.run` would: a reader, then
+  Beets' own `lookup_candidates`, `user_query` and `manipulate_files` stages
+  (from `beets.importer.stages`, which Beets does not export). It runs on one
   thread, as Beets runs it with `threaded: no`, so each album goes through
   every stage before the next is read, and only one album is ever saving.
-  Each album is added to the library and its files copied into the music
-  area at the configured paths. No tags are written: Beets writes them only
-  for a match or retag. Duplicates (an album with the same album artist and
-  album in the library) are skipped: `get_duplicate_action` answers `SKIP`.
+  After its answer, each album is added to the library and its files copied
+  into the music area at the configured paths. Tags are written into the
+  copies only for an applied candidate; a file the release has no track for
+  is not imported, and is reported as left out (`no_track_in_release`). A
+  write that fails fails the import, and the album is cleaned up like any
+  other failure while saving: Beets' `Item.try_write` would only log it,
+  leaving the library and the file disagreeing, so the reader's
+  `_ImportedItem` overrides it to raise. With its own tags, the files are
+  copied unchanged.
+  Duplicates (an album with the same album artist and album in the library,
+  by the chosen tags) are skipped: `get_duplicate_action` answers `SKIP`.
+- **Looking up.** Beets asks each metadata source plugin for releases, and
+  sorts them by distance, best first. A source that fails raises, because
+  `raise_on_error` is forced on: `_AlbumTask.lookup_candidates` logs it, and
+  the album waits with no candidates and a `lookup_error` naming the
+  exception's type. Beets' default only logs it, so the album would look like
+  one MusicBrainz does not know. MusicBrainz' client retries for about 30 s
+  before failing.
 - **The reader is beets-ui's.** Beets' own reader
   (`ImportTaskFactory.read_item`) writes into the inbox for two kinds of
   file: it runs `ffprobe` on a file without an extension and writes a copy
@@ -52,8 +71,9 @@ import runs at a time.
   name that is not valid UTF-8 are escaped (`caf\xe9.jpg`), so the status
   is always valid JSON.
 - **Results.** Each album reports its result when Beets finalizes it
-  (`_AlbumTask.finalize`): imported, with its album ID and track count, or
-  skipped as a duplicate. An exception from Beets fails the import, with a
+  (`_AlbumTask.finalize`): `imported` (with its tags from the candidate or its
+  own, its album ID and track count), `skipped_duplicate`, `skipped` (the
+  answer), or `not_imported` (the import was stopped). An exception from Beets fails the import, with a
   message that names its type (and an `OSError`'s reason) but no host path;
   the server log has it in full. The status lives in memory: after a restart
   there is no last import, unless the restart interrupted one.
@@ -65,10 +85,62 @@ import runs at a time.
   has finished. `test_api_import.py` reads throughout an import, and while
   another connection holds the write lock.
 
+## Waiting for an answer
+
+Where `beet` asks in the terminal, Beets calls `choose_match`, on the
+import's one thread, after the album is looked up and before it is added.
+`_Session.choose_match` converts the candidates into strict models
+(`Candidate`: artist, album, year, track count, the match as
+`(1 − distance) × 100` rounded as `beet` shows it, and the data source; no
+Beets object or `Any`), publishes the question, and blocks on a
+`threading.Event` until an answer arrives. The album before it has finished
+saving by then, and the album after it is not looked up yet.
+
+Each question carries `album`, the album's number, from 1, counted across
+every import since the app started. An answer names it, so an answer meant
+for an album that no longer waits, in this import or an earlier one, is
+refused rather than applied to another album. `apply` with a candidate's
+index returns that `AlbumMatch` (Beets' `APPLY`), `as_is` returns `ASIS`,
+`skip` returns `SKIP`. Each answer is checked and handed over under one lock,
+so a refused answer changes nothing.
+
+**Stop** answers `SKIP` for the waiting album and for every album after it,
+which are not looked up any more, so each is reported as `not_imported` and
+the import ends as `stopped`. Beets' own way, raising `ImportAbortError`,
+would end it without reporting them. In Beets' threaded pipeline it also
+drops albums already added and queued for copying, leaving them
+half-imported; `beet` has that problem.
+
+**Shutting down** stops the import the same way: the app's lifespan calls
+`Importer.shutdown`, which waits up to 10 s (`SHUTDOWN_TIMEOUT` in
+`main.py`, inside Compose's 15 s grace) for it to end. A waiting import ends
+at once.
+
+## Tests
+
+No test reaches MusicBrainz.
+
+- **The fake metadata source.** `backend/tests/beets_plugins/fakesource.py`
+  is a `MetadataSourcePlugin` offering the releases in `tests.seed.RELEASES`
+  by the searched artist: for the Pastel Blues files a close match, a release
+  with a track that has no file, and a poor match. It fails for one artist.
+  `tests/conftest.py` names it in place of `musicbrainz`, with its folder in
+  `pluginpath`, before any import loads plugins (`tests/fake_source.py`).
+  `pluginpath` is otherwise forced empty and the production image holds
+  `backend/src` alone, so production cannot load it.
+  `test_beets_isolation.py` checks that beets-ui loads `musicbrainz` with
+  genres, and that a config file cannot add the fake.
+- **The network guard.** An autouse fixture in `tests/conftest.py` fails a
+  test that connects to, or looks up, a host other than this machine, even if
+  the code that tried caught the error.
+- **End to end.** The end-to-end apps run on an internal Compose network
+  with no route out, so their lookups fail. The Playwright tests answer with
+  the files' own tags; the library test also checks the failure is reported.
+
 ## Interrupted imports
 
-Saving an album takes several steps in Beets 2.15. `import_asis` adds the
-album and its tracks to the library, with paths still pointing at the inbox
+Saving an album takes several steps in Beets 2.15. After the answer,
+`user_query` adds the album and its tracks to the library, with paths still pointing at the inbox
 originals. `manipulate_files` then copies each file into the music area,
 storing each track's new path straight after its copy, and finally sends
 `import_task_files`, whose handlers (`fetchart`'s `cover.jpg`, `embedart`,
@@ -102,8 +174,7 @@ So beets-ui keeps its own record while each album saves.
 - **Hearing about copies.** Beets sends events only to the listeners in
   `BeetsPlugin.listeners`. Beets 2.15 annotates `register_listener` so that
   no function type-checks against it, so `importer.py` adds its listener to
-  that registry directly. It is a listener, not a plugin: Beets' plugin
-  loading stays off. It finds the album being saved through a context
+  that registry directly. It is a listener, not a plugin. It finds the album being saved through a context
   variable set on the import's thread.
 - **Cleanup** (`clean_up_interrupted` in `recovery.py`) runs at startup,
   after the migration, and on the import's thread as soon as an import
@@ -151,16 +222,25 @@ So beets-ui keeps its own record while each album saves.
 `music_dir_not_configured`, `music_dir_not_found`, `music_dir_not_writable`,
 `inbox_dir_not_configured`, `inbox_dir_not_found` or `library_not_writable`,
 400 `invalid_folder`, 404 `folder_not_found`, and 409 `import_running` or
-`cleanup_pending`. Messages never include a host path.
+`cleanup_pending`. `POST /api/import/answer` refuses with 409 `not_waiting`
+or `album_not_current`, 404 `candidate_not_found`, and 422 for a malformed
+answer. Messages never include a host path.
 
 ## Consequences and limitations
 
 - The import relies on Beets internals beyond the plugin surface: its
-  pipeline stages, `ImportTask.add`, `manipulate_files` and `finalize`,
+  pipeline stages, `ImportTask.add`, `lookup_candidates`,
+  `manipulate_files` and `finalize`, `ImportSession.choose_match`,
   `albums_in_dir`, and the listener registry. A Beets upgrade must be checked
-  against `test_api_import.py`.
-- The import thread is a daemon thread: shutting down does not wait for it.
-  An album it was saving is cleaned up at the next startup.
+  against `test_api_import.py` and `test_api_import_answers.py`.
+- Albums are looked up one at a time, after the album before them is
+  answered and saved, not ahead while you decide. The one thread keeps only
+  one album saving, which the record depends on.
+- Shutting down waits 10 s for an album being saved; one that takes longer is
+  cut off at exit, and cleaned up at the next startup. A lookup in progress
+  cannot be interrupted: Beets runs lookups on `concurrent.futures` threads,
+  which Python joins at exit, so shutting down during one can take MusicBrainz'
+  30 s of retries, longer than Compose's grace period.
 - A read waits for an import's commit for at most 5 s, then fails with
   `library_unreadable`. Commits that long are not expected at this size.
 - The record survives a stopped process, not a power cut: the folder is not
@@ -170,4 +250,5 @@ So beets-ui keeps its own record while each album saves.
 - If the duplicate decision had removed an older album, its files would be
   gone. The backup holds its library rows only. Duplicates are skipped for
   now, so this cannot happen yet.
-- Plugins are not supported yet.
+- Plugin import stages, and Beets' `import_begin` event, are not run: no
+  loaded plugin has any.

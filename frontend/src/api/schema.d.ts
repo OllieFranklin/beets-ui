@@ -38,10 +38,32 @@ export interface paths {
         put?: never;
         /**
          * Start Import
-         * @description Start importing a folder of the inbox, with its files' own tags, as
-         *     ``beet import -A`` would. Returns at once; ``GET /api/import`` follows it.
+         * @description Start importing a folder of the inbox, as ``beet import`` would.
+         *     Returns at once; ``GET /api/import`` follows it. Each album is looked
+         *     up, and then waits for an answer: ``POST /api/import/answer``.
          */
         post: operations["start_import_api_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Import
+         * @description Answer the album the import waits on. Returns at once, as the import
+         *     goes on; the next album, if any, then waits in turn.
+         */
+        post: operations["answer_import_api_import_answer_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -69,7 +91,104 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        AlbumResult: components["schemas"]["ImportedAlbum"] | components["schemas"]["SkippedAlbum"];
+        /**
+         * AlbumQuestion
+         * @description An album waiting for an answer: ``POST /api/import/answer``.
+         */
+        AlbumQuestion: {
+            /**
+             * Album
+             * @description The album's number, from 1, counted across every import since the app started. An answer names it, so an answer meant for another import's album is refused.
+             */
+            album: number;
+            /**
+             * Candidates
+             * @description Best first. An answer names one by index.
+             */
+            candidates: components["schemas"]["Candidate"][];
+            /**
+             * Folders
+             * @description Relative to the inbox, with forward slashes.
+             */
+            folders: string[];
+            /**
+             * Lookup Error
+             * @description Why looking the album up failed, such as ConnectionError, or null. Its candidates are then empty; trying again later may find some.
+             */
+            lookup_error: string | null;
+        };
+        AlbumResult: components["schemas"]["ImportedAlbum"] | components["schemas"]["SkippedAlbum"] | components["schemas"]["SkippedByAnswer"] | components["schemas"]["NotImportedAlbum"];
+        /**
+         * AnswerRefused
+         * @description An answer was refused. The import is unchanged: whatever waited still waits.
+         */
+        AnswerRefused: {
+            /**
+             * Error
+             * @enum {string}
+             */
+            error: "not_waiting" | "album_not_current" | "candidate_not_found";
+            /** Message */
+            message: string;
+        };
+        /**
+         * ApplyAnswer
+         * @description Add the album to the library with a candidate's tags (Beets' ``APPLY``).
+         */
+        ApplyAnswer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "apply";
+            /** Album */
+            album: number;
+            /**
+             * Candidate
+             * @description The candidate's index in the question.
+             */
+            candidate: number;
+        };
+        /**
+         * AsIsAnswer
+         * @description Add the album to the library with its files' own tags (Beets' ``ASIS``).
+         */
+        AsIsAnswer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "as_is";
+            /** Album */
+            album: number;
+        };
+        /**
+         * Candidate
+         * @description A release a metadata source offers for the waiting album.
+         */
+        Candidate: {
+            /** Album */
+            album: string | null;
+            /** Artist */
+            artist: string | null;
+            /**
+             * Data Source
+             * @description The metadata source, such as MusicBrainz.
+             */
+            data_source: string | null;
+            /**
+             * Match
+             * @description How well the album's files match the release, as a percentage, rounded to one decimal place, as beet shows it.
+             */
+            match: number;
+            /**
+             * Track Count
+             * @description The release's tracks, whether or not a file matches.
+             */
+            track_count: number;
+            /** Year */
+            year: number | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -195,7 +314,35 @@ export interface components {
              */
             status: "running";
         };
-        ImportStatus: components["schemas"]["ImportRunning"] | components["schemas"]["ImportFinished"] | components["schemas"]["ImportFailed"] | components["schemas"]["ImportInterrupted"];
+        ImportStatus: components["schemas"]["ImportRunning"] | components["schemas"]["ImportWaiting"] | components["schemas"]["ImportFinished"] | components["schemas"]["ImportStopped"] | components["schemas"]["ImportFailed"] | components["schemas"]["ImportInterrupted"];
+        /**
+         * ImportStopped
+         * @description The import was stopped, by the stop answer or by the app shutting down.
+         *     Albums imported before it stay in the library; the rest are listed as not
+         *     imported.
+         */
+        ImportStopped: {
+            /**
+             * Albums
+             * @description Each album Beets found that has finished, in Beets' order.
+             */
+            albums: components["schemas"]["AlbumResult"][];
+            /**
+             * Folder
+             * @description The imported folder, relative to the inbox.
+             */
+            folder: string;
+            /**
+             * Left Out
+             * @description Files in folders that held no importable audio, so belong to no album.
+             */
+            left_out: components["schemas"]["LeftOutFile"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "stopped";
+        };
         /**
          * ImportUnavailable
          * @description An import cannot start: a data area or the library is unavailable.
@@ -210,8 +357,40 @@ export interface components {
             message: string;
         };
         /**
+         * ImportWaiting
+         * @description An album waits for an answer. The import goes on once it has one.
+         */
+        ImportWaiting: {
+            /**
+             * Albums
+             * @description Each album Beets found that has finished, in Beets' order.
+             */
+            albums: components["schemas"]["AlbumResult"][];
+            /**
+             * Folder
+             * @description The imported folder, relative to the inbox.
+             */
+            folder: string;
+            /**
+             * Left Out
+             * @description Files in folders that held no importable audio, so belong to no album.
+             */
+            left_out: components["schemas"]["LeftOutFile"][];
+            question: components["schemas"]["AlbumQuestion"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "waiting";
+        };
+        /**
          * ImportedAlbum
          * @description An album added to the library.
+         *
+         *     - ``candidate``: with the tags of the candidate you chose. Its files were
+         *       written with them: if one cannot be, the import fails and the album is
+         *       cleaned up. Files the release has no track for are not imported.
+         *     - ``own``: with its files' own tags. Its files were copied unchanged.
          */
         ImportedAlbum: {
             /** Album Id */
@@ -231,6 +410,11 @@ export interface components {
              * @enum {string}
              */
             result: "imported";
+            /**
+             * Tags
+             * @enum {string}
+             */
+            tags: "candidate" | "own";
             /** Track Count */
             track_count: number;
         };
@@ -304,6 +488,8 @@ export interface components {
          *       stream next to it and delete the WAV. Rename or convert it to ``.mp3``.
          *     - ``unreadable``: an audio file Beets could not read.
          *     - ``outside_inbox``: a link to a file outside the inbox.
+         *     - ``no_track_in_release``: the album was added with a candidate's tags,
+         *       and the release has no track for this file.
          */
         LeftOutFile: {
             /**
@@ -314,7 +500,7 @@ export interface components {
             reason: components["schemas"]["LeftOutReason"];
         };
         /** @enum {string} */
-        LeftOutReason: "not_audio" | "no_extension" | "mp3_in_wav" | "unreadable" | "outside_inbox";
+        LeftOutReason: "not_audio" | "no_extension" | "mp3_in_wav" | "unreadable" | "outside_inbox" | "no_track_in_release";
         /**
          * LibraryUnavailable
          * @description The library cannot be opened. Nothing about its contents is known.
@@ -329,6 +515,41 @@ export interface components {
             error: "config_dir_not_configured" | "config_dir_not_found" | "library_not_found" | "library_schema_mismatch" | "library_newer_than_beets" | "library_migration_unsupported" | "library_backup_failed" | "library_migration_failed" | "library_unreadable";
             /** Message */
             message: string;
+        };
+        /**
+         * NotImportedAlbum
+         * @description An album not imported because the import was stopped before it was
+         *     added: the one waiting at the time, and every album after it.
+         */
+        NotImportedAlbum: {
+            /**
+             * Folders
+             * @description Relative to the inbox, with forward slashes.
+             */
+            folders: string[];
+            /**
+             * Left Out
+             * @description Files in its folders that were not imported.
+             */
+            left_out: components["schemas"]["LeftOutFile"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            result: "not_imported";
+        };
+        /**
+         * SkipAnswer
+         * @description Leave the album out, and go on with the next (Beets' ``SKIP``).
+         */
+        SkipAnswer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "skip";
+            /** Album */
+            album: number;
         };
         /**
          * SkippedAlbum
@@ -352,6 +573,41 @@ export interface components {
              * @enum {string}
              */
             result: "skipped_duplicate";
+        };
+        /**
+         * SkippedByAnswer
+         * @description An album not imported because you answered skip.
+         */
+        SkippedByAnswer: {
+            /**
+             * Folders
+             * @description Relative to the inbox, with forward slashes.
+             */
+            folders: string[];
+            /**
+             * Left Out
+             * @description Files in its folders that were not imported.
+             */
+            left_out: components["schemas"]["LeftOutFile"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            result: "skipped";
+        };
+        /**
+         * StopAnswer
+         * @description Stop the whole import. Albums already imported stay. An album being
+         *     saved finishes first.
+         */
+        StopAnswer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "stop";
+            /** Album */
+            album: number;
         };
         /**
          * Track
@@ -508,6 +764,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportUnavailable"];
+                };
+            };
+        };
+    };
+    answer_import_api_import_answer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyAnswer"] | components["schemas"]["AsIsAnswer"] | components["schemas"]["SkipAnswer"] | components["schemas"]["StopAnswer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportRunning"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerRefused"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerRefused"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

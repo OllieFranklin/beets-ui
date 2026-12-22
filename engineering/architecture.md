@@ -195,8 +195,10 @@ running instance.
 - Only the entry point is published. The dev backend is reachable only on the
   project network, through Vite's proxy.
 - `just test-e2e` runs in a fresh `beets-ui-e2e-<uuid>` project. Its app
-  service (`e2e-app`) publishes no ports, and the recipe removes its
-  containers, network, images and volumes afterwards, including on failure.
+  services (`e2e-app`, and `e2e-app-mapped` with PUID and PGID) publish no
+  ports, and they and the Playwright service share an internal network with no route out, so imports never reach
+  MusicBrainz ([importing.md](importing.md#tests)). The recipe removes its
+  containers, networks, images and volumes afterwards, including on failure.
 - State lives only in the data areas ([data-locations.md](data-locations.md)).
   `just prod` mounts a host folder only when the checkout's own `.env` names
   it; otherwise each area is a volume namespaced by the project. Host paths
