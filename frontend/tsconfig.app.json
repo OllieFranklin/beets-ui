@@ -2,7 +2,11 @@
   "extends": ["@vue/tsconfig/tsconfig.dom.json", "../tsconfig.base.json"],
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
-    "types": ["vite/client"]
+    "types": ["vite/client"],
+    // Vue Router 5's own declaration files fail under exactOptionalPropertyTypes
+    // (an upstream bug). Declaration files are not checked here; our code is
+    // still checked against them. Rationale: engineering/lint-rules.md.
+    "skipLibCheck": true
   },
   "include": ["src/**/*.ts", "src/**/*.vue"],
   // Unknown props, events, directives and components in templates, a wrong

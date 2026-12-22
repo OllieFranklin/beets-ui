@@ -16,5 +16,13 @@ export default defineConfig({
     baseURL,
     trace: "retain-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // Every test runs at a phone's width and a desktop's. Screenshot baselines
+  // are per width: tests/<file>-snapshots/<name>-<project>-linux.png.
+  projects: [
+    {
+      name: "narrow",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 360, height: 800 } },
+    },
+    { name: "wide", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } },
+  ],
 });

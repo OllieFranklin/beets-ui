@@ -4,9 +4,11 @@
   "type": "module",
   "dependencies": {
     "openapi-fetch": "0.17.0",
-    "vue": "3.5.47"
+    "vue": "3.5.47",
+    "vue-router": "5.7.1"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
     "@types/node": "catalog:",
     "@vitejs/plugin-vue": "6.1.1",
     "@vue/test-utils": "2.6.0",
@@ -14,6 +16,7 @@
     "fast-check": "4.11.0",
     "jsdom": "31.3.0",
     "openapi-typescript": "7.13.0",
+    "tailwindcss": "4.3.5",
     "typescript": "catalog:",
     "vite": "8.4.2",
     "vitest": "5.1.2",

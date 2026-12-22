@@ -97,7 +97,9 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY frontend/package.json frontend/
 COPY e2e/package.json e2e/
 RUN pnpm install --frozen-lockfile --filter ./e2e
-COPY e2e/ e2e/
+# Owned by pwuser, so that `just update-screenshots` can write new baselines
+# next to the tests.
+COPY --chown=pwuser e2e/ e2e/
 RUN chown pwuser /workspace/e2e
 USER pwuser
 WORKDIR /workspace/e2e

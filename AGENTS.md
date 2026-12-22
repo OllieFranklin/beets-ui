@@ -17,7 +17,7 @@ changing this file or any of them, read
 | `just setup`    | install dependencies from lockfiles                                     |
 | `just check`    | fast gate: lint, type check, tests, API contract. Run often.            |
 | `just verify`   | full gate, identical to CI. Must pass before you report work as done.   |
-| `just format`   | apply formatting (the only command besides `gen-api` that edits files)  |
+| `just format`   | apply formatting (with `gen-api` and `update-screenshots`, edits files) |
 | `just gen-api`  | regenerate `openapi.json` and frontend API types after changing the API |
 | `just dev`      | development stack with hot reload                                       |
 | `just test-e2e` | Playwright tests against the production image, in an isolated project   |

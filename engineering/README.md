@@ -17,6 +17,7 @@ The [constitution](../CONSTITUTION.md) is the authoritative policy, and
 | [data-locations.md](data-locations.md)         | changing where data lives: the data areas and their variables, their mounts, or host-folder checks                            |
 | [beets.md](beets.md)                           | changing the library adapter, the Beets version or Beets configuration                                                        |
 | [importing.md](importing.md)                   | changing imports: the importer, the cleanup of half-imported albums, their backups, or `/api/import`                          |
+| [frontend.md](frontend.md)                     | adding or changing a page, a kit component, a design token, a route or the kit page's screenshots                             |
 | [production-image.md](production-image.md)     | changing the `prod` or `prod-runtime` stages of `Dockerfile`, or how the image is distributed                                 |
 | [toolchain.md](toolchain.md)                   | changing a tool version, a `just` recipe or CI                                                                                |
 | [dependency-policy.md](dependency-policy.md)   | adding or upgrading a dependency                                                                                              |

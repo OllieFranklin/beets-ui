@@ -1,0 +1,67 @@
+/*
+ * The design tokens: the only place a colour, size or breakpoint is defined.
+ * `--*: initial` removes every Tailwind default, so only the classes these
+ * tokens generate exist. See engineering/frontend.md.
+ */
+@import "tailwindcss" source(none);
+
+/* Only the kit may use classes, so only the kit is scanned for them. */
+@source "./components/ui";
+@source not "./components/ui/**/*.test.ts";
+
+@theme {
+  --*: initial;
+
+  /* Colours, named by role. Light theme only. */
+  --color-surface: #f7f4ef;
+  --color-surface-raised: #fffdfa;
+  --color-text: #2b2724;
+  --color-text-muted: #6b625a;
+  --color-border: #ddd5ca;
+  --color-accent: #0f6e68;
+  --color-danger: #b3261e;
+  --color-warning: #94590a;
+  --color-success: #2e7036;
+
+  /* Spacing: gaps, padding and margins. */
+  --spacing-xs: 0.25rem;
+  --spacing-sm: 0.5rem;
+  --spacing-md: 1rem;
+  --spacing-lg: 1.5rem;
+  --spacing-xl: 2.5rem;
+
+  /* Type: a system font stack, three sizes and two weights. */
+  /* No system-ui: on Linux it can resolve to a CJK font with no bold. */
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    "Liberation Sans", sans-serif;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-md: 1rem;
+  --text-md--line-height: 1.5rem;
+  --text-lg: 1.5rem;
+  --text-lg--line-height: 2rem;
+  --font-weight-regular: 400;
+  --font-weight-bold: 700;
+
+  /* The widest a page's content grows. */
+  --container-page: 64rem;
+
+  /* Corners and elevation. */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --shadow-raised: 0 1px 2px rgb(43 39 36 / 0.08), 0 2px 6px rgb(43 39 36 / 0.06);
+
+  /* The one breakpoint: narrow styles are the default, `wide:` adds to them. */
+  --breakpoint-wide: 48rem;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-md);
+    line-height: var(--text-md--line-height);
+  }
+}

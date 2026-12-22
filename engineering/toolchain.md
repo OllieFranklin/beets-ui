@@ -42,7 +42,8 @@ Consequences and limitations:
 
 On Windows, `just` runs recipes in PowerShell, because `sh` is not reliably on
 the `PATH` there. Recipes are kept to one tool invocation per line so that they
-behave the same in both shells. Only `test-e2e` needs per-OS variants.
+behave the same in both shells. Only `test-e2e` and `update-screenshots` need
+per-OS variants.
 
 ## Instance recipes
 
@@ -67,8 +68,9 @@ that deletes data, and only those volumes' contents. `stop` keeps volumes.
   Playwright inside Compose cannot. It uses only Node's built-in test
   runner. Its containers and volumes carry a label unique to the run and are
   removed afterwards.
-- Verification never modifies files. Only `just format` and `just gen-api`
-  write files.
+- Verification never modifies files. Only `just format`, `just gen-api` and
+  `just update-screenshots` ([frontend.md](frontend.md#screenshots)) write
+  files.
 - Checks run natively on the host through uv and pnpm. The dev servers and
   Playwright run in Docker.
 - There are no coverage or mutation-score thresholds yet.

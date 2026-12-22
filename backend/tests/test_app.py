@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from hypothesis import given
 from hypothesis import strategies as st
@@ -41,6 +42,44 @@ _unknown_api_path = (
     .map(lambda segments: "/api/" + "/".join(segments))
     .filter(lambda path: path != "/api/health")
 )
+
+
+_page_path = (
+    st.lists(_segment, min_size=1, max_size=4)
+    .filter(lambda segments: segments[0] != "api")
+    .map(lambda segments: "/" + "/".join(segments))
+)
+
+
+@given(path=_page_path)
+def test_paths_outside_api_serve_the_frontend(path: str) -> None:
+    """The frontend's router owns every other path, so loading or reloading one works."""
+    client = TestClient(create_app(static_dir=STATIC_FIXTURE, locations=NO_LOCATIONS))
+
+    response = client.get(path)
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "beets-ui test fixture" in response.text
+
+
+def test_files_are_served_as_themselves() -> None:
+    client = TestClient(create_app(static_dir=STATIC_FIXTURE, locations=NO_LOCATIONS))
+
+    response = client.get("/assets/app.js")
+
+    assert response.status_code == 200
+    assert response.text == 'console.log("fixture");\n'
+
+
+@pytest.mark.parametrize("path", ["/api", "/api/"])
+def test_the_api_root_is_a_json_404(path: str) -> None:
+    client = TestClient(create_app(static_dir=STATIC_FIXTURE, locations=NO_LOCATIONS))
+
+    response = client.get(path)
+
+    assert response.status_code == 404
+    assert response.headers["content-type"] == "application/json"
 
 
 @given(path=_unknown_api_path)

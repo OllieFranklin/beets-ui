@@ -1,0 +1,178 @@
+# Frontend
+
+How the frontend is built: the design tokens, the kit that pages are built
+from, the rules that keep pages to the kit, routing, and the screenshot tests.
+Read this before adding or changing a page, a kit component or a token. The
+stack is in [architecture.md](architecture.md#technology-stack); parts still to
+come are in [docs/design/frontend.md](../docs/design/frontend.md).
+
+## Why a closed vocabulary
+
+The frontend is written mostly by agents, one story at a time. Left to choose,
+each picks its own spacing, colours and markup, and screens drift apart. So
+there is a fixed set of tokens and a fixed set of components, the **kit**, and
+the lint rules reject anything outside them (constitution §1, §4).
+
+## Layout of the code
+
+```
+frontend/src/
+  theme.css          the tokens: the only place a value is defined
+  components/ui/     the kit, including the layout primitives
+  pages/             one file per route
+  typed-router.d.ts  generated route types (see Routing)
+```
+
+"Outside the kit" means everything except `components/ui/`.
+
+## Tokens
+
+The tokens are the `@theme` block in
+[frontend/src/theme.css](../frontend/src/theme.css). It starts with
+`--*: initial;`, which removes every Tailwind default, so only the classes the
+tokens generate exist: `p-md` and `bg-accent` exist, `p-4` and `bg-red-500`
+don't. The groups:
+
+- **Colours, named by role:** surface, surface-raised, text, text-muted,
+  border, accent, danger, warning and success. A component asks for
+  `danger`, never for a hue, so a dark theme later is a second set of values
+  for the same names.
+- **Spacing:** `xs` to `xl`, for gaps, padding, margins and small sizes.
+- **Type:** sizes `sm`, `md` and `lg`; weights `regular` and `bold`; one font
+  stack of system fonts, with no web font. The stack leaves out `system-ui`,
+  which on Linux can resolve to a CJK font that has no bold.
+- **Page width:** `page`, the widest a page's content grows.
+- **Radii** `sm` and `md`, and one **shadow**, `raised`.
+- **One breakpoint,** `wide` (48rem). Styles are for the narrow screen;
+  `wide:` adds to them.
+
+Tailwind scans only `components/ui/` for classes (`@source` in `theme.css`),
+because only the kit may use them. A class string anywhere else is never
+generated, even if a rule were missed.
+
+Add a token only when a screen can't be built without it. The change is a line
+in `theme.css` that review sees, and the kit page and its screenshots change
+with it. The token lists that props accept are in
+[components/ui/tokens.ts](../frontend/src/components/ui/tokens.ts).
+
+## The kit
+
+The kit in `components/ui/` is the only code that may use classes or the raw
+elements it wraps. Pages are built only from kit components. The kit isn't a
+protected path: a story may add a component. The rules that stop code outside
+the kit going around it are protected, because they are in `eslint.config.ts`.
+
+| Component     | Does                                                                         |
+| ------------- | ---------------------------------------------------------------------------- |
+| `Page`        | One per route: the `<main>`, the title as the `h1`, and the content width    |
+| `Stack`       | Children in a column, with a `gap`                                           |
+| `Cluster`     | Children in a row that wraps onto more lines, with a `gap`                   |
+| `Heading`     | `h1` to `h3`; the size follows from the `level`                              |
+| `Text`        | A paragraph with a `size`, `weight` and `tone`; `status` for loading text    |
+| `Alert`       | A message with a `tone`; `danger` has role `alert`, the others role `status` |
+| `TokenSample` | Shows one token, for the kit page only                                       |
+
+Conventions, checked in review:
+
+- **Every prop that picks a style is a union of names,** such as
+  `gap?: Space`, never a free string, so a value outside the set fails the
+  type check.
+- **Variant maps are named `…Classes`** and written with
+  `satisfies Record<Variant, string>`. The lint rules check class strings
+  only in templates and in variables with such a name, so a map named
+  `tones` would escape them.
+- **Narrow screen first.** Only the kit responds to screen size, because
+  pages can't use classes. `Cluster` wraps and `Page` sets the width and
+  padding, so a page built from the kit works at every width without doing
+  anything itself.
+- **Add only what a page uses.** A new component, prop or variant comes with
+  the first screen that needs it.
+
+When a kit component starts wrapping a raw element, the same PR bans that
+element outside the kit in `eslint.config.ts`.
+
+### Rules
+
+In `eslint.config.ts`, and tested in
+[frontend/src/kit-rules.test.ts](../frontend/src/kit-rules.test.ts), which
+lints sample source text through ESLint's API:
+
+| Rule                                                                      | Where           | Defect it prevents                                                                                |
+| ------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------- |
+| better-tailwindcss `no-unknown-classes`, with `theme.css` as entry point  | everywhere      | a value outside the tokens (`p-4`, `bg-red-500`), an unknown breakpoint (`lg:`), a misspelt class |
+| better-tailwindcss `no-restricted-classes`: `[` and `(`                   | everywhere      | arbitrary values (`p-[13px]`, `p-(--x)`), which Tailwind generates whatever the theme says        |
+| `vue/no-restricted-block`: `<style>`                                      | everywhere      | CSS that bypasses the tokens                                                                      |
+| `vue/no-restricted-static-attribute`, `vue/no-restricted-v-bind`: `style` | everywhere      | inline styles that bypass the tokens                                                              |
+| `vue/no-restricted-static-attribute`, `vue/no-restricted-v-bind`: `class` | outside the kit | a page styling itself, or overriding a kit component's classes through its root element           |
+| `vue/no-restricted-html-elements`: `h1`–`h6`, `p`, `main`                 | outside the kit | a raw element styled differently from the kit component that wraps it                             |
+
+Besides templates, better-tailwindcss checks the strings in any variable whose
+name ends in `Classes` (its `selectors` setting). Class strings elsewhere in a
+script are not checked; the naming convention for variant maps covers that,
+and review checks it.
+
+The plugin disables itself, with only a console warning, if it can't find
+Tailwind. Its `cwd` setting points at `frontend/`, where Tailwind is installed,
+and `kit-rules.test.ts` fails if the rules stop reporting.
+
+Limits:
+
+- Utilities that take a bare number regardless of the theme, such as
+  `border-l-4`, `z-10` or an opacity modifier `bg-danger/10`, are accepted.
+  Only the kit can use them, and review covers it.
+- The rules stop code going around the kit. They don't stop a bad kit
+  component, or two that do the same job. Review and the kit page cover that.
+- A page can still be badly composed from good parts. The screenshot test
+  covers only the kit page.
+
+### The kit page
+
+`/kit` shows every kit component in every variant and every token. It is built
+into production at a route nothing links to: the end-to-end tests run against
+the production image, and leaving it out would need a second build just for
+them. It costs a few kilobytes.
+
+[frontend/src/pages/kit.test.ts](../frontend/src/pages/kit.test.ts) fails if a
+component in `components/ui/` isn't on the page.
+
+## Routing
+
+Vue Router with typed, file-based routes: each file in `src/pages/` is a route
+(`index.vue` is `/`, `kit.vue` is `/kit`, `[...path].vue` is every other
+path). A link to a route that doesn't exist fails the type check.
+
+The router's Vite plugin writes the route types to `src/typed-router.d.ts`
+whenever Vite runs (`just dev`, or `pnpm --dir frontend exec vite build`), but
+not under Vitest. The file is committed, because `vue-tsc` needs it and
+doesn't run Vite.
+[frontend/src/typed-router.test.ts](../frontend/src/typed-router.test.ts)
+regenerates it and fails if the committed copy is stale. It is generated code
+with its own suppression comments, so it is excluded from ESLint and Prettier
+by exact path ([lint-rules.md](lint-rules.md#generated-code)).
+
+In production the backend serves `index.html` for any `GET` outside `/api`
+that isn't a file, so that loading or reloading `/kit` works. An unknown `/api`
+path is still a JSON 404 (`FrontendFiles` in `backend/src/beets_ui/main.py`).
+
+## Screen widths
+
+Every screen works from a phone held upright to a desktop. Playwright runs
+every end-to-end test at two widths, as two projects in
+`e2e/playwright.config.ts`: `narrow` (360 pixels) and `wide` (1280 pixels).
+
+## Screenshots
+
+`e2e/tests/kit.spec.ts` compares a full-page screenshot of `/kit` at both
+widths with the baselines in `e2e/tests/kit.spec.ts-snapshots/`. Any visual
+change to the kit or the tokens fails it until new baselines are committed.
+
+To accept a change:
+
+1. Run `just update-screenshots`. It builds the same images as
+   `just test-e2e`, rewrites the baselines that no longer match inside the
+   same Linux container, and copies them into `e2e/tests/`.
+2. Look at the changed images, and commit them with the change.
+3. The PR shows the images, so review sees the visual change.
+
+Baselines are taken only in that container. Fonts and rendering differ between
+systems, so a baseline taken anywhere else would fail there.
