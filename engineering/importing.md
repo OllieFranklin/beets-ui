@@ -128,9 +128,9 @@ No test reaches MusicBrainz.
 - **The network guard.** An autouse fixture in `tests/conftest.py` fails a
   test that connects to, or looks up, a host other than this machine, even if
   the code that tried caught the error.
-- **End to end.** `e2e-app` runs on an internal Compose network with no route
-  out, so its lookups fail. The Playwright test checks the failure is
-  reported, and answers with the files' own tags.
+- **End to end.** The end-to-end apps run on an internal Compose network
+  with no route out, so their lookups fail. The Playwright tests answer with
+  the files' own tags; the library test also checks the failure is reported.
 
 ## Interrupted imports
 

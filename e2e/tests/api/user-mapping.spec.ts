@@ -37,8 +37,24 @@ test.use({ baseURL: mappedURL });
 test("an import by an app run with PUID and PGID writes files owned by that user", async ({
   request,
 }) => {
+  // The lookup fails after Beets' retries (no outside network), then the
+  // album waits; it is answered with its own tags.
+  test.setTimeout(120_000);
   const started = await request.post("/api/import", { data: { folder: INBOX_ALBUM } });
   expect(started.status()).toBe(202);
+  await expect
+    .poll(
+      async () => {
+        const status: unknown = await (await request.get("/api/import")).json();
+        return status;
+      },
+      { timeout: 90_000 },
+    )
+    .toMatchObject({ status: "waiting", question: { album: 1 } });
+  const answered = await request.post("/api/import/answer", {
+    data: { action: "as_is", album: 1 },
+  });
+  expect(answered.status()).toBe(202);
   await expect
     .poll(async () => {
       const status: unknown = await (await request.get("/api/import")).json();
