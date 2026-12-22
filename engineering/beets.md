@@ -1,8 +1,9 @@
 # Beets integration
 
-How beets-ui reads a Beets library, and what it trusts Beets with. Read this
-before changing the library adapter (`backend/src/beets_ui/library/`), the
-Beets version or Beets configuration, or the errors `GET /api/tracks` returns.
+How beets-ui reads and migrates a Beets library, and what it trusts Beets
+with. Read this before changing the library adapter
+(`backend/src/beets_ui/library/`), the Beets version or Beets configuration,
+or the errors `GET /api/tracks` returns.
 
 beets-ui uses Beets (`beets==2.15.0`, pinned exactly) as a Python library, not
 through its command line. Beets' Python API is not a stable public interface,
@@ -16,13 +17,14 @@ The boundary:
   `confuse`. The one exception is `backend/tests/library_builder.py`, which
   builds test libraries with Beets' own API. `tests/test_beets_boundary.py`
   fails, naming the file and line, on any other import.
-- Its public interface (`open_library`, `Library.tracks`, `Track` and the
-  `LibraryError` subclasses) uses only beets-ui's own types. No Beets type or
+- Its public interface (`open_library`, `Library.tracks`, `Track`,
+  `migrate_library` and the `LibraryError` subclasses) uses only beets-ui's own types. No Beets type or
   exception, and no `Any`, crosses it.
 - `beets_db.py` holds the Beets-facing code. Importing it replaces Beets'
   global configuration with Beets' built-in defaults, so `BEETSDIR` and
-  configuration in the home directory are never read, and turns off backups
-  before data migrations. Plugins are never loaded.
+  configuration in the home directory are never read, and turns off Beets' own
+  backups before data migrations (see [Migration](#migration-on-startup)).
+  Plugins are never loaded.
 
 Trust rules:
 
@@ -32,15 +34,16 @@ Trust rules:
   `Library.items()`, not raw SQL on Beets' tables, so that a Beets upgrade
   breaks as little as possible. The read-only connections (see below) are the
   one protected hook it overrides.
-- **Opening never modifies or creates the file.** Before Beets sees the file,
-  its schema is checked over a read-only SQLite connection, and the library is
-  refused with `LibrarySchemaMismatchError` if Beets would change it on
-  opening: a table, column (by name) or index that the pinned Beets version
-  creates is missing, or one of its data migrations is unrecorded. It is also
-  refused if it records a data migration the pinned version does not know,
-  because a newer Beets wrote it. Beets then opens the file through SQLite
-  connections in read-only mode, so a write attempt fails rather than
-  changing the file.
+- **Reading never modifies or creates the file.** Before Beets sees the file,
+  its schema is checked over a read-only SQLite connection (`schema.py`), and
+  the library is refused with `LibrarySchemaMismatchError` if Beets would
+  change it on opening: a table, column (by name) or index that the pinned
+  Beets version creates is missing, or one of its data migrations is
+  unrecorded. It is refused with `LibraryNewerThanBeetsError` (a subclass) if
+  it records a data migration the pinned version does not know, because a
+  newer Beets wrote it. Beets then opens the file through SQLite connections
+  in read-only mode, so a write attempt fails rather than changing the file.
+  Only the startup step below lets Beets change an existing library.
 - **What Beets leaves alone is accepted.** Extra columns, tables and indexes,
   and a different declared type on an existing column, are not refused.
   Libraries upgraded from older Beets versions have them, because Beets never
@@ -63,12 +66,83 @@ Trust rules:
   held past SQLite's 5 s timeout, a corrupt file, a journal left by a crashed
   writer) becomes `LibraryUnreadableError`.
 
+## Migration on startup
+
+beets-ui owns its library, so, like most self-hosted applications, it
+migrates it at startup without asking. The migrations are Beets' own, not
+beets-ui's, and some rewrite data heuristically (the multi-value genre
+migration splits an old `genre` on `"; "`, `", "` and `" / "`), so a backup
+always comes first.
+
+- **When.** Starting the app (its FastAPI lifespan, `migrate_on_startup` in
+  `main.py`) checks the library in the config area. If the pinned Beets would
+  change it, `migrate_library` (`migration.py`) backs it up and then opens it
+  with Beets for writing once, which creates missing tables, columns and
+  indexes and runs unrecorded data migrations. It then checks the schema
+  again, and fails if anything is still pending. A current library is not
+  written to, and no backup is made. Nothing else migrates: reads stay
+  read-only, and tests migrate only by starting the app (`with
+TestClient(app)`). Building a _new_ library (the test builder, the seeded
+  development library) is not migration.
+- **The backup** is a file next to `library.db`, named with the UTC time and
+  the Beets version migrated to, such as
+  `library.db.2026-12-21T120000Z.before-beets-2.15.0.bak`. It is written with
+  SQLite's backup API from a read-only connection, so it is consistent even
+  with a journal present, and has the same contents as the original (not the
+  same bytes: the API rewrites the header's change counter). It is created
+  exclusively, so an existing file is never overwritten. Beets' own
+  `create_backup_before_migrations` stays off: it runs only before data
+  migrations, after columns and indexes have already been added, writes one
+  file per migration, and skips empty tables. Backups are never pruned.
+- **Forward only.** A library a newer Beets wrote is neither migrated nor
+  read: `library_newer_than_beets`.
+- **Migrations that depend on Beets config beets-ui does not give it.** Some
+  Beets migrations read the music folder or the user's Beets config, which
+  beets-ui does not pass to Beets yet. Each is decided explicitly:
+  - `relative_path` makes stored paths relative to the music folder. Without
+    one, Beets leaves absolute paths unchanged and still records the
+    migration as done, so they would never be made relative. While it is
+    pending and any `items/path` or `albums/artpath` is absolute (as Beets'
+    migration decides, with `os.path.isabs`), nothing is backed up or
+    migrated: `library_migration_unsupported`, naming the column. A later
+    story that maps a `beet` library's paths to `/music` lifts this. With no
+    absolute paths it runs.
+  - `multi_genre_field` splits `genre` into `genres` on `"; "`, `", "` and
+    `" / "`, and on a custom `lastgenre.separator` from the user's Beets
+    config, which beets-ui does not read. It runs anyway, and the server log
+    warns about it: a custom separator is rare, `lastgenre`'s default
+    (`", "`) is covered, and the backup undoes it. Genres split on a custom
+    separator stay one value, and `beet` would have split them.
+
+  A Beets upgrade that adds a migration should be checked for the same
+  dependence (see "Verifying a Beets upgrade").
+
+- **Failures** leave the app running and `/api/health` unaffected.
+  `GET /api/tracks` then reports the failure until the app restarts:
+  `library_backup_failed` (nothing was changed; for example the config folder
+  is read-only) or `library_migration_failed` (the library may be partly
+  migrated; the message names the backup file). Any exception from Beets'
+  migration code counts as a migration failure, and only its type reaches
+  the API, since its message may name a host path; the server log has it in
+  full. A missing config area or library, or an unreadable one, is not a
+  startup failure: startup does nothing, and reading reports it as usual. An
+  unexpected error before the backup is logged and also leaves the app
+  running.
+- **Restoring a backup.** Stop beets-ui, replace `library.db` in the config
+  folder with the backup file (copy it, keeping the backup), and start a
+  beets-ui whose Beets version matches the one the backup was taken before
+  (or newer, to migrate again).
+
+## API errors
+
 `GET /api/tracks` opens the library database in the config area
 ([data-locations.md](data-locations.md)) and maps the outcome to responses: 503
 `config_dir_not_configured`, 503 `config_dir_not_found`, 503
-`library_not_found`, 503 `library_schema_mismatch`, 503 `library_unreadable`,
-and 500 `invalid_library_data` with `item_id` and `field` (each null when
-unknown). Messages never include a host path, which would reveal the host's
+`library_not_found`, 503 `library_schema_mismatch`, 503
+`library_newer_than_beets`, 503 `library_migration_unsupported`, 503
+`library_backup_failed`, 503
+`library_migration_failed`, 503 `library_unreadable`, and 500
+`invalid_library_data` with `item_id` and `field` (each null when unknown). Messages never include a host path, which would reveal the host's
 filesystem layout to API clients; the full error is logged on the server.
 
 Verifying a Beets upgrade: bump the pin, run `just verify`, and read the
@@ -78,14 +152,19 @@ accepted, values written by Beets' API read back unchanged (a Hypothesis
 property test), Beets' normalisation of invalid stored values, and that
 configuration in the environment has no effect. The expected schema comes
 from the pinned Beets at runtime, so a Beets version that adds tables,
-columns or migrations refuses existing libraries until they are migrated.
-Migrating on startup, after an automatic backup, is planned (#22).
+columns or migrations has existing libraries migrated, after a backup, the
+next time the app starts; the startup tests in `test_api_tracks.py` pin that.
+Read each new data migration in Beets' `library/migrations.py`: if it
+depends on the music folder or on Beets config, decide whether it runs, as
+above, before bumping.
 
 Consequences and limitations:
 
-- A library last opened by an older Beets version is refused until it is
-  migrated. Until #22, the user can open it once with `beet` of the pinned
-  version.
+- The backup and the migration are two steps. Another process writing to
+  the library between them would not be in the backup; beets-ui assumes it
+  owns the library.
+- A partly migrated library stays refused until it is restored from its
+  backup, or the cause is fixed and the app restarted.
 - Bad stored values that Beets normalises are not reported, because the
   adapter validates Beets' view of the data rather than the bytes on disk.
 - Each request opens and closes the library, and checks its schema. That is

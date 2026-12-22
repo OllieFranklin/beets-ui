@@ -6,10 +6,11 @@ from ``BEETSDIR`` or the user's home directory. It is replaced here, before any
 Beets code reads it, by Beets' built-in defaults alone. Plugins are never
 loaded: only Beets' command line loads them.
 
-Backups before data migrations are turned off. The adapter refuses a library
-that would need a migration before Beets opens it, so none should run; if one
-ever did, Beets would write the backup next to the library through a writable
-connection of its own, which the read-only mode below does not cover.
+Beets' own backups before data migrations are turned off: they run only
+before data migrations, after Beets has already added columns and indexes.
+``migration.py`` takes one backup of its own before Beets opens a library for
+writing. Reading refuses a library that would need a migration before Beets
+opens it, so none runs there.
 """
 
 import sqlite3
@@ -30,6 +31,9 @@ from beets_ui.library.errors import (
 beets.config.clear()
 beets.config.read(user=False, defaults=True)
 beets.config.set({"create_backup_before_migrations": False})
+
+BEETS_VERSION: str = beets.__version__
+"""The pinned Beets version, which names migration backups."""
 
 
 class ScopedBeetsLibrary(Library):

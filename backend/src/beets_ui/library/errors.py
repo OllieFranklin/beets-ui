@@ -5,7 +5,7 @@ lazy from pathlib import Path
 
 
 class LibraryError(Exception):
-    """A Beets library could not be read."""
+    """A Beets library could not be read or migrated."""
 
 
 class LibraryNotFoundError(LibraryError):
@@ -30,6 +30,54 @@ class LibrarySchemaMismatchError(LibraryError):
         super().__init__(
             f"The library at {path} cannot be opened without Beets changing it: "
             + "; ".join(self.differences)
+        )
+
+
+class LibraryNewerThanBeetsError(LibrarySchemaMismatchError):
+    """A newer Beets version wrote the library: it records data migrations the
+    pinned version does not know. It is neither read nor migrated.
+    """
+
+
+class LibraryMigrationUnsupportedError(LibraryError):
+    """The library needs a migration that beets-ui cannot run correctly yet.
+
+    Nothing was backed up or migrated: the library is unchanged.
+    """
+
+    def __init__(self, path: Path, reasons: Sequence[str]) -> None:
+        self.path: Path = path
+        self.reasons: tuple[str, ...] = tuple(reasons)
+        super().__init__(
+            f"The library at {path} needs a migration beets-ui cannot run yet: "
+            + "; ".join(self.reasons)
+        )
+
+
+class LibraryBackupError(LibraryError):
+    """The library needs migrating, but its backup could not be written.
+
+    Nothing was migrated: the library is unchanged.
+    """
+
+    def __init__(self, path: Path, reason: str) -> None:
+        self.path: Path = path
+        self.reason: str = reason
+        super().__init__(f"The library at {path} could not be backed up: {reason}")
+
+
+class LibraryMigrationError(LibraryError):
+    """Beets failed to migrate the library, or left changes pending.
+
+    The library may be partly migrated. ``backup`` is the copy taken before.
+    """
+
+    def __init__(self, path: Path, backup: Path, reason: str) -> None:
+        self.path: Path = path
+        self.backup: Path = backup
+        self.reason: str = reason
+        super().__init__(
+            f"Migrating the library at {path} failed: {reason}. It was backed up to {backup}"
         )
 
 
