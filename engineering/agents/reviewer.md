@@ -1,7 +1,7 @@
 # Reviewer procedure
 
 Read this before reviewing a PR. The rules in [AGENTS.md](../../AGENTS.md)
-apply as well. The owner starts a review with `/review <n>`, or by asking you
+apply as well. The owner starts a review with `/review-pr <n>`, or by asking you
 to review or re-review PR `<n>`.
 
 ## Your authority

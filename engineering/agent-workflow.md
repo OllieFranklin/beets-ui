@@ -99,7 +99,7 @@ Conventions, which the platform does not enforce:
   role and the procedure to read before starting. Without it, agents
   started work without checking their account. If the account has
   no agent role, or `gh` fails, the note tells the session to post nothing.
-- `/review <n>` (`.claude/skills/review/`) starts a review. It only points to
+- `/review-pr <n>` (`.claude/skills/review-pr/`) starts a review. It only points to
   the [reviewer procedure](agents/reviewer.md), which stays the one source.
 
 ## Who decides what in review

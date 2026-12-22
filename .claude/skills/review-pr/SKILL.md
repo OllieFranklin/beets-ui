@@ -1,5 +1,5 @@
 ---
-name: review
+name: review-pr
 description: Review or re-review a pull request as the reviewer. Use when the owner asks you to review, re-review or check a PR.
 argument-hint: <PR number>
 ---
