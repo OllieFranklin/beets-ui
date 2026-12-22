@@ -15,18 +15,22 @@ dependency (constitution §1, §3, §4).
 The boundary:
 
 - `beets_ui.library` is the only package that imports `beets`, `mediafile`,
-  `confuse` or `mutagen` (Beets' tagging library). The exceptions are two
-  test helpers that use Beets' own API: `backend/tests/library_builder.py`
-  builds test libraries and `backend/tests/inbox_builder.py` writes tagged
-  audio files. `tests/test_beets_boundary.py` fails, naming the file and line,
-  on any other import.
+  `confuse` or `mutagen` (Beets' tagging library). The exceptions are test
+  helpers that use Beets' own API: `backend/tests/library_builder.py` builds
+  test libraries, `backend/tests/inbox_builder.py` writes and reads tagged
+  audio files, and `backend/tests/fake_source.py` and
+  `backend/tests/beets_plugins/` provide the fake metadata source
+  ([importing.md](importing.md#tests)). `tests/test_beets_boundary.py`
+  fails, naming the file and line, on any other import.
 - Its public interface (`open_library`, `Library.tracks`, `Track`,
-  `migrate_library`, `Importer` and its status models, and the
-  `LibraryError` and `ImportRefusedError` subclasses) uses only beets-ui's
-  own types. No Beets type or exception, and no `Any`, crosses it.
+  `migrate_library`, `Importer` and its status and answer models, and the
+  `LibraryError`, `ImportRefusedError` and `ImportAnswerRefusedError`
+  subclasses) uses only beets-ui's own types. No Beets type or exception, and
+  no `Any`, crosses it.
 - `beets_db.py` holds the Beets-facing database code. Importing it sets
   Beets' global configuration to beets-ui's own
-  ([Configuration](#configuration)). Plugins are never loaded.
+  ([Configuration](#configuration)). Plugins are loaded only when an import
+  starts.
 
 Trust rules:
 
@@ -77,15 +81,17 @@ winning over the one before:
 1. Beets' built-in defaults;
 2. `backend/src/beets_ui/library/beets.yaml`, committed in the repo and built
    into the image, holding only settings beets-ui uses. It is taken from the
-   owner's own Beets config: `import: {copy: yes, write: yes}`, and no
-   `paths:` section, so Beets' default path formats apply
-   (`$albumartist/$album%aunique{}/$track $title` and the others). Each
-   story that adds a Beets feature or plugin adds its settings there;
+   owner's own Beets config: the `musicbrainz` plugin with genres,
+   `import: {copy: yes, write: yes}`, and no `paths:` section, so Beets'
+   default path formats apply (`$albumartist/$album%aunique{}/$track $title`
+   and the others). Each story that adds a Beets feature or plugin adds its
+   settings there;
 3. `FORCED` in `config.py`: copy only (`copy` on; `move`, `link`,
-   `hardlink`, `reflink` and `delete` off), no plugins, no autotagging,
-   `remux_mp3_in_wav` off (see [Importing](#importing)), no resumed or
-   incremental imports (their state file lives in Beets' own config folder),
-   and no Beets backups before migrations.
+   `hardlink`, `reflink` and `delete` off), plugins only from Beets' own
+   package (`pluginpath` empty), `raise_on_error` on, so that a failed lookup
+   can be reported, `remux_mp3_in_wav` off (see [importing.md](importing.md)),
+   no resumed or incremental imports (their state file lives in Beets' own
+   config folder), and no Beets backups before migrations.
 
 `BEETSDIR`, the home directory and the config area are never read; no
 settings page exists. The library database and the music folder never come
@@ -216,4 +222,5 @@ Consequences and limitations:
   between is caught only by the read-only connections.
 - The boundary test reads `import` statements. It does not see
   `importlib.import_module` or `__import__` with a string.
-- Plugins are not supported yet.
+- Only `musicbrainz` is loaded. Each plugin story checks its plugin against
+  these rules.

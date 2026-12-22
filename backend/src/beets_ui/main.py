@@ -1,5 +1,6 @@
 """ASGI application entry point."""
 
+import asyncio
 import logging
 import os
 import tempfile
@@ -19,6 +20,10 @@ lazy from starlette.responses import Response
 lazy from starlette.types import Scope
 
 from beets_ui.library import (
+    AlbumNotCurrentError,
+    Answer,
+    CandidateNotFoundError,
+    ImportAnswerRefusedError,
     ImportCleanupPendingError,
     Importer,
     ImportFolderNotFoundError,
@@ -37,6 +42,7 @@ from beets_ui.library import (
     LibraryNotFoundError,
     LibrarySchemaMismatchError,
     LibraryUnreadableError,
+    NotWaitingError,
     Track,
     clean_up_interrupted,
     migrate_library,
@@ -78,6 +84,13 @@ AreaUnavailableReason = Literal[
 ]
 
 ImportRefusal = Literal["invalid_folder", "folder_not_found", "import_running", "cleanup_pending"]
+
+AnswerRefusal = Literal["not_waiting", "album_not_current", "candidate_not_found"]
+
+SHUTDOWN_TIMEOUT = 10.0
+"""Seconds the app waits, when it shuts down, for an import it has stopped
+to end. Less than the 15 s Compose gives the container to stop.
+"""
 
 type StartupFailure = LibraryMigrationUnsupportedError | LibraryBackupError | LibraryMigrationError
 
@@ -125,6 +138,13 @@ class ImportRefused(BaseModel):
     """An import was not started. Nothing was written."""
 
     error: ImportRefusal
+    message: str
+
+
+class AnswerRefused(BaseModel):
+    """An answer was refused. The import is unchanged: whatever waited still waits."""
+
+    error: AnswerRefusal
     message: str
 
 
@@ -206,6 +226,9 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
         if interrupted is not None:
             importer.interrupted(interrupted)
         yield
+        # An import waiting for an answer would wait forever. Stopping it lets
+        # an album being saved finish, rather than be cut off at exit.
+        await asyncio.to_thread(importer.shutdown, SHUTDOWN_TIMEOUT)
 
     app = FastAPI(title="beets-ui", version=APP_VERSION, lifespan=lifespan)
 
@@ -245,8 +268,9 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
         },
     )
     def start_import(request: ImportRequest) -> ImportRunning | JSONResponse:
-        """Start importing a folder of the inbox, with its files' own tags, as
-        ``beet import -A`` would. Returns at once; ``GET /api/import`` follows it.
+        """Start importing a folder of the inbox, as ``beet import`` would.
+        Returns at once; ``GET /api/import`` follows it. Each album is looked
+        up, and then waits for an answer: ``POST /api/import/answer``.
         """
         database = _library_database("POST /api/import")
         if isinstance(database, JSONResponse):
@@ -311,6 +335,24 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
         was saving, cleaned up at startup, until the next import starts.
         """
         return importer.status()
+
+    @app.post(
+        "/api/import/answer",
+        status_code=status.HTTP_202_ACCEPTED,
+        response_model=ImportRunning,
+        responses={
+            status.HTTP_404_NOT_FOUND: {"model": AnswerRefused},
+            status.HTTP_409_CONFLICT: {"model": AnswerRefused},
+        },
+    )
+    def answer_import(answer: Answer) -> ImportRunning | JSONResponse:
+        """Answer the album the import waits on. Returns at once, as the import
+        goes on; the next album, if any, then waits in turn.
+        """
+        try:
+            return importer.answer(answer)
+        except ImportAnswerRefusedError as error:
+            return _answer_refused_response(error)
 
     def _library_database(endpoint: str) -> Path | JSONResponse:
         """The library database's path, or the response for why it is unavailable."""
@@ -445,6 +487,30 @@ def _import_refused_response(error: ImportRefusedError) -> JSONResponse:
             )
         case _:
             raise error
+
+
+def _answer_refused_response(error: ImportAnswerRefusedError) -> JSONResponse:
+    match error:
+        case NotWaitingError():
+            body = AnswerRefused(error="not_waiting", message="No import is waiting for an answer.")
+            status_code = status.HTTP_409_CONFLICT
+        case AlbumNotCurrentError():
+            body = AnswerRefused(
+                error="album_not_current",
+                message=f"Album {error.album} is not waiting for an answer; "
+                + f"album {error.current} is.",
+            )
+            status_code = status.HTTP_409_CONFLICT
+        case CandidateNotFoundError():
+            body = AnswerRefused(
+                error="candidate_not_found",
+                message=f"The album has no candidate {error.candidate}; "
+                + f"it has {error.count}.",
+            )
+            status_code = status.HTTP_404_NOT_FOUND
+        case _:
+            raise error
+    return JSONResponse(body.model_dump(), status_code=status_code)
 
 
 def _is_writable_dir(path: Path) -> bool:

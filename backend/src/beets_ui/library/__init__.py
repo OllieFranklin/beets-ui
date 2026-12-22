@@ -6,6 +6,9 @@ value read from a library is validated. See ``engineering/beets.md``.
 """
 
 from beets_ui.library.errors import (
+    AlbumNotCurrentError,
+    CandidateNotFoundError,
+    ImportAnswerRefusedError,
     ImportCleanupPendingError,
     ImportFolderNotFoundError,
     ImportRefusedError,
@@ -20,8 +23,14 @@ from beets_ui.library.errors import (
     LibraryNotFoundError,
     LibrarySchemaMismatchError,
     LibraryUnreadableError,
+    NotWaitingError,
 )
 from beets_ui.library.importer import (
+    AlbumQuestion,
+    Answer,
+    ApplyAnswer,
+    AsIsAnswer,
+    Candidate,
     ImportedAlbum,
     Importer,
     ImportFailed,
@@ -29,9 +38,15 @@ from beets_ui.library.importer import (
     ImportInterrupted,
     ImportRunning,
     ImportStatus,
+    ImportStopped,
+    ImportWaiting,
     LeftOutFile,
     LeftOutReason,
+    NotImportedAlbum,
+    SkipAnswer,
     SkippedAlbum,
+    SkippedByAnswer,
+    StopAnswer,
     report_path,
 )
 from beets_ui.library.migration import Migrated, migrate_library
@@ -39,6 +54,14 @@ from beets_ui.library.reader import Library, Track, open_library
 from beets_ui.library.recovery import InterruptedAlbum, clean_up_interrupted
 
 __all__ = [
+    "AlbumNotCurrentError",
+    "AlbumQuestion",
+    "Answer",
+    "ApplyAnswer",
+    "AsIsAnswer",
+    "Candidate",
+    "CandidateNotFoundError",
+    "ImportAnswerRefusedError",
     "ImportCleanupPendingError",
     "ImportFailed",
     "ImportFinished",
@@ -48,6 +71,8 @@ __all__ = [
     "ImportRunning",
     "ImportRunningError",
     "ImportStatus",
+    "ImportStopped",
+    "ImportWaiting",
     "ImportedAlbum",
     "Importer",
     "InterruptedAlbum",
@@ -65,7 +90,12 @@ __all__ = [
     "LibrarySchemaMismatchError",
     "LibraryUnreadableError",
     "Migrated",
+    "NotImportedAlbum",
+    "NotWaitingError",
+    "SkipAnswer",
     "SkippedAlbum",
+    "SkippedByAnswer",
+    "StopAnswer",
     "Track",
     "clean_up_interrupted",
     "migrate_library",

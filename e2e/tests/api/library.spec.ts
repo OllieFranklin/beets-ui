@@ -27,8 +27,36 @@ test("the API serves the seeded library's tracks", async ({ request }) => {
 });
 
 test("an inbox album imported through the API joins the library", async ({ request }) => {
+  // e2e-app has no outside network (compose.yaml), so the MusicBrainz lookup
+  // fails, after Beets' retries. The failure is reported on the album's
+  // question, and the album is imported with its files' own tags.
+  test.setTimeout(120_000);
   const started = await request.post("/api/import", { data: { folder: INBOX_ALBUM } });
   expect(started.status()).toBe(202);
+
+  await expect
+    .poll(
+      async () => {
+        const status: unknown = await (await request.get("/api/import")).json();
+        return status;
+      },
+      { timeout: 90_000 },
+    )
+    .toMatchObject({
+      status: "waiting",
+      folder: INBOX_ALBUM,
+      question: {
+        album: 1,
+        folders: [INBOX_ALBUM],
+        candidates: [],
+        lookup_error: expect.any(String),
+      },
+    });
+
+  const answered = await request.post("/api/import/answer", {
+    data: { action: "as_is", album: 1 },
+  });
+  expect(answered.status()).toBe(202);
 
   await expect
     .poll(async () => {
@@ -38,7 +66,7 @@ test("an inbox album imported through the API joins the library", async ({ reque
     .toMatchObject({
       status: "finished",
       folder: INBOX_ALBUM,
-      albums: [{ result: "imported", folders: [INBOX_ALBUM], track_count: 2 }],
+      albums: [{ result: "imported", folders: [INBOX_ALBUM], tags: "own", track_count: 2 }],
     });
 
   const response = await request.get("/api/tracks");

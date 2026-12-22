@@ -1,9 +1,10 @@
-"""Import albums from the inbox into the library, with their files' own tags.
+"""Import albums from the inbox into the library, looking each one up.
 
 An import is a Beets import session, run on a background thread as
-``beet import -A <folder>`` would run it, except that beets-ui reads the
-files itself (see :func:`_read_tasks`), so that Beets never writes into the
-inbox. See engineering/importing.md.
+``beet import <folder>`` would run it, except that beets-ui reads the files
+itself (see :func:`_read_tasks`), so that Beets never writes into the inbox.
+Where ``beet`` would ask about an album in the terminal, the import waits
+for an answer through :meth:`Importer.answer`. See engineering/importing.md.
 
 While an album saves, a record of it is kept next to the library, so that
 an album a restart or a failure leaves half-imported can be cleaned up
@@ -15,14 +16,21 @@ import os
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from threading import Lock, Thread
-from typing import Annotated, ClassVar, Literal, Unpack, override
+from threading import Event, Lock, Thread
+from typing import Annotated, ClassVar, Literal, Unpack, final, override
 lazy from collections.abc import Iterator, Sequence
 
 import mutagen
 import mutagen.wave
 from beets import config
-from beets.importer import DuplicateAction, ImportSession, ImportTask, SentinelImportTask
+from beets.autotag import AlbumMatch
+from beets.importer import (
+    Action,
+    DuplicateAction,
+    ImportSession,
+    ImportTask,
+    SentinelImportTask,
+)
 from beets.importer import stages as beets_stages
 from beets.importer.tasks import albums_in_dir
 from beets.library import Album, Item, Library, ReadError
@@ -35,12 +43,16 @@ lazy from beets.events import ItemPathEventArgs
 lazy from beets.importer.stages import StageCoro, StageMessage
 
 from beets_ui.library.beets_db import ScopedBeetsLibrary
+from beets_ui.library.config import load_plugins
 from beets_ui.library.errors import (
+    AlbumNotCurrentError,
+    CandidateNotFoundError,
     ImportCleanupPendingError,
     ImportFolderNotFoundError,
     ImportRunningError,
     InvalidImportFolderError,
     LibrarySchemaMismatchError,
+    NotWaitingError,
 )
 from beets_ui.library.paths import relative_report
 from beets_ui.library.recovery import (
@@ -85,10 +97,16 @@ class LeftOutFile(_Model):
 
 
 class ImportedAlbum(_Model):
-    """An album added to the library."""
+    """An album added to the library.
+
+    - ``candidate``: with the tags of the candidate you chose. Its files were
+      written with them. Files the release has no track for are not imported.
+    - ``own``: with its files' own tags. Its files were copied unchanged.
+    """
 
     result: Literal["imported"]
     folders: list[str] = Field(description="Relative to the inbox, with forward slashes.")
+    tags: Literal["candidate", "own"]
     album_id: int
     track_count: int
     left_out: list[LeftOutFile] = Field(description="Files in its folders that were not imported.")
@@ -105,7 +123,55 @@ class SkippedAlbum(_Model):
     left_out: list[LeftOutFile] = Field(description="Files in its folders that were not imported.")
 
 
-type AlbumResult = Annotated[ImportedAlbum | SkippedAlbum, Field(discriminator="result")]
+class SkippedByAnswer(_Model):
+    """An album not imported because you answered skip."""
+
+    result: Literal["skipped"]
+    folders: list[str] = Field(description="Relative to the inbox, with forward slashes.")
+    left_out: list[LeftOutFile] = Field(description="Files in its folders that were not imported.")
+
+
+class NotImportedAlbum(_Model):
+    """An album not imported because the import was stopped before it was
+    added: the one waiting at the time, and every album after it.
+    """
+
+    result: Literal["not_imported"]
+    folders: list[str] = Field(description="Relative to the inbox, with forward slashes.")
+    left_out: list[LeftOutFile] = Field(description="Files in its folders that were not imported.")
+
+
+type FinishedAlbum = ImportedAlbum | SkippedAlbum | SkippedByAnswer | NotImportedAlbum
+
+type AlbumResult = Annotated[FinishedAlbum, Field(discriminator="result")]
+
+
+class Candidate(_Model):
+    """A release a metadata source offers for the waiting album."""
+
+    artist: str | None
+    album: str | None
+    year: int | None
+    track_count: int = Field(description="The release's tracks, whether or not a file matches.")
+    match: float = Field(
+        ge=0,
+        le=100,
+        description="How well the album's files match the release, as a percentage, "
+        + "rounded to one decimal place, as beet shows it.",
+    )
+    data_source: str | None = Field(description="The metadata source, such as MusicBrainz.")
+
+
+class AlbumQuestion(_Model):
+    """An album waiting for an answer: ``POST /api/import/answer``."""
+
+    album: int = Field(description="The album's number in this import, from 1. An answer names it.")
+    folders: list[str] = Field(description="Relative to the inbox, with forward slashes.")
+    candidates: list[Candidate] = Field(description="Best first. An answer names one by index.")
+    lookup_error: str | None = Field(
+        description="Why looking the album up failed, such as ConnectionError, or null. "
+        + "Its candidates are then empty; trying again later may find some."
+    )
 
 
 class _ImportFields(_Model):
@@ -122,8 +188,24 @@ class ImportRunning(_ImportFields):
     status: Literal["running"]
 
 
+class ImportWaiting(_ImportFields):
+    """An album waits for an answer. The import goes on once it has one."""
+
+    status: Literal["waiting"]
+    question: AlbumQuestion
+
+
 class ImportFinished(_ImportFields):
     status: Literal["finished"]
+
+
+class ImportStopped(_ImportFields):
+    """The import was stopped, by the stop answer or by the app shutting down.
+    Albums imported before it stay in the library; the rest are listed as not
+    imported.
+    """
+
+    status: Literal["stopped"]
 
 
 class ImportFailed(_ImportFields):
@@ -147,8 +229,49 @@ class ImportInterrupted(_Model):
 
 
 type ImportStatus = Annotated[
-    ImportRunning | ImportFinished | ImportFailed | ImportInterrupted,
+    ImportRunning
+    | ImportWaiting
+    | ImportFinished
+    | ImportStopped
+    | ImportFailed
+    | ImportInterrupted,
     Field(discriminator="status"),
+]
+
+
+class ApplyAnswer(_Model):
+    """Add the album to the library with a candidate's tags (Beets' ``APPLY``)."""
+
+    action: Literal["apply"]
+    album: int
+    candidate: int = Field(ge=0, description="The candidate's index in the question.")
+
+
+class AsIsAnswer(_Model):
+    """Add the album to the library with its files' own tags (Beets' ``ASIS``)."""
+
+    action: Literal["as_is"]
+    album: int
+
+
+class SkipAnswer(_Model):
+    """Leave the album out, and go on with the next (Beets' ``SKIP``)."""
+
+    action: Literal["skip"]
+    album: int
+
+
+class StopAnswer(_Model):
+    """Stop the whole import. Albums already imported stay. An album being
+    saved finishes first.
+    """
+
+    action: Literal["stop"]
+    album: int
+
+
+type Answer = Annotated[
+    ApplyAnswer | AsIsAnswer | SkipAnswer | StopAnswer, Field(discriminator="action")
 ]
 
 
@@ -197,6 +320,7 @@ class Importer:
         self._lock: Lock = Lock()
         self._run: _Run | None = None
         self._interrupted: InterruptedAlbum | None = None
+        self._thread: Thread | None = None
 
     def interrupted(self, album: InterruptedAlbum) -> None:
         """Report ``album``, cleaned up at startup, until the next import starts."""
@@ -210,7 +334,8 @@ class Importer:
         background thread, and return its status as it starts. ``record`` is
         the file that records each album while it saves.
 
-        Raises :class:`ImportRunningError` while another import runs,
+        Raises :class:`ImportRunningError` while another import runs (or
+        waits),
         :class:`ImportCleanupPendingError` while an album an earlier import
         left half-imported is still to be cleaned up, the errors of
         :func:`resolve_folder`, and those of opening the library:
@@ -231,6 +356,7 @@ class Importer:
             changes = pending_changes(library)
             if changes:
                 raise LibrarySchemaMismatchError(library, changes)
+            load_plugins()
             beets_library = ScopedBeetsLibrary(library, mode="rw", music_dir=music_dir)
             run = _Run(inbox=inbox_dir.resolve(), folder=folder)
             target = _Target(
@@ -253,6 +379,7 @@ class Importer:
                 beets_library.close()
                 raise
             self._run = run
+            self._thread = thread
             self._interrupted = None
             return ImportRunning(status="running", folder=folder, albums=[], left_out=[])
 
@@ -264,6 +391,43 @@ class Importer:
             if self._interrupted is not None:
                 return ImportInterrupted(status="interrupted", interrupted=self._interrupted)
             return None
+
+    def answer(self, answer: Answer) -> ImportRunning:
+        """Answer the waiting album's question, and return the import's status
+        as it goes on.
+
+        Raises :class:`NotWaitingError` if no album is waiting,
+        :class:`AlbumNotCurrentError` if the answer names another album, and
+        :class:`CandidateNotFoundError` if it names a candidate the album does
+        not have. A refused answer changes nothing.
+        """
+        with self._lock:
+            if self._run is None:
+                raise NotWaitingError
+            self._run.answer(answer)
+            return ImportRunning(
+                status="running",
+                folder=self._run.folder,
+                albums=self._run.albums(),
+                left_out=self._run.left_out(),
+            )
+
+    def shutdown(self, timeout: float) -> None:
+        """Stop the import, if one runs, and wait up to ``timeout`` seconds
+        for it to end. For the app shutting down.
+
+        An album waiting for an answer is not imported. An album being looked
+        up or saved finishes first; one that takes longer than ``timeout`` is
+        cut off when the process exits, which can leave it half-imported.
+        """
+        with self._lock:
+            run, thread = self._run, self._thread
+        if run is None or thread is None:
+            return
+        run.stop()
+        thread.join(timeout)
+        if thread.is_alive():
+            logger.warning("The import of %s did not stop within %s s", run.folder, timeout)
 
 
 @dataclass(frozen=True)
@@ -279,14 +443,29 @@ class _Target:
 
 
 @dataclass
+class _Waiting:
+    """An album's question, and the answer it waits for."""
+
+    question: AlbumQuestion
+    matches: Sequence[AlbumMatch]
+    answered: Event = field(default_factory=Event)
+    answer: Answer | None = None
+
+
+@dataclass
 class _Run:
-    """One import's progress. Updated from Beets' pipeline threads."""
+    """One import's progress. Updated from Beets' pipeline threads, and
+    answered from the API's.
+    """
 
     inbox: Path
     folder: str
     _lock: Lock = field(default_factory=Lock)
-    _albums: list[ImportedAlbum | SkippedAlbum] = field(default_factory=list)
+    _albums: list[FinishedAlbum] = field(default_factory=list)
     _left_out: list[LeftOutFile] = field(default_factory=list)
+    _asked: int = 0
+    _waiting: _Waiting | None = None
+    _stopping: bool = False
     _ended: bool = False
     _failure: str | None = None
     _interrupted: InterruptedAlbum | None = None
@@ -295,10 +474,14 @@ class _Run:
         with self._lock:
             return not self._ended
 
+    def is_stopping(self) -> bool:
+        with self._lock:
+            return self._stopping
+
     def relative(self, path: bytes) -> str:
         return report_path(path, self.inbox)
 
-    def add_album(self, album: ImportedAlbum | SkippedAlbum) -> None:
+    def add_album(self, album: FinishedAlbum) -> None:
         with self._lock:
             self._albums.append(album)
 
@@ -306,31 +489,108 @@ class _Run:
         with self._lock:
             self._left_out.extend(files)
 
+    def albums(self) -> list[FinishedAlbum]:
+        with self._lock:
+            return list(self._albums)
+
+    def left_out(self) -> list[LeftOutFile]:
+        with self._lock:
+            return list(self._left_out)
+
+    def ask(
+        self,
+        folders: list[str],
+        matches: Sequence[AlbumMatch],
+        candidates: list[Candidate],
+        lookup_error: str | None,
+    ) -> Answer | None:
+        """Wait for the answer about an album, on Beets' thread. None if the
+        import is stopping, whether before or while it waits.
+        """
+        with self._lock:
+            if self._stopping:
+                return None
+            self._asked += 1
+            waiting = _Waiting(
+                question=AlbumQuestion(
+                    album=self._asked,
+                    folders=folders,
+                    candidates=candidates,
+                    lookup_error=lookup_error,
+                ),
+                matches=matches,
+            )
+            self._waiting = waiting
+        waiting.answered.wait()
+        return waiting.answer
+
+    def answer(self, answer: Answer) -> None:
+        with self._lock:
+            waiting = self._waiting
+            if waiting is None:
+                raise NotWaitingError
+            current = waiting.question.album
+            if answer.album != current:
+                raise AlbumNotCurrentError(answer.album, current)
+            if isinstance(answer, ApplyAnswer) and answer.candidate >= len(waiting.matches):
+                raise CandidateNotFoundError(answer.candidate, len(waiting.matches))
+            if isinstance(answer, StopAnswer):
+                self._stopping = True
+            waiting.answer = answer
+            self._waiting = None
+            waiting.answered.set()
+
+    def stop(self) -> None:
+        """Stop the import: the album waiting, if any, and every album after
+        it are not imported. An import that has ended stays as it ended.
+        """
+        with self._lock:
+            if self._ended:
+                return
+            self._stopping = True
+            waiting, self._waiting = self._waiting, None
+        if waiting is not None:
+            waiting.answered.set()
+
     def end(self, failure: str | None, interrupted: InterruptedAlbum | None = None) -> None:
         with self._lock:
             self._ended = True
+            self._waiting = None
             self._failure = failure
             self._interrupted = interrupted
 
     def status(self) -> ImportStatus:
         with self._lock:
+            folder = self.folder
             albums = list(self._albums)
             left_out = list(self._left_out)
             if not self._ended:
+                if self._waiting is not None:
+                    return ImportWaiting(
+                        status="waiting",
+                        folder=folder,
+                        albums=albums,
+                        left_out=left_out,
+                        question=self._waiting.question,
+                    )
                 return ImportRunning(
-                    status="running", folder=self.folder, albums=albums, left_out=left_out
+                    status="running", folder=folder, albums=albums, left_out=left_out
                 )
-            if self._failure is None:
-                return ImportFinished(
-                    status="finished", folder=self.folder, albums=albums, left_out=left_out
+            if self._failure is not None:
+                return ImportFailed(
+                    status="failed",
+                    folder=folder,
+                    albums=albums,
+                    left_out=left_out,
+                    message=self._failure,
+                    interrupted=self._interrupted,
                 )
-            return ImportFailed(
-                status="failed",
-                folder=self.folder,
-                albums=albums,
-                left_out=left_out,
-                message=self._failure,
-                interrupted=self._interrupted,
+            if self._stopping:
+                return ImportStopped(
+                    status="stopped", folder=folder, albums=albums, left_out=left_out
+                )
+            return ImportFinished(
+                status="finished", folder=folder, albums=albums, left_out=left_out
             )
 
 
@@ -389,6 +649,7 @@ def _record_copy(**event: Unpack[ItemPathEventArgs]) -> None:
 BeetsPlugin.listeners["item_copied"].append(_record_copy)
 
 
+@final
 class _AlbumTask(ImportTask):
     """An album, as Beets' own reader would create it, that reports its result
     and keeps a record of itself while it saves.
@@ -407,6 +668,35 @@ class _AlbumTask(ImportTask):
         self._left_out: tuple[LeftOutFile, ...] = tuple(left_out)
         self._import_run: _Run = run
         self._target: _Target = target
+        self.lookup_error: str | None = None
+        """Why looking the album up failed, if it did."""
+        self.stopped: bool = False
+        """Whether the album was skipped because the import was stopping."""
+
+    @override
+    def lookup_candidates(self, search_ids: list[str]) -> None:
+        """Beets' lookup, on the lookup stage's thread, unless the import is
+        stopping. A failure is kept for the question rather than failing the
+        import: ``raise_on_error`` (config.py) makes a source raise it.
+        """
+        if self._import_run.is_stopping():
+            self._no_candidates()
+            return
+        try:
+            super().lookup_candidates(search_ids)
+        except Exception as error:
+            # A metadata source is a plugin, and may raise anything. The
+            # message may name a host path; the server log has it.
+            logger.exception("Looking up %s failed", self.paths)
+            self._no_candidates()
+            self.lookup_error = _reason(error)
+
+    def _no_candidates(self) -> None:
+        self.candidates = []
+        self.rec = None
+
+    def folders(self) -> list[str]:
+        return [self._import_run.relative(path) for path in self.paths]
 
     @override
     def add(self, lib: Library) -> None:
@@ -452,7 +742,7 @@ class _AlbumTask(ImportTask):
     def finalize(self, session: ImportSession) -> None:
         """Beets' last step for the album: report its result."""
         super().finalize(session)
-        folders = [self._import_run.relative(path) for path in self.paths]
+        folders = self.folders()
         left_out = list(self._left_out)
         if self.duplicate_action is DuplicateAction.SKIP:
             self._import_run.add_album(
@@ -460,13 +750,18 @@ class _AlbumTask(ImportTask):
             )
             return
         if self.skip:
-            msg = "Beets skipped an album for a reason other than a duplicate"
-            raise RuntimeError(msg)
+            self._import_run.add_album(
+                NotImportedAlbum(result="not_imported", folders=folders, left_out=left_out)
+                if self.stopped
+                else SkippedByAnswer(result="skipped", folders=folders, left_out=left_out)
+            )
+            return
         album: Album = self.album
         self._import_run.add_album(
             ImportedAlbum(
                 result="imported",
                 folders=folders,
+                tags="candidate" if self.apply else "own",
                 album_id=_AlbumId.model_validate(album).id,
                 track_count=len(self.imported_items()),
                 left_out=left_out,
@@ -485,8 +780,41 @@ class _AlbumFields(_AlbumId):
     album: str
 
 
+class _AlbumInfo(BaseModel):
+    """The fields of a Beets ``AlbumInfo`` that a candidate shows."""
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, from_attributes=True)
+
+    artist: str | None
+    album: str | None
+    year: int | None
+    tracks: list[object]
+    data_source: str | None
+
+
+class _Distance(BaseModel):
+    """A Beets ``Distance``: from 0, a perfect match, to 1."""
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, from_attributes=True)
+
+    distance: float = Field(ge=0, le=1)
+
+
+def _candidate(match: AlbumMatch) -> Candidate:
+    info = _AlbumInfo.model_validate(match.info)
+    distance = _Distance.model_validate(match.distance).distance
+    return Candidate(
+        artist=info.artist,
+        album=info.album,
+        year=info.year,
+        track_count=len(info.tracks),
+        match=round((1 - distance) * 100, 1),
+        data_source=info.data_source,
+    )
+
+
 class _Session(ImportSession):
-    """``beet import -A <folder>``, with beets-ui's reader and no questions."""
+    """``beet import <folder>``, with beets-ui's reader, answered through the API."""
 
     def __init__(self, target: _Target, source: Path, run: _Run) -> None:
         super().__init__(target.beets_library, None, [os.fsencode(source)])
@@ -495,23 +823,52 @@ class _Session(ImportSession):
 
     @override
     def run(self) -> None:
-        """Beets' pipeline for an import without autotagging or plugins, as
+        """Beets' pipeline for an autotagged import without plugin stages, as
         ``ImportSession.run`` builds it, with beets-ui's reader first.
 
         Run on one thread, as Beets runs it with ``threaded: no``: each album
         goes through every stage before the next is read. So only one album
         is ever saving, between being added and its files' last handler, and
-        the record names it.
+        the record names it. ``choose_match`` waits on this thread, after
+        the album is looked up and before it is added.
         """
         self.set_config(config["import"])
         pl: pipeline.Pipeline[StageMessage, StageCoro] = pipeline.Pipeline(
             [
                 _read_tasks(self),
-                beets_stages.import_asis(self),
+                beets_stages.lookup_candidates(self),
+                beets_stages.user_query(self),
                 beets_stages.manipulate_files(self),
             ]
         )
         pl.run_sequential()
+
+    @override
+    def choose_match(self, task: ImportTask) -> AlbumMatch | Action:
+        """Wait for the answer about ``task``, and return it as Beets' choice.
+
+        Stopping answers ``SKIP`` for this album and each one after it,
+        rather than raising Beets' ``ImportAbortError``, so that each is
+        reported as not imported. In Beets' threaded pipeline, the abort would
+        also drop albums already added and waiting to be copied.
+        """
+        if not isinstance(task, _AlbumTask):
+            msg = f"beets-ui imports only its own album tasks, not {type(task).__name__}"
+            raise TypeError(msg)
+        matches = [match for match in task.candidates or () if isinstance(match, AlbumMatch)]
+        answer = self.import_run.ask(
+            task.folders(), matches, [_candidate(match) for match in matches], task.lookup_error
+        )
+        match answer:
+            case ApplyAnswer(candidate=candidate):
+                return matches[candidate]
+            case AsIsAnswer():
+                return Action.ASIS
+            case SkipAnswer():
+                return Action.SKIP
+            case StopAnswer() | None:
+                task.stopped = True
+                return Action.SKIP
 
     @override
     def get_duplicate_action(

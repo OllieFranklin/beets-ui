@@ -6,6 +6,13 @@
 # Taken from the owner's own Beets config. Each story that adds a Beets
 # feature or plugin adds its settings here.
 
+# Metadata sources for looking albums up. Tests load a fake source instead
+# (backend/tests/conftest.py).
+plugins: [musicbrainz]
+
+musicbrainz:
+  genres: yes
+
 import:
   copy: yes # leave the inbox originals alone
   write: yes
