@@ -37,7 +37,7 @@ A finding is **blocking** if the PR, as it stands, would
   including a change to a protected path the task did not ask for;
 - leave a bug, a failing or missing check, or a test that does not assert
   the behaviour it claims; or
-- break the documentation policy (step 1 below).
+- break the documentation policy (step 3 below).
 
 Anything else is **non-blocking**: a clearer name, a simpler form, a
 follow-up worth an issue. Say which kind each finding is.
@@ -52,10 +52,22 @@ The verdict follows from the findings:
 
 ## First review
 
-1. Review against the requirement, the constitution and the rules in
-   `AGENTS.md`. Treat the PR description as the worker's claims to check,
-   not as the requirement. If there is no requirement written independently
-   of the worker, say so in the review.
+1. Check out the PR detached: `gh pr checkout <n> --detach`. Your folder is a
+   worktree of the worker's repository, so a branch checkout would fail while
+   the worker has that branch checked out, and would give you a branch you
+   could push to. Run `just check` (and `just verify` where the change affects
+   the build or e2e), or confirm that CI ran the full gate.
+2. Find bugs with the `code-review` skill on PR `<n>`, at its default level
+   unless the owner names one. Never pass `--comment` or `--fix`: you post
+   only the agreed plan, as one review, and you never edit files. Its
+   findings are your candidates: confirm each one, then decide whether it is
+   blocking by the verdict rule.
+3. Add what `code-review` does not check. Review against the requirement:
+   the linked issue, or the owner's stated requirement. Treat the PR
+   description as the worker's claims to check, not as the requirement. If
+   there is no requirement written independently of the worker, say so in the
+   review. Check the constitution and the rules in `AGENTS.md`, including
+   protected paths and whether tests assert observable behaviour.
    Also flag documentation that breaks the
    [living documentation policy](../agent-instructions.md#living-documentation):
    duplicated engineering knowledge, documentation that contradicts the
@@ -67,15 +79,10 @@ The verdict follows from the findings:
    [index](../README.md) describes, a new section with a read trigger of its
    own, and a document cut short to stay under the line limit instead of
    split.
-2. Check out the PR detached: `gh pr checkout <n> --detach`. Your folder is a
-   worktree of the worker's repository, so a branch checkout would fail while
-   the worker has that branch checked out, and would give you a branch you
-   could push to. Run `just check` (and `just verify` where the change affects
-   the build or e2e), or confirm that CI ran the full gate.
-3. Present the plan: each finding with its file, line, whether it is
+4. Present the plan: each finding with its file, line, whether it is
    blocking, and the failure scenario that shows why it matters; then the
    verdict the rule gives. Wait for the owner's answer.
-4. Submit the agreed findings as one review, each in its own inline thread.
+5. Submit the agreed findings as one review, each in its own inline thread.
    Use `gh api repos/{owner}/{repo}/pulls/<n>/reviews` with `event` set to the
    verdict (`REQUEST_CHANGES` or `COMMENT`) and a `comments` array. If there
    are no findings, approve instead: `gh pr review <n> --approve`.
@@ -84,8 +91,9 @@ The verdict follows from the findings:
 
 1. List the threads: `node engineering/agents/review-threads.ts list <n>`.
 2. Check each fix in the code, not in the worker's reply. Check out the new
-   head detached and run the checks again, as in step 2 above. Look for new
-   problems the fixes introduced, too.
+   head detached and run the checks again, as in step 1 above. Run the
+   `code-review` skill again, as in step 2, for new problems the fixes
+   introduced.
 3. Present the plan: for each of your open threads, what you checked and
    whether you will resolve it or leave it open, with the reason; any new
    findings; and whether you will approve. Wait for the owner's answer.
