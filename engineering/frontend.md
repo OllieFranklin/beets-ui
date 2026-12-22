@@ -150,9 +150,13 @@ regenerates it and fails if the committed copy is stale. It is generated code
 with its own suppression comments, so it is excluded from ESLint and Prettier
 by exact path ([lint-rules.md](lint-rules.md#generated-code)).
 
-In production the backend serves `index.html` for any `GET` outside `/api`
-that isn't a file, so that loading or reloading `/kit` works. An unknown `/api`
-path is still a JSON 404 (`FrontendFiles` in `backend/src/beets_ui/main.py`).
+In production the backend serves `index.html` when a page is loaded or
+reloaded (a `GET` that accepts `text/html`) at a path outside `/api` that isn't
+a file, so that loading `/kit` works. Any other missing file is a 404: after a
+redeploy, a tab still running the old build asks for scripts that no longer
+exist, and a 404 makes that failure obvious, where HTML in their place would
+fail as a wrong MIME type. An unknown `/api` path is always a JSON 404
+(`FrontendFiles` in `backend/src/beets_ui/main.py`).
 
 ## Screen widths
 

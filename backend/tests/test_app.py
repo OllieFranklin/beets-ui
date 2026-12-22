@@ -51,12 +51,16 @@ _page_path = (
 )
 
 
+# What a browser sends when it loads or reloads a page.
+_PAGE_LOAD = {"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
+
+
 @given(path=_page_path)
-def test_paths_outside_api_serve_the_frontend(path: str) -> None:
+def test_page_loads_outside_api_serve_the_frontend(path: str) -> None:
     """The frontend's router owns every other path, so loading or reloading one works."""
     client = TestClient(create_app(static_dir=STATIC_FIXTURE, locations=NO_LOCATIONS))
 
-    response = client.get(path)
+    response = client.get(path, headers=_PAGE_LOAD)
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
@@ -72,11 +76,29 @@ def test_files_are_served_as_themselves() -> None:
     assert response.text == 'console.log("fixture");\n'
 
 
+@pytest.mark.parametrize(
+    ("path", "accept"),
+    [
+        ("/assets/index-OLD.js", "*/*"),
+        ("/assets/index-OLD.css", "text/css,*/*;q=0.1"),
+        ("/favicon.ico", "image/avif,image/webp,image/*,*/*;q=0.8"),
+    ],
+)
+def test_a_missing_file_is_a_404_not_the_frontend(path: str, accept: str) -> None:
+    """A script from an older build must fail as missing, not as HTML in place of a module."""
+    client = TestClient(create_app(static_dir=STATIC_FIXTURE, locations=NO_LOCATIONS))
+
+    response = client.get(path, headers={"Accept": accept})
+
+    assert response.status_code == 404
+    assert not response.headers["content-type"].startswith("text/html")
+
+
 @pytest.mark.parametrize("path", ["/api", "/api/"])
 def test_the_api_root_is_a_json_404(path: str) -> None:
     client = TestClient(create_app(static_dir=STATIC_FIXTURE, locations=NO_LOCATIONS))
 
-    response = client.get(path)
+    response = client.get(path, headers=_PAGE_LOAD)
 
     assert response.status_code == 404
     assert response.headers["content-type"] == "application/json"
@@ -87,7 +109,7 @@ def test_unknown_api_paths_are_json_404s_not_frontend_html(path: str) -> None:
     """Serving the frontend at "/" must never mask a missing API route as a page."""
     client = TestClient(create_app(static_dir=STATIC_FIXTURE, locations=NO_LOCATIONS))
 
-    response = client.get(path)
+    response = client.get(path, headers=_PAGE_LOAD)
 
     assert response.status_code == 404
     assert response.headers["content-type"] == "application/json"
