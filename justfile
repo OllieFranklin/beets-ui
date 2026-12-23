@@ -187,12 +187,17 @@ check-agent-docs:
     node engineering/agents/check-agent-docs.ts
 
 # Fail on suppressions and config overrides the tools cannot be set to refuse.
-# See engineering/lint-rules.md.
+# See engineering/lint-exceptions.md.
 check-suppressions:
     node engineering/check-suppressions.ts
 
+# Fail when a backend Python file is over its length limit.
+# See engineering/backend.md#file-length.
+check-file-length:
+    node engineering/check-file-length.ts
+
 # Fast checks for frequent use while implementing.
-check: lint check-suppressions typecheck test check-api check-agent-docs
+check: lint check-suppressions check-file-length typecheck test check-api check-agent-docs
 
 # Everything CI runs. Run before submitting changes.
 verify: format-check check audit build test-image test-e2e

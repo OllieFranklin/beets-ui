@@ -2,9 +2,10 @@
 
 How beets-ui imports albums from the inbox into the library, how an import
 waits for an answer about each album, and how it cleans up an album an
-import left half-imported. Read this before changing `importer.py`,
-`recovery.py` or `backup.py` in the library adapter
-(`backend/src/beets_ui/library/`), the `/api/import` endpoints, or the fake
+import left half-imported. Read this before changing the import's modules
+in the library adapter (`backend/src/beets_ui/library/`, listed in
+[backend.md](backend.md#module-layout)), `recovery.py` or `backup.py`
+there, the `/api/import` endpoints, or the fake
 metadata source and network guard tests use. How beets-ui uses Beets in
 general, and what it trusts Beets with, is in [beets.md](beets.md).
 
@@ -12,7 +13,7 @@ general, and what it trusts Beets with, is in [beets.md](beets.md).
 
 `POST /api/import` imports a folder of the inbox, given relative to it, as
 `beet import <folder>` would: every album Beets finds in it, each looked up
-and then waiting for an answer. `importer.py` runs it as a Beets
+and then waiting for an answer. `Importer` runs it as a Beets
 `ImportSession` on a background thread and returns at once.
 `GET /api/import` reports it, and `POST /api/import/answer` answers the album
 that waits. One import runs at a time; a waiting import counts as running.
@@ -31,7 +32,7 @@ that waits. One import runs at a time; a waiting import counts as running.
   Beets' plugins (`load_plugins` in `config.py`), once per process, because
   Beets keeps them globally: `musicbrainz`, with genres. Beets only logs a
   plugin it cannot load; `load_plugins` raises.
-- **The pipeline.** `_Session.run` builds Beets' pipeline for an autotagged
+- **The pipeline.** `_Session.run` (`session.py`) builds Beets' pipeline for an autotagged
   import without plugin stages, as `ImportSession.run` would: a reader, then
   Beets' own `lookup_candidates`, `user_query` and `manipulate_files` stages
   (from `beets.importer.stages`, which Beets does not export). It runs on one
@@ -50,7 +51,7 @@ that waits. One import runs at a time; a waiting import counts as running.
   by the chosen tags) are skipped: `get_duplicate_action` answers `SKIP`.
 - **Looking up.** Beets asks each metadata source plugin for releases, and
   sorts them by distance, best first. A source that fails raises, because
-  `raise_on_error` is forced on: `_AlbumTask.lookup_candidates` logs it, and
+  `raise_on_error` is forced on: `AlbumTask.lookup_candidates` logs it, and
   the album waits with no candidates and a `lookup_error` naming the
   exception's type. Beets' default only logs it, so the album would look like
   one MusicBrainz does not know. MusicBrainz' client retries for about 30 s
@@ -60,7 +61,7 @@ that waits. One import runs at a time; a waiting import counts as running.
   file: it runs `ffprobe` on a file without an extension and writes a copy
   with one, and it writes the MP3 stream of a WAV file holding MP3 audio next
   to it and deletes the WAV. Both would change the inbox, fail on a
-  read-only one, and `ffprobe` is not in the image. `_read_tasks` groups files
+  read-only one, and `ffprobe` is not in the image. `read_tasks` (`inbox.py`) groups files
   into albums with Beets' own `albums_in_dir` and reads each with
   `Item.from_path`, which only reads, as listing the inbox will. Every file
   not imported is reported against its album with a reason: `no_extension`,
@@ -71,7 +72,7 @@ that waits. One import runs at a time; a waiting import counts as running.
   name that is not valid UTF-8 are escaped (`caf\xe9.jpg`), so the status
   is always valid JSON.
 - **Results.** Each album reports its result when Beets finalizes it
-  (`_AlbumTask.finalize`): `imported` (with its tags from the candidate or its
+  (`AlbumTask.finalize`): `imported` (with its tags from the candidate or its
   own, its album ID and track count), `skipped_duplicate`, `skipped` (the
   answer), or `not_imported` (the import was stopped). An exception from Beets fails the import, with a
   message that names its type (and an `OSError`'s reason) but no host path;
@@ -113,7 +114,7 @@ half-imported; `beet` has that problem.
 
 **Shutting down** stops the import the same way: the app's lifespan calls
 `Importer.shutdown`, which waits up to 10 s (`SHUTDOWN_TIMEOUT` in
-`main.py`, inside Compose's 15 s grace) for it to end. A waiting import ends
+`app.py`, inside Compose's 15 s grace) for it to end. A waiting import ends
 at once.
 
 ## Tests
@@ -156,7 +157,7 @@ taken (`01 title.1.mp3`), so a worked-out path can be another album's file.
 So beets-ui keeps its own record while each album saves.
 
 - **The record** is `import-saving.json` in the config area
-  ([data-locations.md](data-locations.md)). `_AlbumTask.add` writes it,
+  ([data-locations.md](data-locations.md)). `AlbumTask.add` writes it,
   naming the album's inbox folders, before Beets adds the album. In the same
   transaction as Beets' add, before it commits, it adds the album's ID,
   album artist and title. Beets commits a transaction even when an
@@ -173,7 +174,7 @@ So beets-ui keeps its own record while each album saves.
   UTF-8.
 - **Hearing about copies.** Beets sends events only to the listeners in
   `BeetsPlugin.listeners`. Beets 2.15 annotates `register_listener` so that
-  no function type-checks against it, so `importer.py` adds its listener to
+  no function type-checks against it, so `album_task.py` adds its listener to
   that registry directly. It is a listener, not a plugin. It finds the album being saved through a context
   variable set on the import's thread.
 - **Cleanup** (`clean_up_interrupted` in `recovery.py`) runs at startup,
@@ -232,7 +233,7 @@ answer. Messages never include a host path.
   pipeline stages, `ImportTask.add`, `lookup_candidates`,
   `manipulate_files` and `finalize`, `ImportSession.choose_match`,
   `albums_in_dir`, and the listener registry. A Beets upgrade must be checked
-  against `test_api_import.py` and `test_api_import_answers.py`.
+  against the `test_api_import*.py` and `test_import_recovery*.py` tests.
 - Albums are looked up one at a time, after the album before them is
   answered and saved, not ahead while you decide. The one thread keeps only
   one album saving, which the record depends on.

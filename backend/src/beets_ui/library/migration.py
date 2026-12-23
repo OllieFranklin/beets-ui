@@ -6,22 +6,23 @@ The only code that lets Beets change an existing library's schema. Reading
 
 import os
 import sqlite3
-from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
 from pydantic import TypeAdapter, ValidationError
 
-from beets_ui.library.backup import backup_library
+from beets_ui.library.backup import BackupFailedError, backup_library
 from beets_ui.library.beets_db import BEETS_VERSION, ScopedBeetsLibrary
 from beets_ui.library.errors import (
+    LibraryBackupError,
     LibraryError,
     LibraryMigrationError,
     LibraryMigrationUnsupportedError,
-    LibrarySchemaMismatchError,
     LibraryUnreadableError,
 )
+from beets_ui.library.reasons import library_reason
 from beets_ui.library.schema import pending_changes, unrecorded_migration
+from beets_ui.library.sqlite import read_only_connection
 
 RELATIVE_PATH_MIGRATION = "relative_path"
 """Beets' data migration that makes stored paths relative to the music folder.
@@ -84,12 +85,15 @@ def migrate_library(path: Path) -> Migrated | None:
     unsupported = _unsupported(path, changes)
     if unsupported:
         raise LibraryMigrationUnsupportedError(path, unsupported)
-    backup = backup_library(path, f"before-beets-{BEETS_VERSION}")
+    try:
+        backup = backup_library(path, f"before-beets-{BEETS_VERSION}")
+    except BackupFailedError as error:
+        raise LibraryBackupError(path, error.reason) from error
     try:
         ScopedBeetsLibrary(path, mode="rw").close()
         remaining = pending_changes(path)
     except LibraryError as error:
-        raise LibraryMigrationError(path, backup, _library_reason(error)) from error
+        raise LibraryMigrationError(path, backup, library_reason(error)) from error
     except Exception as error:
         # Beets' migration code is not beets-ui's, and may raise anything. A
         # failure must leave the app running and be reported, not crash it.
@@ -110,9 +114,11 @@ def _warnings(changes: list[str]) -> tuple[str, ...]:
     if not genre_tables:
         return ()
     return (
-        f"Beets' {_GENRE_MIGRATION} migration split genres only on its default "
-        + "separators ('; ', ', ' and ' / '), not on a custom lastgenre separator "
-        + "from a beet config. If one was set, restore the backup to undo it.",
+        (
+            f"Beets' {_GENRE_MIGRATION} migration split genres only on its default "
+            "separators ('; ', ', ' and ' / '), not on a custom lastgenre separator "
+            "from a beet config. If one was set, restore the backup to undo it."
+        ),
     )
 
 
@@ -130,9 +136,8 @@ def _unsupported(path: Path, changes: list[str]) -> list[str]:
     if not pending:
         return []
     reasons: list[str] = []
-    uri = f"{path.absolute().as_uri()}?mode=ro"
     try:
-        with closing(sqlite3.connect(uri, uri=True)) as conn:
+        with read_only_connection(path) as conn:
             for table, column, query in pending:
                 cursor = conn.cursor()
                 cursor.row_factory = None
@@ -146,24 +151,14 @@ def _unsupported(path: Path, changes: list[str]) -> list[str]:
                     continue
                 values = _PathValues.validate_python(cursor.execute(query).fetchall())
                 if any(value and Path(os.fsdecode(value)).is_absolute() for (value,) in values):
-                    reasons.append(
+                    reason = (
                         f"{table}/{column} holds absolute paths, which Beets' "
-                        + f"{RELATIVE_PATH_MIGRATION} migration needs the music folder "
-                        + "to convert"
+                        f"{RELATIVE_PATH_MIGRATION} migration needs the music folder "
+                        "to convert"
                     )
+                    reasons.append(reason)
     except sqlite3.Error as error:
         raise LibraryUnreadableError(path, str(error)) from error
     except ValidationError as error:
         raise LibraryUnreadableError(path, f"{error.error_count()} unexpected paths") from error
     return reasons
-
-
-def _library_reason(error: LibraryError) -> str:
-    """The reason for ``error``, without the path it names."""
-    match error:
-        case LibraryUnreadableError():
-            return error.reason
-        case LibrarySchemaMismatchError():
-            return "; ".join(error.differences)
-        case _:
-            return type(error).__name__

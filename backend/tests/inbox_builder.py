@@ -80,8 +80,7 @@ def _mp3_in_wav() -> bytes:
     fmt = struct.pack("<HHIIHHH", _WAVE_FORMAT_MPEGLAYER3, 1, 44100, 16000, 1, 0, 12) + bytes(12)
     data = _mp3()
     body = (
-        b"WAVE"
-        + b"fmt "
+        (b"WAVEfmt ")
         + struct.pack("<I", len(fmt))
         + fmt
         + b"data"

@@ -1,4 +1,5 @@
-"""Beets' metadata source in tests, and the network guard.
+"""Beets' metadata source in tests, the network guard, and the import tests'
+data areas.
 
 Tests never look anything up on MusicBrainz. Before any test runs, this file
 names the fake metadata source in place of ``musicbrainz``
@@ -12,16 +13,24 @@ tried caught the error.
 
 import socket
 lazy from collections.abc import Iterator
+lazy from pathlib import Path
 
 import pytest
 
 from beets_ui.library.config import configure
 from tests.fake_source import use_fake_source
+from tests.importing import Areas, make_areas
 
 # beets-ui's own configuration, as the app has it (importing the adapter
 # already applied it), then the fake source in place of musicbrainz.
 configure()
 use_fake_source()
+
+
+@pytest.fixture
+def areas(tmp_path: Path) -> Areas:
+    """A library with one track, an empty music area, and the demo inbox."""
+    return make_areas(tmp_path)
 
 
 class NetworkBlockedError(OSError):

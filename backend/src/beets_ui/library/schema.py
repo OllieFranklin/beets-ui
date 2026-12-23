@@ -5,7 +5,6 @@ neither reading nor deciding whether to migrate changes it.
 """
 
 import sqlite3
-from contextlib import closing
 from dataclasses import dataclass
 from functools import cache
 lazy from collections.abc import Set
@@ -20,6 +19,7 @@ from beets_ui.library.errors import (
     LibrarySchemaMismatchError,
     LibraryUnreadableError,
 )
+from beets_ui.library.sqlite import read_only_connection
 
 _Pairs = TypeAdapter(list[tuple[str, str]])
 
@@ -104,9 +104,8 @@ def _expected_schema() -> _Schema:
 
 
 def _schema_on_disk(path: Path) -> _Schema:
-    uri = f"{path.absolute().as_uri()}?mode=ro"
     try:
-        with closing(sqlite3.connect(uri, uri=True)) as conn:
+        with read_only_connection(path) as conn:
             return _read_schema(conn)
     except sqlite3.DatabaseError as error:
         code = error.sqlite_errorcode & 0xFF
@@ -139,3 +138,15 @@ def pending_changes(path: Path) -> list[str]:
     if unknown:
         raise LibraryNewerThanBeetsError(path, unknown)
     return on_disk.pending(expected)
+
+
+def require_current(path: Path) -> None:
+    """Refuse the library at ``path`` if Beets would change it on opening it.
+
+    Checked before Beets opens it: Beets would migrate it, and only startup
+    migrates (``migration.py``). Raises :class:`LibrarySchemaMismatchError`,
+    and the errors of :func:`pending_changes`.
+    """
+    changes = pending_changes(path)
+    if changes:
+        raise LibrarySchemaMismatchError(path, changes)

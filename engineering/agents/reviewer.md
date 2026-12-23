@@ -95,6 +95,10 @@ The verdict follows from the findings:
    [index](../README.md) describes, a new section with a read trigger of its
    own, and a document cut short to stay under the line limit instead of
    split.
+   In code, flag what duplicates existing code or knowledge (the same fact,
+   such as an error code or a message, written in two places), and a module
+   grown beyond its purpose in [backend.md](../backend.md), or split in a way
+   it does not describe.
 4. Present your verdict: each finding, numbered, with its file, line,
    whether it is blocking, and the failure scenario that shows why it
    matters; then the verdict the rule gives. Wait for the owner to say which

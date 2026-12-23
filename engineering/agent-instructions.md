@@ -72,7 +72,7 @@ when" row, and link to it from the original. Update every link and every
 plain-text reference to the moved section in the same PR.
 
 Length alone is not a reason to split. A long document that covers one
-subject with one trigger, such as [lint-rules.md](lint-rules.md), stays whole.
+subject with one trigger stays whole.
 This is the test for "clearly helps" above: a section with its own trigger
 gets its own document, and anything else extends the document for its
 subject.
@@ -128,7 +128,7 @@ request.
 The document limit is a tripwire, not the splitting rule. Agents extend the
 document they find without asking whether it still has one subject, and
 nothing else makes them stop to ask. 300 lines is above any single-subject
-document today ([lint-rules.md](lint-rules.md) is the longest), so reaching it
+document today ([frontend.md](frontend.md) is the longest), so reaching it
 means a document has grown unnoticed. A lower limit would force splits that
 the rule does not call for.
 

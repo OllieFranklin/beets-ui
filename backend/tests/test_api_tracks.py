@@ -9,8 +9,10 @@ lazy from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from beets_ui.app import create_app
+from beets_ui.library.sqlite import read_only_connection
 from beets_ui.locations import Locations
-from beets_ui.main import LibraryUnavailable, create_app
+from beets_ui.models.errors import LibraryUnavailable
 from tests.library_builder import TrackSpec, build_library
 from tests.permissions import read_only, unreadable
 
@@ -216,7 +218,7 @@ def _dump(database: Path) -> list[str]:
     has the same contents, but not the same bytes: it rewrites the header's
     change counter.
     """
-    with closing(sqlite3.connect(f"{database.absolute().as_uri()}?mode=ro", uri=True)) as conn:
+    with read_only_connection(database) as conn:
         return list(conn.iterdump())
 
 

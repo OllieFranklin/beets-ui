@@ -19,7 +19,7 @@ downloads folder shared with other tools.
 
 - `beets_ui.locations` is the only definition of the variables, the areas and
   the database's file name. `main.py` reads them from the environment once;
-  tests pass a `Locations` to `create_app` directly.
+  tests pass a `Locations` to `create_app` (`app.py`) directly.
 - **What is written.** Reading (`GET /api/tracks`) uses only the library
   database. Creating a library (`POST /api/library`, below) writes
   `library.db`, built first as a hidden `.library.db.<random>.new` beside
@@ -58,7 +58,7 @@ downloads folder shared with other tools.
   `POST /api/import` reports the same, and `music_dir_not_configured`,
   `music_dir_not_found`, `music_dir_not_writable`,
   `inbox_dir_not_configured`, `inbox_dir_not_found` and
-  `library_not_writable`. `/api/health` does not depend on them. The folder
+  `library_not_writable`, all checked by `areas.py`. `/api/health` does not depend on them. The folder
   is opened with `os.scandir` rather than checked with `Path.is_dir()`: a
   host folder the container's user cannot read still passes `is_dir()`, and
   the database inside it would then look missing.

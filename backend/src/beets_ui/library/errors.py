@@ -1,19 +1,55 @@
-"""Errors raised by the library adapter. Beets' own exceptions never escape it."""
+"""Errors raised by the library adapter about the library: reading, migrating
+or creating it. Beets' own exceptions never escape the adapter. The import's
+refusals are in ``import_errors.py``.
 
+Each error the API reports has its error code (``models/errors.py``) and its
+message, which names no host path, for the API client. ``str()`` of a
+library error adds the library's path, for the server log.
+"""
+
+from typing import ClassVar, final, override
 lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
+lazy from beets_ui.models.errors import CreationRefusal, LibraryProblem
 
-class LibraryError(Exception):
+
+class CodedError(Exception):
+    """An error the API reports by its error code, which each concrete
+    subclass sets as ``code``. A base class that leaves it to its subclasses
+    says so with ``abstract=True``.
+
+    Checked when a subclass is defined, so one without a code fails as the app
+    starts, not as a bare 500 when it is first raised.
+    """
+
+    @override
+    def __init_subclass__(cls, *, abstract: bool = False) -> None:
+        super().__init_subclass__()
+        if not abstract and not hasattr(cls, "code"):
+            msg = f"{cls.__name__} sets no error code"
+            raise TypeError(msg)
+
+
+class LibraryError(CodedError, abstract=True):
     """A Beets library could not be read or migrated."""
 
+    code: ClassVar[LibraryProblem]
 
+    def __init__(self, path: Path, message: str) -> None:
+        self.path: Path = path
+        self.message: str = message
+        super().__init__(f"{message} Library: {path}")
+
+
+@final
 class LibraryNotFoundError(LibraryError):
     """No library database exists at the given path."""
 
+    code = "library_not_found"
+
     def __init__(self, path: Path) -> None:
-        self.path: Path = path
-        super().__init__(f"No Beets library database at {path}")
+        super().__init__(path, f"The config directory has no library database ({path.name}).")
 
 
 class LibrarySchemaMismatchError(LibraryError):
@@ -24,82 +60,140 @@ class LibrarySchemaMismatchError(LibraryError):
     wrote it. It is refused instead.
     """
 
+    code: ClassVar[LibraryProblem] = "library_schema_mismatch"
+    _summary: ClassVar[str] = "The library cannot be opened without Beets changing it"
+
     def __init__(self, path: Path, differences: Sequence[str]) -> None:
-        self.path: Path = path
         self.differences: tuple[str, ...] = tuple(differences)
-        super().__init__(
-            f"The library at {path} cannot be opened without Beets changing it: "
-            + "; ".join(self.differences)
-        )
+        super().__init__(path, f"{self._summary}: {'; '.join(self.differences)}")
 
 
+@final
 class LibraryNewerThanBeetsError(LibrarySchemaMismatchError):
     """A newer Beets version wrote the library: it records data migrations the
     pinned version does not know. It is neither read nor migrated.
     """
 
+    code = "library_newer_than_beets"
+    _summary = "A newer Beets version wrote the library, so it is neither read nor migrated"
 
+
+@final
 class LibraryMigrationUnsupportedError(LibraryError):
     """The library needs a migration that beets-ui cannot run correctly yet.
 
     Nothing was backed up or migrated: the library is unchanged.
     """
 
+    code = "library_migration_unsupported"
+
     def __init__(self, path: Path, reasons: Sequence[str]) -> None:
-        self.path: Path = path
-        self.reasons: tuple[str, ...] = tuple(reasons)
         super().__init__(
-            f"The library at {path} needs a migration beets-ui cannot run yet: "
-            + "; ".join(self.reasons)
+            path,
+            (
+                "The library needs a migration that beets-ui cannot run yet, so it was not "
+                f"changed: {'; '.join(reasons)}"
+            ),
         )
 
 
+@final
 class LibraryBackupError(LibraryError):
     """The library needs migrating, but its backup could not be written.
 
     Nothing was migrated: the library is unchanged.
     """
 
+    code = "library_backup_failed"
+
     def __init__(self, path: Path, reason: str) -> None:
-        self.path: Path = path
-        self.reason: str = reason
-        super().__init__(f"The library at {path} could not be backed up: {reason}")
+        super().__init__(
+            path,
+            (
+                "The library needs migrating but could not be backed up, so it was not "
+                f"changed: {reason}"
+            ),
+        )
 
 
+@final
 class LibraryMigrationError(LibraryError):
     """Beets failed to migrate the library, or left changes pending.
 
     The library may be partly migrated. ``backup`` is the copy taken before.
     """
 
+    code = "library_migration_failed"
+
     def __init__(self, path: Path, backup: Path, reason: str) -> None:
-        self.path: Path = path
-        self.backup: Path = backup
-        self.reason: str = reason
         super().__init__(
-            f"Migrating the library at {path} failed: {reason}. It was backed up to {backup}"
+            path,
+            (
+                f"Migrating the library failed: {reason}. The backup taken before "
+                f"migrating is in the config directory: {backup.name}"
+            ),
         )
 
 
-class LibraryExistsError(LibraryError):
-    """A library database already exists where a new one was to be created.
-    It was left unchanged.
+@final
+class LibraryCreationError(Exception):
+    """A new library could not be created. Nothing was left behind.
+
+    Not a :class:`LibraryError`: no library was there to be unavailable.
+    ``reason`` names no host path.
     """
-
-    def __init__(self, path: Path) -> None:
-        self.path: Path = path
-        super().__init__(f"A library database already exists at {path}")
-
-
-class LibraryCreationError(LibraryError):
-    """A new library could not be created. Nothing was left behind."""
 
     def __init__(self, path: Path, reason: str) -> None:
         self.path: Path = path
         self.reason: str = reason
-        super().__init__(f"A library could not be created at {path}: {reason}")
+        self.message: str = f"The library could not be created: {reason}"
+        super().__init__(f"{self.message} Library: {path}")
 
 
+class LibraryCreationRefusedError(CodedError, abstract=True):
+    """A library was not created, to avoid one in the wrong place. Nothing was
+    written. ``str()`` adds the path, for the server log.
+    """
+
+    code: ClassVar[CreationRefusal]
+
+    def __init__(self, path: Path, message: str) -> None:
+        self.path: Path = path
+        self.message: str = message
+        super().__init__(f"{message} Path: {path}")
+
+
+@final
+class LibraryExistsError(LibraryCreationRefusedError):
+    """A library database already exists where a new one was to be created.
+    It was left unchanged.
+    """
+
+    code = "library_exists"
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(path, "The config directory already has a library database.")
+
+
+@final
+class MusicDirNotEmptyError(LibraryCreationRefusedError):
+    """The music area holds files, so the install is not new: the config area
+    may be mounted in the wrong place, and a new library would hide the real one.
+    """
+
+    code = "music_dir_not_empty"
+
+    def __init__(self, music_dir: Path) -> None:
+        super().__init__(
+            music_dir,
+            (
+                "The music directory already holds files, so this isn't a new install: the "
+                "config directory may be mounted in the wrong place."
+            ),
+        )
+
+
+@final
 class LibraryUnreadableError(LibraryError):
     """The library database exists but SQLite or Beets could not read it.
 
@@ -108,94 +202,27 @@ class LibraryUnreadableError(LibraryError):
     cannot roll back.
     """
 
+    code = "library_unreadable"
+
     def __init__(self, path: Path, reason: str) -> None:
-        self.path: Path = path
         self.reason: str = reason
-        super().__init__(f"The library at {path} could not be read: {reason}")
+        super().__init__(path, f"The library could not be read: {reason}")
 
 
-class InvalidTrackError(LibraryError):
+@final
+class InvalidTrackError(Exception):
     """An item Beets returned is not a valid track.
 
-    ``item_id`` is None when the id itself is invalid, and ``field`` is None
-    when the error is not about one field.
+    Not a :class:`LibraryError`: the library could be read, but its data is
+    not valid. ``item_id`` is None when the id itself is invalid, and
+    ``field`` is None when the error is not about one field. The message
+    names no host path.
     """
 
     def __init__(self, item_id: int | None, field: str | None, reason: str) -> None:
         self.item_id: int | None = item_id
         self.field: str | None = field
-        self.reason: str = reason
         item = "An item" if item_id is None else f"Item {item_id}"
         what = "is not a valid track" if field is None else f"has an invalid {field!r}"
-        super().__init__(f"{item} {what}: {reason}")
-
-
-class ImportRefusedError(Exception):
-    """An import was not started. Nothing was written."""
-
-
-class ImportRunningError(ImportRefusedError):
-    """Another import is running. One import runs at a time."""
-
-    def __init__(self) -> None:
-        super().__init__("Another import is running")
-
-
-class ImportCleanupPendingError(ImportRefusedError):
-    """An album an earlier import left half-imported has not been cleaned up:
-    its cleanup failed. A restart tries again. Imported again before that, it
-    would be found as a duplicate of the broken album.
-    """
-
-    def __init__(self) -> None:
-        super().__init__("A half-imported album has not been cleaned up")
-
-
-class InvalidImportFolderError(ImportRefusedError):
-    """The folder to import is not a folder inside the inbox, by its name:
-    it is absolute, contains ``..``, or resolves outside the inbox.
-    """
-
-    def __init__(self, folder: str, reason: str) -> None:
-        self.folder: str = folder
-        self.reason: str = reason
-        super().__init__(f"Cannot import {folder!r}: {reason}")
-
-
-class ImportFolderNotFoundError(ImportRefusedError):
-    """The inbox has no folder by that name."""
-
-    def __init__(self, folder: str) -> None:
-        self.folder: str = folder
-        super().__init__(f"The inbox has no folder {folder!r}")
-
-
-class ImportAnswerRefusedError(Exception):
-    """An answer to an import's question was refused. The import is unchanged:
-    whatever was waiting still waits.
-    """
-
-
-class NotWaitingError(ImportAnswerRefusedError):
-    """No import is waiting for an answer."""
-
-    def __init__(self) -> None:
-        super().__init__("No import is waiting for an answer")
-
-
-class AlbumNotCurrentError(ImportAnswerRefusedError):
-    """The answer is for an album other than the one waiting."""
-
-    def __init__(self, album: int, current: int) -> None:
-        self.album: int = album
-        self.current: int = current
-        super().__init__(f"Album {album} is not the one waiting; album {current} is")
-
-
-class CandidateNotFoundError(ImportAnswerRefusedError):
-    """The waiting album has no candidate with that index."""
-
-    def __init__(self, candidate: int, count: int) -> None:
-        self.candidate: int = candidate
-        self.count: int = count
-        super().__init__(f"The album has no candidate {candidate}; it has {count}")
+        self.message: str = f"{item} {what}: {reason}"
+        super().__init__(self.message)

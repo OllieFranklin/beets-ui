@@ -5,9 +5,10 @@ lazy from pathlib import Path
 
 import pytest
 
-from beets_ui.library import Track, open_library
+from beets_ui.library import open_library
 from tests.library_builder import TrackSpec, build_library
 from tests.seed import DEMO_TRACKS, INBOX_FILES, seed, seed_inbox
+lazy from beets_ui.models.tracks import Track
 
 
 def _tracks(config_dir: Path) -> list[Track]:

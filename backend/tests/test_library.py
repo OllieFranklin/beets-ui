@@ -16,10 +16,10 @@ from beets_ui.library import (
     Library,
     LibraryNotFoundError,
     LibrarySchemaMismatchError,
-    Track,
     open_library,
 )
 from beets_ui.library.beets_db import ScopedBeetsLibrary
+from beets_ui.models.tracks import Track
 from tests.library_builder import TrackSpec, build_library
 
 

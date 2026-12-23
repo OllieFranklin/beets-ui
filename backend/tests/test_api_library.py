@@ -12,9 +12,9 @@ import pytest
 from fastapi.testclient import TestClient
 lazy from httpx2 import Response
 
+from beets_ui.app import create_app
 from beets_ui.library import creation
 from beets_ui.locations import Locations
-from beets_ui.main import create_app
 from tests.importing import Areas, files, import_as_is, tracks
 from tests.inbox_builder import build_inbox
 from tests.library_builder import TrackSpec, build_library
@@ -103,8 +103,10 @@ def test_a_music_dir_holding_a_file_is_refused(areas: Areas, music_file: str) ->
     assert response.status_code == 409
     assert response.json() == {
         "error": "music_dir_not_empty",
-        "message": "The music directory already holds files, so this isn't a new install: "
-        + "the config directory may be mounted in the wrong place.",
+        "message": (
+            "The music directory already holds files, so this isn't a new install: "
+            "the config directory may be mounted in the wrong place."
+        ),
     }
     assert files(areas.config) == {}
     assert files(areas.music) == before
