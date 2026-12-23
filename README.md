@@ -152,6 +152,14 @@ frontend assets, and `BEETS_UI_CONFIG_DIR`, `BEETS_UI_MUSIC_DIR` and
 `BEETS_UI_INBOX_DIR`, the [data folders](#data-folders). The image sets all
 four; mount folders rather than changing them.
 
+It also reads `BEETS_UI_MUSICBRAINZ_URL`, the base URL of the MusicBrainz
+server imports look albums up on, such as `https://musicbrainz.example.org`
+or `http://192.168.1.20:5000` for a mirror. Unset or empty, it is
+musicbrainz.org. A value that is not an `http` or `https` URL with a host,
+or that has a path, a query, a fragment or credentials, stops the app at
+startup with a message naming the variable. The image does not set it, and
+`just dev` and `just prod` do not pass it on.
+
 ## Troubleshooting
 
 - **`just`, `pnpm` or `uv` not found:** mise is not activated in this shell.

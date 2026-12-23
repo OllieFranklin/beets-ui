@@ -7,6 +7,7 @@ value read from a library is validated. See ``engineering/beets.md``.
 
 from beets_ui.library.album_task import ImportAreas
 from beets_ui.library.beets_db import BEETS_VERSION
+from beets_ui.library.config import MusicBrainzServer, MusicBrainzURLError, configure
 from beets_ui.library.creation import create_library
 from beets_ui.library.creation_errors import (
     LibraryCreationError,
@@ -47,8 +48,11 @@ __all__ = [
     "LibraryNotFoundError",
     "LibraryNotMigratedError",
     "LibrarySchemaMismatchError",
+    "MusicBrainzServer",
+    "MusicBrainzURLError",
     "MusicDirNotEmptyError",
     "clean_up_interrupted",
+    "configure",
     "create_library",
     "list_inbox",
     "migrate_library",

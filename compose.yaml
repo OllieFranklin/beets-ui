@@ -9,7 +9,8 @@
 #   prod  the production image                             (just prod)
 #   e2e   production image on a freshly seeded library and
 #         inbox, also run with PUID and PGID, and on a new
-#         install with no library, + Playwright, no host
+#         install with no library, + a MusicBrainz stub that
+#         fails every lookup at once, + Playwright, no host
 #         ports                                            (just test-e2e)
 
 x-app: &app
@@ -141,16 +142,42 @@ services:
       - "${MUSIC_HOST_DIR:-music}:/music"
       - "${INBOX_HOST_DIR:-inbox}:/inbox:ro"
 
+  # Answers every request at once with 400, a status Beets neither retries
+  # nor reads as "not found" (e2e/stub/musicbrainz.ts), and logs each one.
+  # e2e-app and e2e-app-mapped look albums up here, so each lookup fails at
+  # once rather than after Beets' 30 s of retries. Runs from the Playwright
+  # image, with no outside network and no published port.
+  e2e-musicbrainz:
+    profiles: [e2e]
+    build:
+      context: .
+      target: e2e
+    init: true
+    networks: [e2e-internal]
+    command: ["node", "stub/musicbrainz.ts"]
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8080/').then((r) => process.exit(r.status === 400 ? 0 : 1), () => process.exit(1))"
+      interval: 1s
+      timeout: 5s
+      retries: 30
+
   # Same image as `app`, reachable only on the project network, with the demo
   # library and inbox seeded into the throwaway project's own volumes. Imports
   # copy into the image's own /music, which is discarded with the container.
-  # It has no outside network (e2e-internal), so imports never reach
-  # MusicBrainz: each lookup fails, and the album waits with no candidates.
+  # It has no outside network (e2e-internal), and looks albums up on
+  # e2e-musicbrainz: each lookup fails at once, and the album waits with no
+  # candidates.
   e2e-app:
     <<: *app
     profiles: [e2e]
     restart: "no"
     networks: [e2e-internal]
+    environment:
+      BEETS_UI_MUSICBRAINZ_URL: http://e2e-musicbrainz:8080
     volumes:
       - seeded-config:/config
       - seeded-inbox:/inbox:ro
@@ -159,11 +186,14 @@ services:
         condition: service_completed_successfully
       seed-inbox:
         condition: service_completed_successfully
+      e2e-musicbrainz:
+        condition: service_healthy
 
   # The same image run with PUID and PGID, on a library owned by that user.
   # Its music folder is a new named volume, so the entry point gives it to
   # that user. The e2e runner mounts both read-only to check who owns what an
-  # import writes. Like e2e-app, it has no outside network.
+  # import writes. Like e2e-app, it has no outside network and looks albums
+  # up on e2e-musicbrainz.
   e2e-app-mapped:
     <<: *app
     profiles: [e2e]
@@ -172,6 +202,7 @@ services:
     environment:
       PUID: "1234"
       PGID: "5678"
+      BEETS_UI_MUSICBRAINZ_URL: http://e2e-musicbrainz:8080
     volumes:
       - mapped-config:/config
       - mapped-music:/music
@@ -181,6 +212,8 @@ services:
         condition: service_completed_successfully
       seed-inbox:
         condition: service_completed_successfully
+      e2e-musicbrainz:
+        condition: service_healthy
 
   # The same image on a new install: new, empty config and music volumes, so
   # there is no library until a test creates one. One instance per browser
@@ -229,7 +262,8 @@ services:
 
 # Named without a fixed `name:`, so Compose prefixes each with the project name.
 networks:
-  # No route out of the host: end-to-end runs never reach MusicBrainz.
+  # No route out of the host: end-to-end runs never reach MusicBrainz, only
+  # the stub (e2e-musicbrainz).
   e2e-internal:
     internal: true
 

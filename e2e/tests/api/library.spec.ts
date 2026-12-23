@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { SEEDED_TRACKS } from "../seeded-library";
-import { SHARED_IMPORT_TEST_TIMEOUT, startWhenFree, waitingAlbum } from "../shared-imports";
+import { startWhenFree, waitingAlbum } from "../shared-imports";
 
 // The tests in this file run in order, in one worker: the import adds tracks
 // to the library the first test reads. The inbox is mounted read-only. The
@@ -17,10 +17,9 @@ test("the API serves the seeded library's tracks", async ({ request }) => {
 });
 
 test("an inbox album imported through the API joins the library", async ({ request }) => {
-  // e2e-app has no outside network (compose.yaml), so the MusicBrainz lookup
-  // fails, after Beets' retries. The failure is reported on the album's
-  // question, and the album is imported with its files' own tags.
-  test.setTimeout(SHARED_IMPORT_TEST_TIMEOUT);
+  // e2e-app looks albums up on a MusicBrainz stub that fails every lookup at
+  // once (compose.yaml). The failure is reported on the album's question, and
+  // the album is imported with its files' own tags.
   await startWhenFree(request, INBOX_ALBUM);
 
   const album = await waitingAlbum(request, INBOX_ALBUM);
