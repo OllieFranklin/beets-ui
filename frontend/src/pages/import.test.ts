@@ -394,6 +394,33 @@ describe("answering the album an import waits on", () => {
     expect(fetches()).toBe(2);
   });
 
+  it("chooses the best release again when the next album waits", async () => {
+    const { sent } = serve([
+      json(waiting()),
+      json(waiting({ album: 4, folders: [WHITE], left_out: [] })),
+    ]);
+    const wrapper = await mountPage();
+    await choose(wrapper, 2);
+
+    await button(wrapper, "Add to library").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.get("h2").text()).toBe(WHITE);
+    expect(options(wrapper).map((option) => option.attributes("aria-checked"))).toEqual([
+      "true",
+      "false",
+      "false",
+    ]);
+
+    await button(wrapper, "Add to library").trigger("click");
+    await flushPromises();
+
+    expect(sent).toEqual([
+      { action: "as_is", album: 3 },
+      { action: "apply", album: 4, candidate: 0 },
+    ]);
+  });
+
   it("can't give another answer while one is being sent", async () => {
     const { sent } = serve([json(waiting())], () => new Promise<never>(() => undefined));
     const wrapper = await mountPage();
