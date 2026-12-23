@@ -21,6 +21,7 @@ dev = [
     "httpx2>=2.18.1",
     "hypothesis>=6.173.2",
     "pytest>=9.2.0",
+    "pytest-xdist>=3.9.0",
     "ruff>=0.17.7",
 ]
 
@@ -169,6 +170,11 @@ reportImplicitStringConcatenation = "none"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = ["--strict-markers", "--strict-config"]
+# -n 4: pytest-xdist runs the tests in 4 worker processes, so `just test` and
+# a plain `pytest` both run in parallel. On the owner's 12-core Windows
+# machine 4 workers were as fast as 6, and 8 slower (workers start slowly
+# there). 4 is also the core count of CI's runner. See
+# engineering/toolchain.md#the-gate.
+addopts = ["--strict-markers", "--strict-config", "-n", "4"]
 xfail_strict = true
 filterwarnings = ["error"]
