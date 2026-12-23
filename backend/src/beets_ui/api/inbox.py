@@ -1,7 +1,8 @@
 """``/api/inbox``: the inbox as the albums an import would find."""
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter
 
+from beets_ui.api.errors import error_responses
 from beets_ui.areas import inbox_dir
 from beets_ui.library import list_inbox
 from beets_ui.models.errors import InboxUnavailable
@@ -14,7 +15,7 @@ def router(context: AppContext) -> APIRouter:
 
     @routes.get(
         "/api/inbox",
-        responses={status.HTTP_503_SERVICE_UNAVAILABLE: {"model": InboxUnavailable}},
+        responses=error_responses(InboxUnavailable),
     )
     def inbox() -> Inbox:
         """The inbox as an import of all of it would find it: its albums in

@@ -1,7 +1,8 @@
 """``/api/tracks``: the library's tracks."""
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter
 
+from beets_ui.api.errors import error_responses
 from beets_ui.library import open_library
 from beets_ui.models.errors import InvalidLibraryData, LibraryUnavailable
 lazy from beets_ui.api.context import AppContext
@@ -13,10 +14,7 @@ def router(context: AppContext) -> APIRouter:
 
     @routes.get(
         "/api/tracks",
-        responses={
-            status.HTTP_500_INTERNAL_SERVER_ERROR: {"model": InvalidLibraryData},
-            status.HTTP_503_SERVICE_UNAVAILABLE: {"model": LibraryUnavailable},
-        },
+        responses=error_responses(InvalidLibraryData, LibraryUnavailable),
     )
     def tracks() -> list[Track]:
         with open_library(context.library_database()) as library:

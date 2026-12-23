@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, status
 
+from beets_ui.api.errors import error_responses
 from beets_ui.models.errors import AnswerRefused, ImportRefused, ImportUnavailable
 lazy from beets_ui.api.context import AppContext
 lazy from beets_ui.models.imports import Answer, ImportRequest, ImportRunning, ImportStatus
@@ -13,12 +14,7 @@ def router(context: AppContext) -> APIRouter:
     @routes.post(
         "/api/import",
         status_code=status.HTTP_202_ACCEPTED,
-        responses={
-            status.HTTP_400_BAD_REQUEST: {"model": ImportRefused},
-            status.HTTP_404_NOT_FOUND: {"model": ImportRefused},
-            status.HTTP_409_CONFLICT: {"model": ImportRefused},
-            status.HTTP_503_SERVICE_UNAVAILABLE: {"model": ImportUnavailable},
-        },
+        responses=error_responses(ImportRefused, ImportUnavailable),
     )
     def start_import(request: ImportRequest) -> ImportRunning:
         """Start importing a folder of the inbox, as ``beet import`` would.
@@ -38,10 +34,7 @@ def router(context: AppContext) -> APIRouter:
     @routes.post(
         "/api/import/answer",
         status_code=status.HTTP_202_ACCEPTED,
-        responses={
-            status.HTTP_404_NOT_FOUND: {"model": AnswerRefused},
-            status.HTTP_409_CONFLICT: {"model": AnswerRefused},
-        },
+        responses=error_responses(AnswerRefused),
     )
     def answer_import(answer: Answer) -> ImportRunning:
         """Answer the album the import waits on. Returns at once, as the import

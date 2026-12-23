@@ -21,7 +21,7 @@ Paths are relative to `backend/src/beets_ui/`.
 | Every request and response body in `openapi.json`                      | `models/`, one module per area of the API        |
 | Routes                                                                 | `api/`, one `APIRouter` per area of the API      |
 | What the routes share (data areas, importer, startup outcome)          | `api/context.py`                                 |
-| Turning exceptions into error responses, and each one's status code    | `api/errors.py`                                  |
+| Each error code's status, routes' error responses, and the handlers    | `api/errors.py`                                  |
 | Serving the built frontend                                             | `api/frontend.py`                                |
 | Everything that touches Beets: the library adapter                     | `library/`                                       |
 | The adapter's errors about the library (reading or migrating it)       | `library/errors.py`                              |
@@ -47,11 +47,15 @@ Two rules keep the layers apart:
   whichever side produces it. If it is in the HTTP contract, it is in
   `models/`.
 - A route does not catch the adapter's errors. It lets them propagate to the
-  handlers in `api/errors.py`, where each error code's status is an exhaustive
-  `match` ending in `assert_never`, so a new code without a status is a type
-  error. An error reported by its code subclasses `CodedError`
-  (`library/errors.py`), so a class that sets no code fails as the app
-  starts, not as a bare 500.
+  handlers in `api/errors.py`, where each error code's status is written once,
+  in `status_of`: an exhaustive `match` ending in `assert_never`, so a new
+  code without a status is a type error. A route declares its error bodies
+  with `responses=error_responses(...)`, which lists each body under the
+  statuses of its codes, so `openapi.json` follows `status_of`. A handler
+  renders an error with the body its route declares for that status, so an
+  error the route does not declare fails, and its tests with it. An error
+  reported by its code subclasses `CodedError` (`library/errors.py`), so a
+  class that sets no code fails as the app starts, not as a bare 500.
 
 Tests follow the subject they test: `test_api_<area>.py` for an endpoint,
 split by subject when one grows (for example `test_api_import_answers.py`

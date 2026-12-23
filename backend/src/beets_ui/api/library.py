@@ -4,6 +4,7 @@ import logging
 
 from fastapi import APIRouter, status
 
+from beets_ui.api.errors import error_responses
 from beets_ui.areas import creation_target
 from beets_ui.library import BEETS_VERSION, create_library
 from beets_ui.models.errors import (
@@ -25,11 +26,9 @@ def router(context: AppContext) -> APIRouter:
         "/api/library",
         status_code=status.HTTP_201_CREATED,
         response_model=LibraryCreated,
-        responses={
-            status.HTTP_409_CONFLICT: {"model": LibraryCreationRefused},
-            status.HTTP_500_INTERNAL_SERVER_ERROR: {"model": LibraryCreationFailed},
-            status.HTTP_503_SERVICE_UNAVAILABLE: {"model": LibraryCreationUnavailable},
-        },
+        responses=error_responses(
+            LibraryCreationRefused, LibraryCreationFailed, LibraryCreationUnavailable
+        ),
     )
     def new_library(_request: CreateLibraryRequest) -> LibraryCreated:
         """Create an empty library in the config area, for a new install.

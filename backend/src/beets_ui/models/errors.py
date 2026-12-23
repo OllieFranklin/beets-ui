@@ -49,6 +49,23 @@ CreationRefusal = Literal["library_exists", "music_dir_not_empty"]
 
 AnswerRefusal = Literal["not_waiting", "album_not_current", "candidate_not_found"]
 
+InvalidDataProblem = Literal["invalid_library_data"]
+
+CreationFailure = Literal["library_creation_failed"]
+
+ErrorCode = Literal[
+    UnavailableReason,
+    AreaUnavailableReason,
+    InboxUnavailableReason,
+    ImportRefusal,
+    AnswerRefusal,
+    CreationUnavailableReason,
+    CreationRefusal,
+    CreationFailure,
+    InvalidDataProblem,
+]
+"""Every error code the API reports."""
+
 
 class LibraryUnavailable(BaseModel):
     """The library cannot be opened. Nothing about its contents is known.
@@ -67,7 +84,7 @@ class InvalidLibraryData(BaseModel):
     when the error is not about one field.
     """
 
-    error: Literal["invalid_library_data"]
+    error: InvalidDataProblem
     message: str
     item_id: int | None
     field: str | None
@@ -132,5 +149,5 @@ class LibraryCreationRefused(BaseModel):
 class LibraryCreationFailed(BaseModel):
     """Building the library failed. Nothing was left behind."""
 
-    error: Literal["library_creation_failed"]
+    error: CreationFailure
     message: str
