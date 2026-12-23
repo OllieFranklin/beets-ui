@@ -219,6 +219,13 @@
         "title": "Candidate",
         "type": "object"
       },
+      "CreateLibraryRequest": {
+        "additionalProperties": false,
+        "description": "Create a library: no options.",
+        "properties": {},
+        "title": "CreateLibraryRequest",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -812,6 +819,90 @@
         ],
         "type": "string"
       },
+      "LibraryCreated": {
+        "description": "A new, empty library, current for the Beets version that built it.",
+        "properties": {
+          "beets_version": {
+            "title": "Beets Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "beets_version"
+        ],
+        "title": "LibraryCreated",
+        "type": "object"
+      },
+      "LibraryCreationFailed": {
+        "description": "Building the library failed. Nothing was left behind.",
+        "properties": {
+          "error": {
+            "const": "library_creation_failed",
+            "title": "Error",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ],
+        "title": "LibraryCreationFailed",
+        "type": "object"
+      },
+      "LibraryCreationRefused": {
+        "description": "A library was not created, to avoid one in the wrong place: one exists\nalready, or the music area already holds music. Nothing was written.",
+        "properties": {
+          "error": {
+            "enum": [
+              "library_exists",
+              "music_dir_not_empty"
+            ],
+            "title": "Error",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ],
+        "title": "LibraryCreationRefused",
+        "type": "object"
+      },
+      "LibraryCreationUnavailable": {
+        "description": "A library cannot be created: a data area is unavailable. Nothing was\nwritten.\n\nMessages never include a host path; it is logged on the server.",
+        "properties": {
+          "error": {
+            "enum": [
+              "config_dir_not_configured",
+              "config_dir_not_found",
+              "config_dir_not_writable",
+              "music_dir_not_configured",
+              "music_dir_not_found",
+              "music_dir_not_writable"
+            ],
+            "title": "Error",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ],
+        "title": "LibraryCreationUnavailable",
+        "type": "object"
+      },
       "LibraryUnavailable": {
         "description": "The library cannot be opened. Nothing about its contents is known.\n\nMessages never include a host path; it is logged on the server.",
         "properties": {
@@ -1297,6 +1388,75 @@
           }
         },
         "summary": "Answer Import"
+      }
+    },
+    "/api/library": {
+      "post": {
+        "description": "Create an empty library in the config area, for a new install.\n\nRefused if a library exists, or if the music area holds any file other\nthan hidden ones: then the config area is more likely mounted in the\nwrong place than new, and an empty library there would hide the real\none. See engineering/data-locations.md.",
+        "operationId": "new_library_api_library_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLibraryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryCreationRefused"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryCreationFailed"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryCreationUnavailable"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "New Library"
       }
     },
     "/api/tracks": {

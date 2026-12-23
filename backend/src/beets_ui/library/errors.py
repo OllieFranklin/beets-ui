@@ -81,6 +81,25 @@ class LibraryMigrationError(LibraryError):
         )
 
 
+class LibraryExistsError(LibraryError):
+    """A library database already exists where a new one was to be created.
+    It was left unchanged.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self.path: Path = path
+        super().__init__(f"A library database already exists at {path}")
+
+
+class LibraryCreationError(LibraryError):
+    """A new library could not be created. Nothing was left behind."""
+
+    def __init__(self, path: Path, reason: str) -> None:
+        self.path: Path = path
+        self.reason: str = reason
+        super().__init__(f"A library could not be created at {path}: {reason}")
+
+
 class LibraryUnreadableError(LibraryError):
     """The library database exists but SQLite or Beets could not read it.
 

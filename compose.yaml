@@ -8,8 +8,9 @@
 #         on the seeded demo library and inbox             (just dev)
 #   prod  the production image                             (just prod)
 #   e2e   production image on a freshly seeded library and
-#         inbox, also run with PUID and PGID, + Playwright,
-#         no host ports                                    (just test-e2e)
+#         inbox, also run with PUID and PGID, and on a new
+#         install with no library, + Playwright, no host
+#         ports                                            (just test-e2e)
 
 x-app: &app
   build:
@@ -181,6 +182,25 @@ services:
       seed-inbox:
         condition: service_completed_successfully
 
+  # The same image on a new install: new, empty config and music volumes, so
+  # there is no library until a test creates one. One instance per browser
+  # width, because creating the library changes the server's state. Like
+  # e2e-app, it has no outside network.
+  e2e-app-new-narrow: &e2e-app-new
+    <<: *app
+    profiles: [e2e]
+    restart: "no"
+    networks: [e2e-internal]
+    volumes:
+      - new-narrow-config:/config
+      - new-narrow-music:/music
+
+  e2e-app-new-wide:
+    <<: *e2e-app-new
+    volumes:
+      - new-wide-config:/config
+      - new-wide-music:/music
+
   e2e:
     profiles: [e2e]
     build:
@@ -192,6 +212,8 @@ services:
     environment:
       E2E_BASE_URL: http://e2e-app:8000
       E2E_MAPPED_URL: http://e2e-app-mapped:8000
+      E2E_NEW_INSTALL_NARROW_URL: http://e2e-app-new-narrow:8000
+      E2E_NEW_INSTALL_WIDE_URL: http://e2e-app-new-wide:8000
     volumes:
       - mapped-config:/mapped/config:ro
       - mapped-music:/mapped/music:ro
@@ -199,6 +221,10 @@ services:
       e2e-app:
         condition: service_healthy
       e2e-app-mapped:
+        condition: service_healthy
+      e2e-app-new-narrow:
+        condition: service_healthy
+      e2e-app-new-wide:
         condition: service_healthy
 
 # Named without a fixed `name:`, so Compose prefixes each with the project name.
@@ -216,3 +242,7 @@ volumes:
   dev-music:
   mapped-config:
   mapped-music:
+  new-narrow-config:
+  new-narrow-music:
+  new-wide-config:
+  new-wide-music:

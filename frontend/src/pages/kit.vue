@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Alert from "../components/ui/Alert.vue";
+import Button from "../components/ui/Button.vue";
 import Cluster from "../components/ui/Cluster.vue";
 import Heading from "../components/ui/Heading.vue";
 import Page from "../components/ui/Page.vue";
@@ -84,6 +85,14 @@ const sampleRows: SampleRow[] = [
         <Alert tone="success">A success alert: the change was saved.</Alert>
         <Alert tone="warning">A warning alert: check this before going on.</Alert>
         <Alert tone="danger">A danger alert: something failed.</Alert>
+      </Stack>
+
+      <Stack>
+        <Heading :level="2">Buttons</Heading>
+        <Cluster gap="md">
+          <Button>A button</Button>
+          <Button disabled>A disabled button</Button>
+        </Cluster>
       </Stack>
 
       <Stack>

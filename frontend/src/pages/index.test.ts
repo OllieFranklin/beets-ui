@@ -4,7 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createQueryClient } from "../queries/client";
 import type { Track } from "../queries/tracks";
-import { failToConnect, json, mountWithQueries, neverRespond, respondWith } from "../testing";
+import {
+  failToConnect,
+  json,
+  mountWithQueries,
+  neverRespond,
+  respondTo,
+  respondWith,
+} from "../testing";
 import LibraryPage from "./index.vue";
 
 enableAutoUnmount(afterEach);
@@ -127,7 +134,6 @@ describe("the library page", () => {
   it.each([
     ["config_dir_not_configured", "beets-ui has no config folder set."],
     ["config_dir_not_found", "beets-ui can't open its config folder."],
-    ["library_not_found", "There is no library in the config folder."],
     ["library_schema_mismatch", "isn't in the form this version of Beets expects"],
     ["library_newer_than_beets", "A newer version of Beets wrote the library"],
     ["library_migration_unsupported", "needs migrating in a way beets-ui can't do yet"],
@@ -245,6 +251,152 @@ describe("the library page", () => {
 
     expect(wrapper.get("[role=alert]").text()).toBe(
       "Couldn't reach the server. Check that beets-ui is running, then reload the page.",
+    );
+  });
+});
+
+describe("a new install, with no library", () => {
+  const noLibrary = json(
+    { error: "library_not_found", message: "The config directory has no library database." },
+    503,
+  );
+
+  /**
+   * Answers GET /api/tracks with no library until POST /api/library has been
+   * answered with `created`, and with an empty library after a 201.
+   */
+  function newInstall(created: () => Promise<Response>) {
+    let exists = false;
+    return respondTo(async (request) => {
+      const { pathname } = new URL(request.url);
+      if (request.method === "POST" && pathname === "/api/library") {
+        const response = await created();
+        exists = response.status === 201;
+        return response;
+      }
+      if (request.method === "GET" && pathname === "/api/tracks") {
+        return exists ? json([])() : noLibrary();
+      }
+      throw new Error(`Unexpected request: ${request.method} ${pathname}`);
+    });
+  }
+
+  async function showNewInstall(created: () => Promise<Response>): Promise<VueWrapper> {
+    newInstall(created);
+    return mount();
+  }
+
+  async function mount(): Promise<VueWrapper> {
+    const wrapper = mountWithQueries(LibraryPage);
+    await flushPromises();
+    return wrapper;
+  }
+
+  function button(wrapper: VueWrapper) {
+    return wrapper.get("button");
+  }
+
+  it("explains that no library was found, and offers to create one", async () => {
+    const wrapper = await showNewInstall(() => new Promise<never>(() => undefined));
+
+    const prompt = wrapper.get("[role=status]").text();
+    expect(prompt).toContain("No library was found in the config folder.");
+    expect(prompt).toContain("If this is a new install, create one.");
+    expect(prompt).toContain("check that the folder holding your library.db is mounted as /config");
+    expect(button(wrapper).text()).toBe("Create a library");
+    expect(button(wrapper).attributes("disabled")).toBeUndefined();
+    expect(wrapper.find("[role=alert]").exists()).toBe(false);
+  });
+
+  it.each([
+    "config_dir_not_configured",
+    "config_dir_not_found",
+    "library_schema_mismatch",
+    "library_newer_than_beets",
+    "library_migration_unsupported",
+    "library_backup_failed",
+    "library_migration_failed",
+    "library_unreadable",
+  ])("offers no button for %s", async (code) => {
+    respondWith(json({ error: code, message: "From the server." }, 503));
+
+    const wrapper = mountWithQueries(LibraryPage);
+    await flushPromises();
+
+    expect(wrapper.get("[role=alert]").text()).not.toBe("");
+    expect(wrapper.find("button").exists()).toBe(false);
+  });
+
+  it("can't be pressed again while the library is being created", async () => {
+    const requests = newInstall(() => new Promise<never>(() => undefined));
+    const wrapper = await mount();
+
+    await button(wrapper).trigger("click");
+    await button(wrapper).trigger("click");
+    await flushPromises();
+
+    expect(button(wrapper).attributes("disabled")).toBeDefined();
+    expect(button(wrapper).text()).toBe("Creating the library…");
+    const posts = requests.mock.calls.filter(([request]) => request.method === "POST");
+    expect(posts).toHaveLength(1);
+  });
+
+  it("sends an empty request, then shows the empty library", async () => {
+    const requests = newInstall(() => Promise.resolve(json({ beets_version: "2.15.0" }, 201)()));
+    const wrapper = await mount();
+
+    await button(wrapper).trigger("click");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("The library is empty.");
+    expect(wrapper.find("button").exists()).toBe(false);
+    expect(wrapper.find("[role=alert]").exists()).toBe(false);
+    const [post] = requests.mock.calls.filter(([request]) => request.method === "POST");
+    expect(await post?.[0].json()).toStrictEqual({});
+  });
+
+  it.each([
+    [
+      "music_dir_not_empty",
+      409,
+      "The music folder already has files in it, so this doesn't look like a new install",
+    ],
+    ["library_exists", 409, "The config folder already has a library"],
+    ["config_dir_not_writable", 503, "beets-ui can't write to its config folder"],
+    ["music_dir_not_found", 503, "beets-ui can't open its music folder."],
+    ["library_creation_failed", 500, "beets-ui couldn't create the library, and left nothing"],
+  ])("shows a refusal or failure, %s, and can be pressed again", async (code, status, text) => {
+    const wrapper = await showNewInstall(() =>
+      Promise.resolve(json({ error: code, message: "From the server." }, status)()),
+    );
+
+    await button(wrapper).trigger("click");
+    await flushPromises();
+
+    expect(wrapper.get("[role=alert]").text()).toContain(text);
+    expect(wrapper.get("[role=status]").text()).toContain("No library was found");
+    expect(button(wrapper).attributes("disabled")).toBeUndefined();
+    expect(button(wrapper).text()).toBe("Create a library");
+  });
+
+  it("adds the server's details to a failure to create the library", async () => {
+    const wrapper = await showNewInstall(() =>
+      Promise.resolve(
+        json(
+          {
+            error: "library_creation_failed",
+            message: "The library could not be created: No space left on device",
+          },
+          500,
+        )(),
+      ),
+    );
+
+    await button(wrapper).trigger("click");
+    await flushPromises();
+
+    expect(wrapper.get("[role=alert]").text()).toContain(
+      "Details: The library could not be created: No space left on device",
     );
   });
 });

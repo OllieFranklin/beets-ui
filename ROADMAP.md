@@ -47,7 +47,7 @@ release it is, then add it to the library, and then review every tag, fix
 anything, and keep or remove it. The flow, what happens underneath and the
 decisions are in [docs/design/import.md](docs/design/import.md).
 
-Roughly 18 stories, in this order. Each is a vertical slice, its API and its
+Roughly 17 stories, in this order. Each is a vertical slice, its API and its
 screen together, so it can be tried in the browser. Stories that bring the
 screens up to what the API already does
 ([importing.md](engineering/importing.md)) come first. Every screen builds on
@@ -67,25 +67,16 @@ the [frontend foundation](#frontend-foundation), so these wait for #39.
      rescan.
    - #52: duplicates, decided before adding: replace or keep both.
    - editing the files' own tags before adding them
-3. **Running it on a real library (1).** It doesn't block the stories above,
-   which test against built and seeded libraries, but it blocks importing
-   into the owner's own folders:
-   - #41: creating a library on a new install, from the library screen. When
-     there is no library, the screen offers to create one. It is refused if
-     the music folder already holds music, so a mistyped config mount still
-     can't look like an empty library ("Nothing is created" in
-     [data-locations.md](engineering/data-locations.md)). It comes after #39,
-     which builds the library screen.
-4. **Choosing several albums (1):**
+3. **Choosing several albums (1):**
    - importing several albums in one import, chosen one by one in the inbox,
      including dropping albums you didn't choose
-5. **Review and progress (5):**
+4. **Review and progress (5):**
    - review after saving, with keep and remove
    - editing any tag in the review, and looking up lyrics and art again
    - holding the next album until the review is finished
    - live progress while saving, and the position in a several-album import
    - the end of an import, with importing again
-6. **Plugins (5):**
+5. **Plugins (5):**
    - running plugins safely, plus `fromfilename`, `zero`, `scrub` and
      `titlecase`
    - `fetchart` and `embedart`
