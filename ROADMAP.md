@@ -17,8 +17,10 @@ holds how it changed.
 - **Ideas go under [Ideas](#ideas)**, one line each, not as placeholder
   issues.
 - **A planning decision changes this file in a PR**, together with any design
-  note it affects. When a theme is finished, it is removed from here, and how
-  the feature works is described in [engineering/](engineering/README.md).
+  note it affects.
+- **Only work still to come is listed.** A finished story is removed from
+  here, and so is a finished theme. How the feature works is described in
+  [engineering/](engineering/README.md).
 
 Sizes are rough counts of stories (one story is one PR). They will change as
 each story teaches us more.
@@ -30,12 +32,11 @@ each story teaches us more.
 The building blocks every screen uses: a closed set of design tokens, a kit
 of components that pages are built from, and lint rules that reject anything
 outside them, so that screens written by different agents stay consistent.
-The kit, its tokens and lint rules, routing and the kit page's screenshot
-tests (#38), and the library screen with TanStack Query and a virtual table
-(#39), are done and described in
-[engineering/frontend.md](engineering/frontend.md). The rest of the stack and
-of the kit is in [docs/design/frontend.md](docs/design/frontend.md), and each
-part comes with the first story that needs it.
+What is built, including the library screen (#39), is in
+[engineering/frontend.md](engineering/frontend.md) and
+[engineering/server-state.md](engineering/server-state.md). The rest of the
+stack and of the kit is in [docs/design/frontend.md](docs/design/frontend.md),
+and each part comes with the first story that needs it.
 
 ### Import
 
@@ -46,47 +47,45 @@ release it is, then add it to the library, and then review every tag, fix
 anything, and keep or remove it. The flow, what happens underneath and the
 decisions are in [docs/design/import.md](docs/design/import.md).
 
-Roughly 20 stories, in this order. The first three are API only. Its first
-screen is match detail, built on the [frontend foundation](#frontend-foundation).
+Roughly 18 stories, in this order. Each is a vertical slice, its API and its
+screen together, so it can be tried in the browser. Stories that bring the
+screens up to what the API already does
+([importing.md](engineering/importing.md)) come first. Every screen builds on
+the [frontend foundation](#frontend-foundation), so these wait for #39.
 
-1. **Core import (7):**
-   - #30 (done): import a folder with its own tags, through the API. The
-     write path, one import at a time. It also brought the fixed Beets config
-     and generated audio files for tests.
-   - #31 (done): clean up an album left half-imported, at startup after a
-     restart, or at once when an import fails. It also made the import run
-     one album at a time through Beets' pipeline.
-   - #32: autotagging with decisions (add to library, skip or cancel, own
-     tags, stop), with a fake metadata source for tests. This story also
-     proves the pause mechanism, so it is the spike.
-   - match detail: what the release sets, the file-to-track mapping and the
-     score explanation. The first screen.
-   - search or release ID, and rescan
-   - duplicates, decided before adding if the spike shows it can be done
+1. **The first screens (2),** one after the other:
+   - #48: the inbox as albums, using Beets' own grouping, at `/inbox`, and
+     importing a folder from it. Comes after #39.
+   - #49: the import page at `/import`: follow an import and answer each
+     album with what the API already offers. Frontend only. Comes after #48,
+     so an import can be started from the browser.
+2. **Choosing the release (4).** The first three each add to the import page,
+   so they come after #49, and can run alongside each other:
+   - #50: match detail: what the release sets, the file-to-track mapping and
+     the score explanation.
+   - #51: search by artist and album, or by MusicBrainz link or ID, and
+     rescan.
+   - #52: duplicates, decided before adding: replace or keep both.
    - editing the files' own tags before adding them
-2. **Running it on a real library (2).** Neither blocks the stories above,
-   which test against built and seeded libraries, but both block importing
+3. **Running it on a real library (1).** It doesn't block the stories above,
+   which test against built and seeded libraries, but it blocks importing
    into the owner's own folders:
-   - #40: running as the operator's user, chosen with `PUID` and `PGID`, so
-     the app can write to host folders it doesn't own. Independent of every
-     other story.
    - #41: creating a library on a new install, from the library screen. When
      there is no library, the screen offers to create one. It is refused if
      the music folder already holds music, so a mistyped config mount still
      can't look like an empty library ("Nothing is created" in
      [data-locations.md](engineering/data-locations.md)). It comes after #39,
      which builds the library screen.
-3. **Choosing albums (2):**
-   - the inbox as albums, using Beets' own grouping
-   - importing several albums in one import, including dropping albums you
-     didn't choose
-4. **Review and progress (5):**
+4. **Choosing several albums (1):**
+   - importing several albums in one import, chosen one by one in the inbox,
+     including dropping albums you didn't choose
+5. **Review and progress (5):**
    - review after saving, with keep and remove
    - editing any tag in the review, and looking up lyrics and art again
    - holding the next album until the review is finished
    - live progress while saving, and the position in a several-album import
    - the end of an import, with importing again
-5. **Plugins (5):**
+6. **Plugins (5):**
    - running plugins safely, plus `fromfilename`, `zero`, `scrub` and
      `titlecase`
    - `fetchart` and `embedart`
@@ -94,8 +93,8 @@ screen is match detail, built on the [frontend foundation](#frontend-foundation)
    - `chroma`
    - `autobpm`, if it can be installed on Python 3.15
 
-Open questions are listed in the design note. The pause mechanism is the main
-technical risk.
+Open questions are listed in the design note. The main one still open is
+whether lookups can run ahead while you decide (question 1).
 
 ## Next
 
