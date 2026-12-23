@@ -6,7 +6,7 @@ import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 
 // The lint rules that keep pages to the kit and the kit to the tokens
-// (engineering/frontend.md), run on sample source text through ESLint's API.
+// (engineering/kit-rules.md), run on sample source text through ESLint's API.
 // The samples never exist on disk, so `just lint` doesn't see them. Type-aware
 // rules are turned off, because the TypeScript project only knows files on
 // disk; none of the rules tested here need types.

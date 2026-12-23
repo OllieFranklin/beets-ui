@@ -66,7 +66,7 @@ stop:
 
 # Rewrite source files to the project's formatting. In the frontend, ESLint
 # applies only its "layout" fixes, which never change behaviour: class lists
-# (engineering/frontend.md#rules), the order of Vue's macros and the first
+# (engineering/kit-rules.md), the order of Vue's macros and the first
 # attribute's line break. It exits non-zero while any other lint problem
 # remains, which `just lint` reports, so that doesn't stop formatting.
 format:

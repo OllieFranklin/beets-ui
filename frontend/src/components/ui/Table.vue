@@ -14,7 +14,7 @@ import type { Column } from "./table";
 // shown the same way everywhere: a muted dash, read as "none".
 //
 // The only style bindings in the kit are here: the virtualizer's computed
-// pixel positions, which no token expresses. See engineering/frontend.md.
+// pixel positions, which no token expresses. See engineering/kit-rules.md#limits.
 
 const { label, columns, rows, rowKey } = defineProps<{
   /** The table's accessible name. */
