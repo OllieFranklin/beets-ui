@@ -18,9 +18,9 @@ from beets_ui.library.errors import (
     LibraryError,
     LibraryMigrationError,
     LibraryMigrationUnsupportedError,
-    LibrarySchemaMismatchError,
     LibraryUnreadableError,
 )
+from beets_ui.library.reasons import library_reason
 from beets_ui.library.schema import pending_changes, unrecorded_migration
 from beets_ui.library.sqlite import read_only_connection
 
@@ -93,7 +93,7 @@ def migrate_library(path: Path) -> Migrated | None:
         ScopedBeetsLibrary(path, mode="rw").close()
         remaining = pending_changes(path)
     except LibraryError as error:
-        raise LibraryMigrationError(path, backup, _library_reason(error)) from error
+        raise LibraryMigrationError(path, backup, library_reason(error)) from error
     except Exception as error:
         # Beets' migration code is not beets-ui's, and may raise anything. A
         # failure must leave the app running and be reported, not crash it.
@@ -162,14 +162,3 @@ def _unsupported(path: Path, changes: list[str]) -> list[str]:
     except ValidationError as error:
         raise LibraryUnreadableError(path, f"{error.error_count()} unexpected paths") from error
     return reasons
-
-
-def _library_reason(error: LibraryError) -> str:
-    """The reason for ``error``, without the path it names."""
-    match error:
-        case LibraryUnreadableError():
-            return error.reason
-        case LibrarySchemaMismatchError():
-            return "; ".join(error.differences)
-        case _:
-            return type(error).__name__

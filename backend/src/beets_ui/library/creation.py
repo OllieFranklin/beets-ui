@@ -15,10 +15,8 @@ from beets_ui.library.errors import (
     LibraryCreationError,
     LibraryError,
     LibraryExistsError,
-    LibrarySchemaMismatchError,
-    LibraryUnreadableError,
 )
-from beets_ui.library.reasons import os_reason
+from beets_ui.library.reasons import library_reason, os_reason
 from beets_ui.library.schema import pending_changes
 
 
@@ -64,7 +62,7 @@ def _build(path: Path, building: Path) -> None:
         ScopedBeetsLibrary(building, mode="rw").close()
         changes = pending_changes(building)
     except LibraryError as error:
-        raise LibraryCreationError(path, _reason(error)) from error
+        raise LibraryCreationError(path, library_reason(error)) from error
     except Exception as error:
         # Beets' schema code is not beets-ui's, and may raise anything. Only
         # the type is reported: the message may name a host path. The full
@@ -72,17 +70,6 @@ def _build(path: Path, building: Path) -> None:
         raise LibraryCreationError(path, type(error).__name__) from error
     if changes:
         raise LibraryCreationError(path, "Beets left " + "; ".join(changes))
-
-
-def _reason(error: LibraryError) -> str:
-    """The reason for ``error``, without the path it names."""
-    match error:
-        case LibraryUnreadableError():
-            return error.reason
-        case LibrarySchemaMismatchError():
-            return "; ".join(error.differences)
-        case _:
-            return type(error).__name__
 
 
 def _remove(building: Path) -> None:
