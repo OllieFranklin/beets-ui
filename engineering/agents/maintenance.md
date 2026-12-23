@@ -126,11 +126,10 @@ a gate: their output is a list of places to read.
   duplicates along with as much boilerplate, and, for the frontend, at its
   defaults, which find the large ones. The backend runs only the first: a
   lower minimum finds every clone the defaults find, and on `backend/src` the
-  list is short, so the default run adds nothing. It found nothing there in
-  #59's runs, before or after #58. Its default `--min-lines` of 5 would drop the short clones
-  that the low token threshold is there to find.
-  Run it on source and tests separately, so test setup does not hide source
-  duplicates.
+  list is short, so the default run adds nothing. Its default `--min-lines`
+  of 5 would drop the short clones that the low token threshold is there to
+  find. Run it on source and tests separately, so test setup does not hide
+  source duplicates.
 - **Code close to a limit** is measured at 80% of each limit that the
   checks enforce, rounded to the nearest whole number: Ruff's complexity of
   8 for 10, 5 returns for 6, 10 branches for 12 and 40 statements for 50,
