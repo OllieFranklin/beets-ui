@@ -20,6 +20,7 @@ lazy from starlette.responses import Response
 lazy from starlette.types import Scope
 
 from beets_ui.library import (
+    BEETS_VERSION,
     AlbumNotCurrentError,
     Answer,
     CandidateNotFoundError,
@@ -35,7 +36,9 @@ from beets_ui.library import (
     InvalidImportFolderError,
     InvalidTrackError,
     LibraryBackupError,
+    LibraryCreationError,
     LibraryError,
+    LibraryExistsError,
     LibraryMigrationError,
     LibraryMigrationUnsupportedError,
     LibraryNewerThanBeetsError,
@@ -45,6 +48,7 @@ from beets_ui.library import (
     NotWaitingError,
     Track,
     clean_up_interrupted,
+    create_library,
     migrate_library,
     open_library,
 )
@@ -84,6 +88,17 @@ AreaUnavailableReason = Literal[
 ]
 
 ImportRefusal = Literal["invalid_folder", "folder_not_found", "import_running", "cleanup_pending"]
+
+CreationUnavailableReason = Literal[
+    "config_dir_not_configured",
+    "config_dir_not_found",
+    "config_dir_not_writable",
+    "music_dir_not_configured",
+    "music_dir_not_found",
+    "music_dir_not_writable",
+]
+
+CreationRefusal = Literal["library_exists", "music_dir_not_empty"]
 
 AnswerRefusal = Literal["not_waiting", "album_not_current", "candidate_not_found"]
 
@@ -145,6 +160,45 @@ class AnswerRefused(BaseModel):
     """An answer was refused. The import is unchanged: whatever waited still waits."""
 
     error: AnswerRefusal
+    message: str
+
+
+class CreateLibraryRequest(BaseModel):
+    """Create a library: no options."""
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, extra="forbid")
+
+
+class LibraryCreated(BaseModel):
+    """A new, empty library, current for the Beets version that built it."""
+
+    beets_version: str
+
+
+class LibraryCreationUnavailable(BaseModel):
+    """A library cannot be created: a data area is unavailable. Nothing was
+    written.
+
+    Messages never include a host path; it is logged on the server.
+    """
+
+    error: CreationUnavailableReason
+    message: str
+
+
+class LibraryCreationRefused(BaseModel):
+    """A library was not created, to avoid one in the wrong place: one exists
+    already, or the music area already holds music. Nothing was written.
+    """
+
+    error: CreationRefusal
+    message: str
+
+
+class LibraryCreationFailed(BaseModel):
+    """Building the library failed. Nothing was left behind."""
+
+    error: Literal["library_creation_failed"]
     message: str
 
 
@@ -328,6 +382,45 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
             logger.warning("POST /api/import: %s", error)
             return _library_error_response(error)
 
+    @app.post(
+        "/api/library",
+        status_code=status.HTTP_201_CREATED,
+        response_model=LibraryCreated,
+        responses={
+            status.HTTP_409_CONFLICT: {"model": LibraryCreationRefused},
+            status.HTTP_500_INTERNAL_SERVER_ERROR: {"model": LibraryCreationFailed},
+            status.HTTP_503_SERVICE_UNAVAILABLE: {"model": LibraryCreationUnavailable},
+        },
+    )
+    def new_library(_request: CreateLibraryRequest) -> LibraryCreated | JSONResponse:
+        """Create an empty library in the config area, for a new install.
+
+        Refused if a library exists, or if the music area holds any file other
+        than hidden ones: then the config area is more likely mounted in the
+        wrong place than new, and an empty library there would hide the real
+        one. See engineering/data-locations.md.
+        """
+        target = _creation_target(locations, "POST /api/library")
+        if isinstance(target, JSONResponse):
+            return target
+        try:
+            create_library(target)
+        except LibraryExistsError:
+            return _creation_refused(
+                "library_exists", "The config directory already has a library database."
+            )
+        except LibraryCreationError as error:
+            logger.warning("POST /api/library: %s", error)
+            body = LibraryCreationFailed(
+                error="library_creation_failed",
+                message=f"The library could not be created: {error.reason}",
+            )
+            return JSONResponse(
+                body.model_dump(), status_code=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+        logger.warning("POST /api/library: created a library at %s", target)
+        return LibraryCreated(beets_version=BEETS_VERSION)
+
     @app.get("/api/import")
     def import_status() -> ImportStatus | None:
         """The current or last import, or null if there has been none since the
@@ -378,6 +471,101 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
         app.mount("/", FrontendFiles(directory=static_dir, html=True), name="frontend")
 
     return app
+
+
+def _creation_target(locations: Locations, endpoint: str) -> Path | JSONResponse:
+    """Where to create the library, or the response for why it is not created."""
+    config_dir = locations.config_dir
+    if config_dir is None:
+        return _creation_unavailable(
+            "config_dir_not_configured",
+            f"No config directory is configured: set {CONFIG_DIR_VARIABLE}.",
+        )
+    if not _is_accessible_dir(config_dir):
+        logger.warning("%s: no config directory at %s", endpoint, config_dir)
+        return _creation_unavailable(
+            "config_dir_not_found",
+            "The config directory does not exist or is not an accessible directory.",
+        )
+    if not _is_writable_dir(config_dir):
+        logger.warning("%s: cannot write to the config directory %s", endpoint, config_dir)
+        return _creation_unavailable(
+            "config_dir_not_writable",
+            "The config directory cannot be written to: the library is created in it.",
+        )
+    database = config_dir / LIBRARY_DATABASE
+    if database.exists():
+        return _creation_refused(
+            "library_exists", "The config directory already has a library database."
+        )
+    music_dir = locations.music_dir
+    if music_dir is None:
+        return _creation_unavailable(
+            "music_dir_not_configured",
+            f"No music directory is configured: set {MUSIC_DIR_VARIABLE}.",
+        )
+    if not _is_accessible_dir(music_dir):
+        logger.warning("%s: no music directory at %s", endpoint, music_dir)
+        return _creation_unavailable(
+            "music_dir_not_found",
+            "The music directory does not exist or is not an accessible directory.",
+        )
+    if not _is_writable_dir(music_dir):
+        logger.warning("%s: cannot write to the music directory %s", endpoint, music_dir)
+        return _creation_unavailable(
+            "music_dir_not_writable",
+            "The music directory cannot be written to: imports copy files into it.",
+        )
+    if _holds_files(music_dir):
+        logger.warning("%s: the music directory %s already holds files", endpoint, music_dir)
+        return _creation_refused(
+            "music_dir_not_empty",
+            "The music directory already holds files, so this isn't a new install: the "
+            + "config directory may be mounted in the wrong place.",
+        )
+    return database
+
+
+def _creation_unavailable(error: CreationUnavailableReason, message: str) -> JSONResponse:
+    body = LibraryCreationUnavailable(error=error, message=message)
+    return JSONResponse(body.model_dump(), status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+
+def _creation_refused(error: CreationRefusal, message: str) -> JSONResponse:
+    body = LibraryCreationRefused(error=error, message=message)
+    return JSONResponse(body.model_dump(), status_code=status.HTTP_409_CONFLICT)
+
+
+_DISK_ROOT_FOLDERS = frozenset({"lost+found", "$RECYCLE.BIN", "System Volume Information"})
+"""Folders a file system keeps at the root of a disk, which never hold music.
+A new disk mounted as the music folder has one, often one the app's user
+cannot list (``lost+found`` is root's, mode 0700).
+"""
+
+
+def _holds_files(directory: Path, *, top: bool = True) -> bool:
+    """Whether ``directory`` holds a file at any depth, other than hidden files
+    and folders (names starting with ``.``), such as ``.DS_Store`` or a NAS's
+    ``.snapshot``, and, at the top level only, the folders of
+    :data:`_DISK_ROOT_FOLDERS`. Those are skipped by name, without listing
+    them. Empty folders don't count.
+
+    Anything that is not a folder counts as a file, a link to a folder too. A
+    folder that cannot be listed counts as holding files: what is in it is
+    unknown.
+    """
+    try:
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                if entry.name.startswith(".") or (top and entry.name in _DISK_ROOT_FOLDERS):
+                    continue
+                if not entry.is_dir(follow_symlinks=False) or _holds_files(
+                    Path(entry.path), top=False
+                ):
+                    return True
+    except OSError:
+        return True
+    return False
 
 
 def migrate_on_startup(locations: Locations) -> StartupFailure | None:

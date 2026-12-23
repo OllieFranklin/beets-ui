@@ -7,9 +7,19 @@ import type { components } from "../api/schema";
 
 type LibraryUnavailable = components["schemas"]["LibraryUnavailable"];
 type InvalidLibraryData = components["schemas"]["InvalidLibraryData"];
+type LibraryCreationUnavailable = components["schemas"]["LibraryCreationUnavailable"];
+type LibraryCreationRefused = components["schemas"]["LibraryCreationRefused"];
+type LibraryCreationFailed = components["schemas"]["LibraryCreationFailed"];
+
+/** A documented error body with only a code and a message. */
+type MessageBody =
+  LibraryUnavailable | LibraryCreationUnavailable | LibraryCreationRefused | LibraryCreationFailed;
 
 /** An error body the API documents, told apart by its `error` code. */
-export type ErrorBody = LibraryUnavailable | InvalidLibraryData;
+export type ErrorBody = MessageBody | InvalidLibraryData;
+
+/** A documented error code. */
+export type ErrorCode = ErrorBody["error"];
 
 /** Why a request failed. */
 export type Failure =
@@ -36,22 +46,29 @@ export class ApiError extends Error {
   }
 }
 
-// Every LibraryUnavailable code. `satisfies` fails the type check when the
-// backend adds a code, until it is listed here.
-const libraryUnavailableCodes = {
+// Every code of an error body with only a code and a message. `satisfies`
+// fails the type check when the backend adds a code, until it is listed here.
+const messageBodyCodes = {
   config_dir_not_configured: true,
   config_dir_not_found: true,
+  config_dir_not_writable: true,
+  music_dir_not_configured: true,
+  music_dir_not_found: true,
+  music_dir_not_writable: true,
   library_not_found: true,
+  library_exists: true,
+  music_dir_not_empty: true,
+  library_creation_failed: true,
   library_schema_mismatch: true,
   library_newer_than_beets: true,
   library_migration_unsupported: true,
   library_backup_failed: true,
   library_migration_failed: true,
   library_unreadable: true,
-} satisfies Record<LibraryUnavailable["error"], true>;
+} satisfies Record<MessageBody["error"], true>;
 
-function isLibraryUnavailableCode(code: string): code is LibraryUnavailable["error"] {
-  return Object.hasOwn(libraryUnavailableCodes, code);
+function isMessageBodyCode(code: string): code is MessageBody["error"] {
+  return Object.hasOwn(messageBodyCodes, code);
 }
 
 function isNumberOrNull(value: unknown): value is number | null {
@@ -74,7 +91,7 @@ function documentedBody(body: unknown): ErrorBody | null {
   if (typeof code !== "string" || typeof message !== "string") {
     return null;
   }
-  if (isLibraryUnavailableCode(code)) {
+  if (isMessageBodyCode(code)) {
     return { error: code, message };
   }
   if (code === "invalid_library_data" && "item_id" in body && "field" in body) {
@@ -128,8 +145,25 @@ function bodyMessage(body: ErrorBody): string {
       return "beets-ui has no config folder set. Set BEETS_UI_CONFIG_DIR to the folder that holds the library, and restart beets-ui.";
     case "config_dir_not_found":
       return "beets-ui can't open its config folder. Check that the folder holding your library is mounted as /config, and that beets-ui's user can read it.";
+    case "config_dir_not_writable":
+      return "beets-ui can't write to its config folder, so it can't create the library there. Check that beets-ui's user (PUID and PGID) can write to the folder mounted as /config.";
+    case "music_dir_not_configured":
+      return "beets-ui has no music folder set. Set BEETS_UI_MUSIC_DIR to the folder that holds your music, and restart beets-ui.";
+    case "music_dir_not_found":
+      return "beets-ui can't open its music folder. Check that the folder holding your music is mounted as /music, and that beets-ui's user can read it.";
+    case "music_dir_not_writable":
+      return "beets-ui can't write to its music folder, which imports copy files into. Check that beets-ui's user (PUID and PGID) can write to the folder mounted as /music.";
     case "library_not_found":
       return "There is no library in the config folder. Check that the folder holding your library.db is mounted as /config.";
+    case "library_exists":
+      return "The config folder already has a library, so beets-ui didn't create another. Reload the page to see it.";
+    case "music_dir_not_empty":
+      return "The music folder already has files in it, so this doesn't look like a new install, and beets-ui won't create an empty library. Check that the folder holding your library.db is mounted as /config.";
+    case "library_creation_failed":
+      return withDetails(
+        "beets-ui couldn't create the library, and left nothing behind. The server's log has more.",
+        body.message,
+      );
     case "library_schema_mismatch":
       return withDetails(
         "The library's database isn't in the form this version of Beets expects, so beets-ui won't read it. Restarting beets-ui migrates it, after taking a backup.",
@@ -163,6 +197,13 @@ function bodyMessage(body: ErrorBody): string {
         body.message,
       );
   }
+}
+
+/** The documented error code of an error thrown by a query, or null if it has none. */
+export function errorCode(error: Error): ErrorCode | null {
+  return error instanceof ApiError && error.failure.kind === "api"
+    ? error.failure.body.error
+    : null;
 }
 
 /** The message to show for an error thrown by a query. */

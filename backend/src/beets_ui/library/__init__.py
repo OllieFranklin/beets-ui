@@ -5,6 +5,8 @@ This package is the only code that imports Beets (``beets``, ``mediafile``,
 value read from a library is validated. See ``engineering/beets.md``.
 """
 
+from beets_ui.library.beets_db import BEETS_VERSION
+from beets_ui.library.creation import create_library
 from beets_ui.library.errors import (
     AlbumNotCurrentError,
     CandidateNotFoundError,
@@ -16,7 +18,9 @@ from beets_ui.library.errors import (
     InvalidImportFolderError,
     InvalidTrackError,
     LibraryBackupError,
+    LibraryCreationError,
     LibraryError,
+    LibraryExistsError,
     LibraryMigrationError,
     LibraryMigrationUnsupportedError,
     LibraryNewerThanBeetsError,
@@ -54,6 +58,7 @@ from beets_ui.library.reader import Library, Track, open_library
 from beets_ui.library.recovery import InterruptedAlbum, clean_up_interrupted
 
 __all__ = [
+    "BEETS_VERSION",
     "AlbumNotCurrentError",
     "AlbumQuestion",
     "Answer",
@@ -82,7 +87,9 @@ __all__ = [
     "LeftOutReason",
     "Library",
     "LibraryBackupError",
+    "LibraryCreationError",
     "LibraryError",
+    "LibraryExistsError",
     "LibraryMigrationError",
     "LibraryMigrationUnsupportedError",
     "LibraryNewerThanBeetsError",
@@ -98,6 +105,7 @@ __all__ = [
     "StopAnswer",
     "Track",
     "clean_up_interrupted",
+    "create_library",
     "migrate_library",
     "open_library",
     "report_path",

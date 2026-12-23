@@ -11,9 +11,14 @@ has failed, and shares one request between the components that need it.
 - **One composable per endpoint,** in `src/queries/`: `useTracks()` for
   `GET /api/tracks`, `useHealth()` for `GET /api/health`. Each owns its query
   key, which nothing outside its file uses, and its polling interval, if it
-  polls, and returns `useQuery`'s result. A later endpoint that changes
-  something gets a mutation there too, which says which keys to refetch
-  after it.
+  polls, and returns `useQuery`'s result.
+- **One mutation per endpoint that changes something,** also in
+  `src/queries/`: `useCreateLibrary()` for `POST /api/library`. It returns
+  `useMutation`'s result, and refetches what the change affects through a
+  function the query's own file exports (`refetchTracks`), so the key stays
+  private to that file. Its `onSuccess` returns that refetch, so the
+  mutation stays pending until the new data has loaded: the page never shows
+  the old state with the action done.
 - **Nothing else calls the API.** Outside `src/queries/` and `src/api/` (the
   client itself), lint reports an import of the API client or of
   `openapi-fetch` (`no-restricted-imports`), and any use of `fetch`
@@ -62,6 +67,14 @@ sees, so the same failure reads the same way on every screen.
   server's messages never include a host path ([beets.md](beets.md#api-errors)),
   and the frontend's own name only container paths such as `/config`.
 - A page shows a failed query's message in an `Alert` with tone `danger`.
+  A failed mutation's message goes the same way, beside the control that
+  sent it.
+- **An error with an action.** Where the owner can fix an error from the
+  page, the page tells its code apart with `errorCode(error)` and shows
+  the action in place of the message. Only `library_not_found` has one:
+  the library page explains that no library was found and offers to
+  create one (`useCreateLibrary`). Every other error shows its message,
+  with no action.
 
 Component tests stub `fetch`, the boundary the API client calls, using the
 helpers in `testing.ts`, and give each mount its own query client.

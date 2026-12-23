@@ -133,8 +133,10 @@ three of its roughly 4,000 icons contained those three and no others.
 Each comes with the story that first uses what it guards, in
 `eslint.config.ts`:
 
-| Rule                          | Checked by                          | Where                 |
-| ----------------------------- | ----------------------------------- | --------------------- |
-| No import of `reka-ui`        | `no-restricted-imports`             | outside the kit       |
-| No import of the icon package | `no-restricted-imports`             | outside the icon list |
-| Accessibility of templates    | `eslint-plugin-vuejs-accessibility` | everywhere            |
+| Rule                          | Checked by              | Where                 |
+| ----------------------------- | ----------------------- | --------------------- |
+| No import of `reka-ui`        | `no-restricted-imports` | outside the kit       |
+| No import of the icon package | `no-restricted-imports` | outside the icon list |
+
+The accessibility rules came with the kit's `Button` (#41):
+[engineering/accessibility.md](../../engineering/accessibility.md).

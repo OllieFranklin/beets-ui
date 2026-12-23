@@ -250,6 +250,7 @@ describe("outside the kit", () => {
     ["a raw p", `<p>Hi</p>`, "vue/no-restricted-html-elements"],
     ["a raw main", `<main>Hi</main>`, "vue/no-restricted-html-elements"],
     ["a raw header", `<header>Hi</header>`, "vue/no-restricted-html-elements"],
+    ["a raw button", `<button type="button">Hi</button>`, "vue/no-restricted-html-elements"],
     ["a raw table", `<table><tr><td>Hi</td></tr></table>`, "vue/no-restricted-html-elements"],
     ["a raw td", `<td>Hi</td>`, "vue/no-restricted-html-elements"],
     [
@@ -277,6 +278,7 @@ describe("outside the kit", () => {
   it("accepts a page built only from the kit", async () => {
     const script = `
 import Alert from "../components/ui/Alert.vue";
+import Button from "../components/ui/Button.vue";
 import Cluster from "../components/ui/Cluster.vue";
 import Heading from "../components/ui/Heading.vue";
 import Page from "../components/ui/Page.vue";
@@ -290,10 +292,35 @@ import Text from "../components/ui/Text.vue";`;
         <Text weight="bold">Two <span data-testid="two">2</span></Text>
       </Cluster>
       <Alert tone="warning">Careful</Alert>
+      <Button :disabled="false" @click="undefined">Go</Button>
     </Stack>
   </Page>`;
 
     expect(await ruleIds(pageFile, component(template, script))).toEqual([]);
+  });
+});
+
+describe("accessibility", () => {
+  it.each([
+    ["an image without alt text", `<img src="cover.jpg" />`, "vuejs-accessibility/alt-text"],
+    [
+      "a click handler on a div without a key handler",
+      `<div @click="go">Go</div>`,
+      "vuejs-accessibility/click-events-have-key-events",
+    ],
+    ["an unknown ARIA attribute", `<div aria-labeledby="x" />`, "vuejs-accessibility/aria-props"],
+    ["a positive tabindex", `<div tabindex="2" />`, "vuejs-accessibility/tabindex-no-positive"],
+  ])("reports %s, in the kit and outside it", async (_case, template, rule) => {
+    const source = component(template, "function go() {}");
+
+    expect(await ruleIds(kitFile, source)).toContain(rule);
+    expect(await ruleIds(pageFile, source)).toContain(rule);
+  });
+
+  it("accepts the kit's button", async () => {
+    const source = component(`<button type="button" @click="go">Go</button>`, "function go() {}");
+
+    expect(await ruleIds(kitFile, source)).toEqual([]);
   });
 });
 

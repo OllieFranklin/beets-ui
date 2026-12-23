@@ -138,9 +138,15 @@ real data can be seen and tested with no setup.
   `mapped-music` volume. The `e2e` runner mounts both read-only, and
   `e2e/tests/api/user-mapping.spec.ts` checks who owns what the import wrote
   ([production-image.md](production-image.md#startup)).
+  `e2e-app-new-narrow` and `e2e-app-new-wide` run the same image on a new
+  install: new, empty config and music volumes, and no library.
+  `e2e/tests/new-install.spec.ts` creates the library from the library
+  screen, on the instance for its browser width, because creating one
+  changes the server's state.
 - **Never in production.** Seeding code lives under `backend/tests/`, and the
   `prod` image contains only `backend/src`, so it cannot seed; the app itself
-  never creates a library ([data-locations.md](data-locations.md)). The
+  creates only an empty library, when asked, on a new install
+  ([data-locations.md](data-locations.md)). The
   `prod` profile mounts the `config` volume, never `seeded-config`, so a dev
   library does not appear in `just prod`. This is enforced by the image
   contents and `compose.yaml`; no test checks it.
@@ -198,7 +204,8 @@ running instance.
 - Only the entry point is published. The dev backend is reachable only on the
   project network, through Vite's proxy.
 - `just test-e2e` runs in a fresh `beets-ui-e2e-<uuid>` project. Its app
-  services (`e2e-app`, and `e2e-app-mapped` with PUID and PGID) publish no
+  services (`e2e-app`, `e2e-app-mapped` with PUID and PGID, and the two
+  new-install instances) publish no
   ports, and they and the Playwright service share an internal network with no route out, so imports never reach
   MusicBrainz ([importing.md](importing.md#tests)). The recipe removes its
   containers, networks, images and volumes afterwards, including on failure.

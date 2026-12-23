@@ -97,8 +97,10 @@ docker run -p 8000:8000 \
   <image>
 ```
 
-beets-ui never creates a library: without `library.db` in `/config`,
-`/api/tracks` reports that the library is missing. The app runs as the user
+On a new install, with no `library.db` in `/config`, the library screen
+offers to create one. It refuses if the music folder already holds files
+(other than hidden ones): then `/config` is more likely mounted in the wrong
+place than new, and an empty library there would hide your real one. The app runs as the user
 and group set by `PUID` and `PGID` (here, your own), which must be able to
 read the host folders and write the config and music folders. Without them
 it runs as uid and gid 10001. beets-ui never changes who owns your files,

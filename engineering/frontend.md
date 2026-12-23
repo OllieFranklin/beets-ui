@@ -81,6 +81,7 @@ the kit going around it are protected, because they are in `eslint.config.ts`.
 | `Heading`     | `h1` to `h3`; the size follows from the `level`                              |
 | `Text`        | A paragraph with a `size`, `weight` and `tone`; `status` for loading text    |
 | `Alert`       | A message with a `tone`; `danger` has role `alert`, the others role `status` |
+| `Button`      | A button that acts on the page, never submits; `disabled` while it can't     |
 | `SiteHeader`  | The bar above every page: the app's name, and a slot beside it               |
 | `Table`       | Rows of text in columns, for any number of rows (see Long lists)             |
 | `TokenSample` | Shows one token, for the kit page only                                       |
@@ -144,16 +145,17 @@ Where a class can come from, everywhere in `frontend/src/`:
 
 Outside the kit:
 
-| Rule                                                                      | Defect it prevents                                                                       |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `vue/no-restricted-static-attribute`, `vue/no-restricted-v-bind`: `class` | a page styling itself, or overriding a kit component's classes through its root element  |
-| `vue/no-restricted-html-elements`: `h1`–`h6`, `p`, `main`, `header`       | a raw element styled differently from the kit component that wraps it                    |
-| `vue/no-restricted-html-elements`: `table` and its parts                  | a table that is neither virtual nor shaped for a narrow screen, unlike the kit's `Table` |
-| `vue/no-restricted-html-elements`: `component`                            | a dynamic component rendering a raw element (`<component :is="'h1'">`)                   |
+| Rule                                                                          | Defect it prevents                                                                       |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `vue/no-restricted-static-attribute`, `vue/no-restricted-v-bind`: `class`     | a page styling itself, or overriding a kit component's classes through its root element  |
+| `vue/no-restricted-html-elements`: `h1`–`h6`, `p`, `main`, `header`, `button` | a raw element styled differently from the kit component that wraps it                    |
+| `vue/no-restricted-html-elements`: `table` and its parts                      | a table that is neither virtual nor shaped for a narrow screen, unlike the kit's `Table` |
+| `vue/no-restricted-html-elements`: `component`                                | a dynamic component rendering a raw element (`<component :is="'h1'">`)                   |
 
-Also on for the frontend: `vue/no-deprecated-html-elements`, and the kit
+Also on for the frontend: `vue/no-deprecated-html-elements`, the kit
 conventions above (`vue/define-props-declaration`,
-`vue/require-explicit-slots`).
+`vue/require-explicit-slots`), and the accessibility rules
+([accessibility.md](accessibility.md)), in the kit and outside it.
 
 The plugin disables itself, with only a console warning, if it can't find
 Tailwind. Its `cwd` setting points at `frontend/`, where Tailwind is installed,

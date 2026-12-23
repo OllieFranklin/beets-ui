@@ -28,6 +28,19 @@ export function respondWith(response: () => Response): Mock<() => Promise<Respon
   return stub;
 }
 
+/**
+ * Answers each request with what `answer` gives for it, such as a response
+ * chosen by its method and path. Returns the stub, so a test can see the
+ * requests.
+ */
+export function respondTo(
+  answer: (request: Request) => Promise<Response>,
+): Mock<(request: Request) => Promise<Response>> {
+  const stub = vi.fn(answer);
+  vi.stubGlobal("fetch", stub);
+  return stub;
+}
+
 /** A JSON response. */
 export function json(body: unknown, status = 200): () => Response {
   return () =>

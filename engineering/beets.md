@@ -108,6 +108,37 @@ directory changes nothing.
 How imports run, and how an album an import left half-imported is cleaned
 up, is in [importing.md](importing.md).
 
+## Creating a library
+
+`POST /api/library` creates an empty library on a new install; when it is
+allowed is in [data-locations.md](data-locations.md).
+`create_library` (`creation.py`) builds it:
+
+- **Beets builds the schema.** A hidden, empty temporary file is created in
+  the config area, and Beets opens it for writing once, which gives it the
+  full schema of the pinned version and records its data migrations as done,
+  as for any library Beets creates. The schema check (`schema.py`) then runs
+  on it, and building fails if Beets would change anything on the next
+  opening. So reading accepts the new library at once, and the next startup
+  finds nothing to migrate and takes no backup. Building a library is not
+  migration.
+- **Never replaces a file.** The temporary file is then hard-linked as
+  `library.db`. A link fails if the name exists, so a library is never
+  overwritten, and of two requests at once exactly one succeeds; the other
+  gets 409 `library_exists`. The temporary file, and any journal beside it,
+  are removed either way, so a failure leaves no `library.db` and no
+  temporary file.
+- **Failures** are 500 `library_creation_failed`, with the reason and no
+  path: SQLite's message, the operating system's `strerror`, or only the
+  type of an exception from Beets' own code.
+
+Limitations:
+
+- A file system without hard links (some network shares, FAT) can't create
+  a library; the request fails with `library_creation_failed` and leaves
+  nothing behind. A rename can't be used instead: on Linux it replaces an
+  existing file, and Python has no rename that refuses to.
+
 ## Migration on startup
 
 beets-ui owns its library, so, like most self-hosted applications, it
@@ -124,8 +155,8 @@ always comes first.
   again, and fails if anything is still pending. A current library is not
   written to, and no backup is made. Nothing else migrates: reads stay
   read-only, and tests migrate only by starting the app (`with
-TestClient(app)`). Building a _new_ library (the test builder, the seeded
-  development library) is not migration.
+TestClient(app)`). Building a _new_ library (`POST /api/library`, the test
+  builder, the seeded development library) is not migration.
 - **The backup** is a file next to `library.db`, named with the UTC time and
   the Beets version migrated to, such as
   `library.db.2026-12-21T120000Z.before-beets-2.15.0.bak`. It is written with
@@ -191,7 +222,8 @@ responses: 503
 `library_migration_failed`, 503 `library_unreadable`, and 500
 `invalid_library_data` with `item_id` and `field` (each null when unknown).
 `POST /api/import`'s own refusals are in
-[importing.md](importing.md#api-errors). Messages never include a host path, which would reveal the host's
+[importing.md](importing.md#api-errors), and `POST /api/library`'s in
+[data-locations.md](data-locations.md). Messages never include a host path, which would reveal the host's
 filesystem layout to API clients; the full error is logged on the server.
 
 Verifying a Beets upgrade: bump the pin, run `just verify`, and read the

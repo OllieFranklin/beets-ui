@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/vue-query";
+import { type QueryClient, useQuery } from "@tanstack/vue-query";
 
 import { api } from "../api/client";
 import type { components } from "../api/schema";
@@ -20,4 +20,12 @@ export function useTracks() {
       return data;
     },
   });
+}
+
+/**
+ * Loads the tracks again, for a change that affects them. Resolves once they
+ * have loaded, or failed to.
+ */
+export function refetchTracks(queryClient: QueryClient): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: tracksKey });
 }

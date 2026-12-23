@@ -70,6 +70,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * New Library
+         * @description Create an empty library in the config area, for a new install.
+         *
+         *     Refused if a library exists, or if the music area holds any file other
+         *     than hidden ones: then the config area is more likely mounted in the
+         *     wrong place than new, and an empty library there would hide the real
+         *     one. See engineering/data-locations.md.
+         */
+        post: operations["new_library_api_library_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tracks": {
         parameters: {
             query?: never;
@@ -189,6 +214,11 @@ export interface components {
             /** Year */
             year: number | null;
         };
+        /**
+         * CreateLibraryRequest
+         * @description Create a library: no options.
+         */
+        CreateLibraryRequest: Record<string, never>;
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -501,6 +531,57 @@ export interface components {
         };
         /** @enum {string} */
         LeftOutReason: "not_audio" | "no_extension" | "mp3_in_wav" | "unreadable" | "outside_inbox" | "no_track_in_release";
+        /**
+         * LibraryCreated
+         * @description A new, empty library, current for the Beets version that built it.
+         */
+        LibraryCreated: {
+            /** Beets Version */
+            beets_version: string;
+        };
+        /**
+         * LibraryCreationFailed
+         * @description Building the library failed. Nothing was left behind.
+         */
+        LibraryCreationFailed: {
+            /**
+             * Error
+             * @constant
+             */
+            error: "library_creation_failed";
+            /** Message */
+            message: string;
+        };
+        /**
+         * LibraryCreationRefused
+         * @description A library was not created, to avoid one in the wrong place: one exists
+         *     already, or the music area already holds music. Nothing was written.
+         */
+        LibraryCreationRefused: {
+            /**
+             * Error
+             * @enum {string}
+             */
+            error: "library_exists" | "music_dir_not_empty";
+            /** Message */
+            message: string;
+        };
+        /**
+         * LibraryCreationUnavailable
+         * @description A library cannot be created: a data area is unavailable. Nothing was
+         *     written.
+         *
+         *     Messages never include a host path; it is logged on the server.
+         */
+        LibraryCreationUnavailable: {
+            /**
+             * Error
+             * @enum {string}
+             */
+            error: "config_dir_not_configured" | "config_dir_not_found" | "config_dir_not_writable" | "music_dir_not_configured" | "music_dir_not_found" | "music_dir_not_writable";
+            /** Message */
+            message: string;
+        };
         /**
          * LibraryUnavailable
          * @description The library cannot be opened. Nothing about its contents is known.
@@ -815,6 +896,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    new_library_api_library_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLibraryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryCreated"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryCreationRefused"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryCreationFailed"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryCreationUnavailable"];
                 };
             };
         };

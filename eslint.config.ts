@@ -4,6 +4,7 @@ import prettier from "eslint-config-prettier";
 import betterTailwindcss from "eslint-plugin-better-tailwindcss";
 import playwright from "eslint-plugin-playwright";
 import vue from "eslint-plugin-vue";
+import vuejsAccessibility from "eslint-plugin-vuejs-accessibility";
 import { defineConfig } from "eslint/config";
 import globals from "globals";
 import tseslint from "typescript-eslint";
@@ -296,6 +297,16 @@ export default defineConfig(
     },
   },
   {
+    // Accessibility mistakes in templates: a control a screen reader can't
+    // name, something clickable that a keyboard can't reach, invalid ARIA.
+    // The plugin's recommended rules, all errors; none is left off. Only its
+    // rules are taken: its config would also replace the parser settings.
+    // Rationale: engineering/accessibility.md.
+    files: ["frontend/src/**/*.vue"],
+    plugins: { "vuejs-accessibility": vuejsAccessibility },
+    rules: vuejsAccessibility.configs.recommended.rules,
+  },
+  {
     // The kit's Table is a virtual list: it places its rows at pixel offsets
     // that the virtualizer computes while the page scrolls, which no token can
     // express. So it alone may bind `style`. A static style attribute, and a
@@ -370,6 +381,7 @@ export default defineConfig(
         { element: ["p"], message: "Use the kit's Text." },
         { element: ["main"], message: "Use the kit's Page." },
         { element: ["header"], message: "Use the kit's SiteHeader." },
+        { element: ["button"], message: "Use the kit's Button." },
         {
           element: ["table", "caption", "thead", "tbody", "tfoot", "tr", "th", "td"],
           message: "Use the kit's Table.",
