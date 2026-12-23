@@ -1,4 +1,4 @@
-import { VueQueryPlugin } from "@tanstack/vue-query";
+import { type QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
 import { mount } from "@vue/test-utils";
 import type { Component } from "vue";
 import { createMemoryHistory, createRouter, type Router } from "vue-router";
@@ -11,11 +11,23 @@ import { createQueryClient } from "./queries/client";
 
 /**
  * Mounts a component with its own query client, so no test sees another's
- * data. Pass a client to act on its queries from the test, such as refetching.
+ * data. Pass a client to act on its queries from the test, such as refetching,
+ * and a router (`routerAt`) for a component with links or that navigates.
  */
-export function mountWithQueries(component: Component, queryClient = createQueryClient()) {
+export function mountWithQueries(
+  component: Component,
+  {
+    queryClient = createQueryClient(),
+    router,
+  }: { queryClient?: QueryClient; router?: Router } = {},
+) {
   return mount(component, {
-    global: { plugins: [[VueQueryPlugin, { queryClient }]] },
+    global: {
+      plugins:
+        router === undefined
+          ? [[VueQueryPlugin, { queryClient }]]
+          : [[VueQueryPlugin, { queryClient }], router],
+    },
   });
 }
 

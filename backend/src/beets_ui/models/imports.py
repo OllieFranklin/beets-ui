@@ -133,6 +133,9 @@ class AlbumQuestion(StrictModel):
         )
     )
     folders: AlbumFolders
+    left_out: list[LeftOutFile] = Field(
+        description="Files in its folders that will not be imported, whatever the answer."
+    )
     candidates: list[Candidate] = Field(description="Best first. An answer names one by index.")
     lookup_error: str | None = Field(
         description=(

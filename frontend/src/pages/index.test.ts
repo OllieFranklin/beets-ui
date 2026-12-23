@@ -58,7 +58,7 @@ async function showLibrary(
   queryClient = createQueryClient(),
 ): Promise<VueWrapper> {
   respondWith(json(tracks));
-  const wrapper = mountWithQueries(LibraryPage, queryClient);
+  const wrapper = mountWithQueries(LibraryPage, { queryClient });
   await flushPromises();
   return wrapper;
 }

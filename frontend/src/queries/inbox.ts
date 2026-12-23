@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/vue-query";
+import { useQuery } from "@tanstack/vue-query";
 
 import { api } from "../api/client";
 import type { components } from "../api/schema";
@@ -9,7 +9,6 @@ export type InboxAlbum = components["schemas"]["InboxAlbum"];
 export type InboxFolder = components["schemas"]["InboxFolder"];
 export type LeftOutFile = components["schemas"]["LeftOutFile"];
 export type NotImportableReason = NonNullable<InboxFolder["not_importable"]>;
-export type ImportRunning = components["schemas"]["ImportRunning"];
 
 const inboxKey = ["inbox"] as const;
 
@@ -23,25 +22,6 @@ export function useInbox() {
     queryKey: inboxKey,
     queryFn: async ({ signal }): Promise<Inbox> => {
       const { data, error, response } = await send(() => api.GET("/api/inbox", { signal }));
-      if (data === undefined) {
-        throw responseError(response.status, error);
-      }
-      return data;
-    },
-  });
-}
-
-/**
- * Starts importing a folder of the inbox (`POST /api/import`), which then
- * runs on the server. Nothing loaded changes until an album is saved, so
- * nothing is refetched.
- */
-export function useStartImport() {
-  return useMutation({
-    mutationFn: async (folder: string): Promise<ImportRunning> => {
-      const { data, error, response } = await send(() =>
-        api.POST("/api/import", { body: { folder } }),
-      );
       if (data === undefined) {
         throw responseError(response.status, error);
       }

@@ -160,6 +160,11 @@ export interface components {
              */
             folders: string[];
             /**
+             * Left Out
+             * @description Files in its folders that will not be imported, whatever the answer.
+             */
+            left_out: components["schemas"]["LeftOutFile"][];
+            /**
              * Lookup Error
              * @description Why looking the album up failed, such as ConnectionError, or null. Its candidates are then empty; trying again later may find some.
              */

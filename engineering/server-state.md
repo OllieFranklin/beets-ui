@@ -13,17 +13,23 @@ uses them is convention, checked in review:
 
 - **One composable per endpoint,** in `src/queries/`, named after it, such
   as `useTracks()` for `GET /api/tracks`. Each owns its query key, which
-  nothing outside its file uses, and returns `useQuery`'s result.
+  nothing outside its file uses, and its polling interval if it polls, and
+  returns `useQuery`'s result.
 - **One mutation per endpoint that changes something,** also in
   `src/queries/`, such as `useCreateLibrary()` for `POST /api/library`. It
   returns
   `useMutation`'s result, and refetches what the change affects through a
-  function the query's own file exports (`refetchTracks`), so the key stays
+  function in the query's own file (`refetchTracks`, `refetchImport`),
+  exported only when the mutation is in another file, so the key stays
   private to that file. Its `onSuccess` returns that refetch, so the
   mutation stays pending until the new data has loaded: the page never shows
-  the old state with the action done. A mutation that changes nothing
-  loaded refetches nothing: starting an import changes the library only
-  once an album is saved.
+  the old state with the action done. Starting an import refetches the
+  import's status, not the library, which changes only once an album is
+  saved; the library page loads the tracks again whenever it is shown.
+- **A refused answer refetches too.** `useAnswerImport()` refetches in
+  `onSettled`, not `onSuccess`: a refusal means the import has moved on,
+  such as when another tab answered first, so the page shows it as it is
+  now, with the refusal's message above it.
 - **Nothing else calls the API,** which is enforced. Outside `src/queries/` and `src/api/` (the
   client itself), lint reports an import of the API client or of
   `openapi-fetch` (`no-restricted-imports`), and any use of `fetch`
@@ -32,6 +38,10 @@ uses them is convention, checked in review:
   `kit-rules.test.ts`.
 - **No retries, and no refetch on focus.** `queries/client.ts` sets both,
   and says why.
+- **Polling only while something changes.** `useImport()` polls once a
+  second while the import is `running`, and not at all once it waits or has
+  ended, when only an answer or a new import changes it, and those refetch
+  it. Every page that uses the query shares the one poll.
 - **A component reads one state at a time.** A page turns the query's error
   and data into one `computed` union (loading, failed or loaded) and the
   template switches on it, so the type check sees that loaded data is there.

@@ -22,6 +22,7 @@ frontend/src/
   theme.css          the tokens: the only place a value is defined
   components/ui/     the kit, including the layout primitives
   components/        parts of the app built from the kit, such as the version
+                     and the import page's question and results
   pages/             one file per route
   queries/           one composable per API endpoint, and the error messages
   api/               the generated API client (see server-state.md)
@@ -154,6 +155,18 @@ looks.
 - The page decides what an item shows, through the default slot, which gets
   the item and whether it is chosen and choosable.
 
+## Choices
+
+The kit's `ChoiceList` is Reka UI's radio group (`RadioGroupRoot`,
+`RadioGroupItem`), the WAI-ARIA radio group pattern: `role="radiogroup"`
+with a name, and `radio`s that carry whether they are chosen. Tab reaches the
+chosen option, the arrow keys move and choose, and a click chooses. Each
+option is a card whose content the page gives through the default slot, and
+`v-model:chosen` holds the chosen option's key. Choosing does nothing else:
+a separate button acts on the choice, so looking through the options is
+safe. The import page uses it for the waiting album's releases and its
+files' own tags, with Add to library in an `ActionBar` below.
+
 ## Routing
 
 Vue Router with typed, file-based routes: each file in `src/pages/` is a route
@@ -186,11 +199,14 @@ every browser test at a phone's width and a desktop's, and tests that use
 only the API once ([e2e/playwright.config.ts](../e2e/playwright.config.ts)).
 
 Every project shares one server, `e2e-app`, which runs one import at a time,
-and album numbers count across all its imports. A test that imports there
-waits until the server stops refusing, reads its album's number from its
-own question, and, if it is a browser test, stops its import once the album
-waits, so the library stays as seeded and each width imports an album of
-its own. The helpers and timeouts are in `e2e/tests/shared-imports.ts`.
+and album numbers count across all its imports. Each test that imports
+there imports an album of the demo inbox no other test imports, and holds a
+lock from starting its import until it has seen it end, because
+`GET /api/import` reports only the latest import. A browser test reads its
+album from the page; an API test reads its album's number from its own
+question. Imports add albums to the library, so tests
+that read it look for the seeded tracks among others. The helpers and
+timeouts are in `e2e/tests/shared-imports.ts`.
 
 ## Screenshots
 

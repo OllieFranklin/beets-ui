@@ -115,7 +115,10 @@ class _Session(ImportSession):
             raise TypeError(msg)
         matches = [match for match in task.candidates or () if isinstance(match, AlbumMatch)]
         answer = self.import_run.ask(
-            task.folders(), [_candidate(match) for match in matches], task.lookup_error
+            task.folders(),
+            task.left_out(),
+            [_candidate(match) for match in matches],
+            task.lookup_error,
         )
         match answer:
             case ApplyAnswer(candidate=candidate):

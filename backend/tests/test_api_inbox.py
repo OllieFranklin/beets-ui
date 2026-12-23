@@ -17,7 +17,7 @@ from beets_ui.models.imports import LeftOutFile
 from beets_ui.models.inbox import Inbox, InboxAlbum, InboxFolder
 from tests.importing import Areas, files, import_as_is, make_areas
 from tests.inbox_builder import InboxFile, build_inbox
-from tests.seed import AGAETIS_BYRJUN, DUMMY, PASTEL_BLUES, WHITE_ALBUM
+from tests.seed import AGAETIS_BYRJUN, DUMMY, MEZZANINE, PASTEL_BLUES, WHITE_ALBUM
 
 # Added to the demo inbox: a folder of two albums with a folder of scans, and
 # an album whose discs are sibling folders, beside another album (alone, Beets
@@ -67,6 +67,14 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
 
     assert inbox.albums == [
         InboxAlbum(
+            folders=[MEZZANINE],
+            disc_folders=[],
+            track_count=2,
+            formats=["FLAC", "MP3"],
+            disc_count=1,
+            left_out=[],
+        ),
+        InboxAlbum(
             folders=[PASTEL_BLUES],
             disc_folders=[],
             track_count=2,
@@ -115,8 +123,8 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
             albums=[],
             folders=[
                 InboxFolder(
-                    path=PASTEL_BLUES,
-                    name=PASTEL_BLUES,
+                    path=MEZZANINE,
+                    name=MEZZANINE,
                     importable=True,
                     not_importable=None,
                     album=0,
@@ -124,8 +132,8 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
                     folders=[],
                 ),
                 InboxFolder(
-                    path=DUMMY,
-                    name=DUMMY,
+                    path=PASTEL_BLUES,
+                    name=PASTEL_BLUES,
                     importable=True,
                     not_importable=None,
                     album=1,
@@ -133,8 +141,8 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
                     folders=[],
                 ),
                 InboxFolder(
-                    path=AGAETIS_BYRJUN,
-                    name=AGAETIS_BYRJUN,
+                    path=DUMMY,
+                    name=DUMMY,
                     importable=True,
                     not_importable=None,
                     album=2,
@@ -142,12 +150,21 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
                     folders=[],
                 ),
                 InboxFolder(
-                    path=WHITE_ALBUM,
-                    name=WHITE_ALBUM,
+                    path=AGAETIS_BYRJUN,
+                    name=AGAETIS_BYRJUN,
                     importable=True,
                     not_importable=None,
                     album=3,
                     albums=[3],
+                    folders=[],
+                ),
+                InboxFolder(
+                    path=WHITE_ALBUM,
+                    name=WHITE_ALBUM,
+                    importable=True,
+                    not_importable=None,
+                    album=4,
+                    albums=[4],
                     # Its discs' folders are part of the album, not folders of their own.
                     folders=[],
                 ),
@@ -434,7 +451,7 @@ def test_an_inbox_that_does_not_exist_is_refused_without_its_path(
 def test_the_inbox_is_listed_without_a_library(areas: Areas) -> None:
     areas.library.unlink()
 
-    assert len(_inbox(areas.client()).albums) == 4
+    assert len(_inbox(areas.client()).albums) == 5
 
 
 def test_an_empty_inbox_has_no_albums_or_folders(tmp_path: Path) -> None:

@@ -89,7 +89,11 @@ class ImportRun:
             return list(self._left_out)
 
     def ask(
-        self, folders: list[str], candidates: list[Candidate], lookup_error: str | None
+        self,
+        folders: list[str],
+        left_out: list[LeftOutFile],
+        candidates: list[Candidate],
+        lookup_error: str | None,
     ) -> Answer | None:
         """Wait for the answer about an album, on Beets' thread. None if the
         import is stopping, whether before or while it waits. An ``apply``
@@ -102,6 +106,7 @@ class ImportRun:
                 question=AlbumQuestion(
                     album=next(self.numbers),
                     folders=folders,
+                    left_out=left_out,
                     candidates=candidates,
                     lookup_error=lookup_error,
                 )

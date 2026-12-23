@@ -45,6 +45,13 @@ declare module 'vue-router/auto-routes' {
       { path: ParamValue<false> },
       | never
     >,
+    '/import': RouteRecordInfo<
+      '/import',
+      '/import',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/inbox': RouteRecordInfo<
       '/inbox',
       '/inbox',
@@ -87,6 +94,14 @@ declare module 'vue-router/auto-routes' {
         | never
       pathParamNames:
         | 'path'
+    }
+    'src/pages/import.vue': {
+      routes:
+        | '/import'
+      views:
+        | never
+      pathParamNames:
+        | never
     }
     'src/pages/inbox.vue': {
       routes:

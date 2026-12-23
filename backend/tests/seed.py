@@ -46,6 +46,8 @@ AGAETIS_BYRJUN = "Sigur Rós - Ágætis byrjun"
 DUMMY = "Portishead - Dummy"
 """Files Beets would write into the inbox to read: one with no extension,
 and a WAV file holding MP3 audio."""
+MEZZANINE = "Massive Attack - Mezzanine"
+"""A plain album, for the end-to-end tests to import at one screen width."""
 
 INBOX_FILES = (
     InboxFile(
@@ -140,6 +142,24 @@ INBOX_FILES = (
         album="Dummy",
         track=3,
         year=1994,
+    ),
+    InboxFile(
+        f"{MEZZANINE}/01 Angel.mp3",
+        "mp3",
+        title="Angel",
+        artist="Massive Attack",
+        album="Mezzanine",
+        track=1,
+        year=1998,
+    ),
+    InboxFile(
+        f"{MEZZANINE}/02 Teardrop.flac",
+        "flac",
+        title="Teardrop",
+        artist="Massive Attack",
+        album="Mezzanine",
+        track=2,
+        year=1998,
     ),
 )
 """The demo inbox: albums of generated audio files, waiting to be imported."""

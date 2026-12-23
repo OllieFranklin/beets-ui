@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { ref } from "vue";
 
+import ActionBar from "../components/ui/ActionBar.vue";
 import Alert from "../components/ui/Alert.vue";
+import Badge from "../components/ui/Badge.vue";
 import Button from "../components/ui/Button.vue";
+import ChoiceList from "../components/ui/ChoiceList.vue";
 import Cluster from "../components/ui/Cluster.vue";
 import Disclosure from "../components/ui/Disclosure.vue";
 import Heading from "../components/ui/Heading.vue";
@@ -45,6 +48,12 @@ const sampleFolders: SampleFolder[] = [
 
 // The first folder starts chosen, so the page shows how a chosen item looks.
 const chosenFolder = ref<SampleFolder | undefined>(sampleFolders[0]);
+
+const sampleOptions = [
+  { key: "first", name: "An option that is chosen", note: "With a line of detail" },
+  { key: "second", name: "Another option", note: "With a line of detail" },
+];
+const chosenOption = ref<string | undefined>("first");
 
 const sampleRows: SampleRow[] = [
   { id: 1, name: "A short value", note: "Text", count: "4:44" },
@@ -114,7 +123,52 @@ const sampleRows: SampleRow[] = [
         <Cluster gap="md">
           <Button>A button</Button>
           <Button disabled>A disabled button</Button>
+          <Button variant="secondary">A secondary button</Button>
+          <Button variant="secondary" disabled>A disabled secondary button</Button>
         </Cluster>
+      </Stack>
+
+      <Stack>
+        <Heading :level="2">Badges</Heading>
+        <Cluster gap="md">
+          <Badge>Neutral</Badge>
+          <Badge tone="success">Success</Badge>
+          <Badge tone="warning">Warning</Badge>
+          <Badge tone="danger">Danger</Badge>
+        </Cluster>
+      </Stack>
+
+      <Stack>
+        <Heading :level="2">Choice list</Heading>
+        <Text tone="muted">One option is chosen; a button elsewhere acts on it.</Text>
+        <ChoiceList
+          v-slot="{ item }"
+          v-model:chosen="chosenOption"
+          label="Sample choices"
+          :items="sampleOptions"
+          :item-key="(option) => option.key"
+        >
+          <Text weight="bold">{{ item.name }}</Text>
+          <Text size="sm" tone="muted">{{ item.note }}</Text>
+        </ChoiceList>
+      </Stack>
+
+      <Stack>
+        <Heading :level="2">Action bar</Heading>
+        <Text tone="muted">
+          Kept in view at the bottom of the window: the ways out, then the forward action.
+        </Text>
+        <!-- In a Stack of its own, so the sticky bar has nowhere to move to over the text above. -->
+        <Stack>
+          <ActionBar>
+            <template #start>
+              <Button variant="secondary">A way out</Button>
+            </template>
+            <template #end>
+              <Button>The forward action</Button>
+            </template>
+          </ActionBar>
+        </Stack>
       </Stack>
 
       <Stack>

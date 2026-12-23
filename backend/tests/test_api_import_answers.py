@@ -107,6 +107,7 @@ def test_an_import_waits_on_each_album_with_its_candidates_best_first(areas: Are
             question=AlbumQuestion(
                 album=1,
                 folders=[f"{two}/{PASTEL_BLUES}"],
+                left_out=[LeftOutFile(path=f"{two}/{PASTEL_BLUES}/cover.jpg", reason="not_audio")],
                 candidates=PASTEL_BLUES_CANDIDATES,
                 lookup_error=None,
             ),
@@ -115,6 +116,7 @@ def test_an_import_waits_on_each_album_with_its_candidates_best_first(areas: Are
         assert second.question == AlbumQuestion(
             album=2,
             folders=[f"{two}/{AGAETIS_BYRJUN}"],
+            left_out=[],
             candidates=[
                 Candidate(
                     artist="Sigur Rós",
