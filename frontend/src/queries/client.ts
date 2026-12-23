@@ -8,8 +8,8 @@ import { QueryClient } from "@tanstack/vue-query";
  *   delay the message.
  * - Data isn't refetched when the window regains focus. The library can be
  *   thousands of tracks, and it changes only through beets-ui, whose changes
- *   refetch what they affect. A composable that must stay current, such as
- *   the import's status, polls instead.
+ *   refetch what they affect. A composable that must stay current polls
+ *   instead.
  */
 export function createQueryClient(): QueryClient {
   return new QueryClient({

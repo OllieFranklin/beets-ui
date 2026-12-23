@@ -48,11 +48,13 @@ Paths are relative to `backend/src/beets_ui/`.
 
 Two rules keep the layers apart:
 
-- `models/` imports nothing else from `beets_ui`. Both the routes and the
-  library adapter use its models, so a model in `openapi.json` has one home
+- `models/` imports nothing else from `beets_ui`, which
+  `tests/test_models_boundary.py` checks. Both the routes and the library
+  adapter use its models, so a model in `openapi.json` has one home
   whichever side produces it. If it is in the HTTP contract, it is in
-  `models/`.
-- A route does not catch the adapter's errors. It lets them propagate to the
+  `models/`, a convention checked in review.
+- A route does not catch the adapter's errors, a convention checked in
+  review. It lets them propagate to the
   handlers in `api/errors.py`, where each error code's status is written once,
   in `status_of`: an exhaustive `match` ending in `assert_never`, so a new
   code without a status is a type error. A route declares its error bodies
@@ -61,9 +63,10 @@ Two rules keep the layers apart:
   renders an error with the body its route declares for that status, so an
   error the route does not declare fails, and its tests with it. An error
   reported by its code subclasses `CodedError` (`library/errors.py`), so a
-  class that sets no code fails as the app starts, not as a bare 500.
+  class that sets no code fails as the app starts, not as a bare 500. These
+  are enforced: by the type check, `tests/test_error_codes.py` and startup.
 
-Tests follow the subject they test: `test_api_<area>.py` for an endpoint,
+By convention, checked in review, tests follow the subject they test: `test_api_<area>.py` for an endpoint,
 split by subject when one grows (for example `test_api_import_answers.py`
 and `test_api_import_answer_refusals.py`). Helpers that two test files need
 go in a shared module (`tests/importing.py`) or a fixture in
@@ -86,7 +89,7 @@ it. Do not copy it. The same goes for knowledge: an error code, a message or
 a rule is written once, and everything else refers to it.
 
 A refactor that a change needs goes in that change's PR, in its own commit,
-before the feature commit ([worker.md](agents/worker.md)).
+before the feature commit.
 
 ## File length
 
@@ -98,10 +101,8 @@ The limits are a tripwire, not the splitting rule: a module that reaches one
 has grown unnoticed. Do not raise a limit to make a change pass. The limits
 are protected policy, and changing them needs the owner's explicit request.
 
-Function size is checked by Ruff's complexity rules on `src/` only
-([lint-rules.md](lint-rules.md#python-ruff--basedpyright)): `C901` (complexity
-over 10), `PLR0911`, `PLR0912` and `PLR0915` (too many returns, branches or
-statements), at Ruff's defaults.
+Function size is checked by Ruff's complexity rules, at Ruff's defaults, on
+`src/` only ([lint-rules.md](lint-rules.md#python-ruff--basedpyright)).
 
 What the limits do not catch, which review has to:
 

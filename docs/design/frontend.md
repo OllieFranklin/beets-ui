@@ -6,9 +6,9 @@ TanStack Query, the virtual `Table`, Reka UI with the kit's `Tree`, and
 navigation between pages are built, and how they work is in
 [engineering/frontend.md](../../engineering/frontend.md). This note keeps only
 the parts still to come: the rest of the stack, the rest of the kit, and
-icons. The stories that build them are in
-[ROADMAP.md](../../ROADMAP.md#frontend-foundation). As each part is built, how
-it works moves into `engineering/`, and this note shrinks.
+icons. Each comes with the first story in [ROADMAP.md](../../ROADMAP.md#now)
+that needs it. As each part is built, how it works moves into
+`engineering/`, and this note shrinks.
 
 The screens the frontend will need are described in [import.md](import.md).
 
@@ -18,52 +18,18 @@ The screens the frontend will need are described in [import.md](import.md).
 still gives the justification
 [dependency-policy.md](../../engineering/dependency-policy.md) requires.
 
-| Library                                | Use                                                                      | Runtime | Added by                   |
-| -------------------------------------- | ------------------------------------------------------------------------ | ------- | -------------------------- |
-| Lucide (`@lucide/vue`)                 | Icons, through the named set only                                        | yes     | first icon                 |
-| TanStack Table (`@tanstack/vue-table`) | Tables whose columns can be sorted or filtered                           | yes     | deferred                   |
-| TanStack Form (`@tanstack/vue-form`)   | Typed forms with validation                                              | yes     | deferred                   |
-| `eslint-plugin-vuejs-accessibility`    | Accessibility checks on templates (labels, keyboard access, ARIA, focus) | dev     | first interactive kit part |
-
-Why each one:
-
-- **eslint-plugin-vuejs-accessibility** checks templates for the common
-  accessibility mistakes: a control a screen reader can't name, something
-  clickable that a keyboard can't reach, misspelt or incomplete ARIA, a
-  positive `tabindex`. A mistake in a kit component repeats on every screen,
-  and the kit is the only code with raw elements, so the rules run on
-  `components/ui/` (and everywhere, as pages have nothing for them to
-  find). It comes with the first interactive kit component, such as
-  `Button`, because today's layout and text components give it little to
-  check. That story turns on its recommended rules as errors and records any
-  left off, as for the other plugins
-  ([engineering/kit-rules.md](../../engineering/kit-rules.md)). Checked
-  on 2026-12-22: version 2.6.3, supports ESLint 10, depends only on
-  `aria-query` and `vue-eslint-parser`, about 940k downloads a week.
+| Library                                | Use                                            | Runtime | Added by   |
+| -------------------------------------- | ---------------------------------------------- | ------- | ---------- |
+| Lucide (`@lucide/vue`)                 | Icons, through the named set only              | yes     | first icon |
+| TanStack Table (`@tanstack/vue-table`) | Tables whose columns can be sorted or filtered | yes     | deferred   |
+| TanStack Form (`@tanstack/vue-form`)   | Typed forms with validation                    | yes     | deferred   |
 
 Deferred, each with what triggers it:
 
 - **Table:** when a table needs sorting or filtering by column. The review's
-  from → to tables have a fixed shape and use the kit's plain table.
+  from → to tables have a fixed shape, which the kit's `Table` can show.
 - **Form:** with the first story that edits tags (editing the files' own
   tags, or the review). `v-model` covers simple fields until then.
-
-### Not used, and why
-
-- **TanStack Router.** It has a Vue adapter, but Vue is a minor platform for
-  it. Vue Router 5 gives typed routes as Vue's own router.
-- **Pinia, or any store.** Server state lives in TanStack Query, and the rest
-  is local to a component or in the URL. A store would be a third place for
-  state. State that should survive a reload, such as a filter, goes in the
-  URL through the router's typed params.
-- **`tailwind-merge`, `class-variance-authority` and `clsx`.** `tailwind-merge`
-  exists so that a caller can override a component's classes, which is
-  exactly what the kit forbids. Variants are typed props instead.
-- **shadcn-vue, installed.** Its components are built on Reka UI and
-  Tailwind and are useful to read, but they bring the three packages above.
-  Use it as reference code only.
-- **Storybook or Histoire.** The kit page with its Playwright screenshots
-  does the same job without another tool.
 
 ## The rest of the kit
 
@@ -82,8 +48,10 @@ added by the first story that needs it, not ahead of time.
 
 - **`Grid`** places children in columns from a fixed set of layouts, and
   drops to fewer columns on a narrow screen.
-- **`Page` actions.** `Page` gains a slot for the page's actions with the
-  first action, and moves them below the title on a narrow screen.
+- **`Page` actions.** Today's actions sit in a page's content, beside what
+  they act on. `Page` gains a slot for actions that belong to the whole
+  page with the first such action, and moves them below the title on a
+  narrow screen.
 - **The from → to tables** of the review have more columns than a phone can
   show, like the library's. They use the kit's `Table`, or a variant of it,
   which decides what it does on a narrow screen. Scrolling sideways is
@@ -122,15 +90,3 @@ const icons = { close: X, remove: Trash2, next: ChevronRight } satisfies Record<
 Checked on 2026-12-22: Lucide's Vue package is now `@lucide/vue`;
 `lucide-vue-next` is deprecated. It has no dependencies. A build that imported
 three of its roughly 4,000 icons contained those three and no others.
-
-## Enforcement still to come
-
-Each comes with the story that first uses what it guards, in
-`eslint.config.ts`:
-
-| Rule                          | Checked by              | Where                 |
-| ----------------------------- | ----------------------- | --------------------- |
-| No import of the icon package | `no-restricted-imports` | outside the icon list |
-
-The accessibility rules came with the kit's `Button` (#41):
-[engineering/accessibility.md](../../engineering/accessibility.md).

@@ -5,16 +5,28 @@ Read this before starting work as the worker. The rules in
 
 1. Start a branch from the latest `origin/main`. Name it `<type>/<short-topic>`,
    where the type is one of `feat`, `fix`, `docs`, `chore`, `deps` or `ci`.
-2. Before adding code to a backend module, check
-   [backend.md](../backend.md) for where it belongs. A refactor that the
-   change needs goes in the same PR, in its own commit, before the feature
-   commit.
+   The name is a convention; nothing checks it.
+2. Keep the documents true to the change, before you open the PR:
+   - Run `node engineering/agents/doc-refs.ts origin/main`. It lists the
+     files and names your commits remove or rename, and the Markdown lines
+     that still mention each. Its output is leads, not failures: fix each
+     line the change has made wrong.
+   - Search the Markdown for the terms of each behaviour the change alters
+     (`git grep -n -i "<term>" -- "*.md"`), which the script cannot find,
+     and fix what is no longer true.
+   - For a story: remove from its design note in `docs/design/` what the
+     story built, or replace it with a link into `engineering/`. Remove the
+     story from `ROADMAP.md`, and its theme if no story is left in it.
+   - Do not copy into a document what code or config already lists
+     ([documentation policy](../agent-instructions.md#living-documentation)).
 3. Run `just verify` before you open the PR or push more commits to it.
 4. Open the PR with `gh pr create`. The description must
    - link the requirement or issue;
    - say what was done and how it was verified;
    - say what was not done, and give any failing output;
-   - list any protected paths touched.
+   - list any protected paths touched;
+   - say which leads `doc-refs.ts` gave, and which terms you searched the
+     documents for.
 5. Answer every review thread with a reply. Either name the commit that fixes
    the finding, or explain why you disagree. **Never resolve a review thread**;
    the reviewer who opened it resolves it.

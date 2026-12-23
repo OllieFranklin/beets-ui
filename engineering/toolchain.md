@@ -13,7 +13,10 @@ each tool separately (`.nvmrc`, `packageManager`, setup actions with version
 inputs, Dockerfile `ARG`s) would copy each version into several files, and
 the copies would drift.
 
-- `mise.toml` is the only place that pins node, pnpm, uv and just.
+- `mise.toml` pins node, pnpm, uv and just. `package.json`'s `engines`
+  repeats the Node and pnpm versions, because pnpm enforces them from there
+  (below); `just check` fails until both name the same versions
+  ([the drift check](agent-instructions.md#the-drift-check)).
 - `backend/.python-version` pins Python, which uv installs.
 - Developers run `mise install`. CI uses `jdx/mise-action`. Docker build
   stages copy the mise binary from a digest-pinned `jdxcode/mise` image and
@@ -24,10 +27,11 @@ the copies would drift.
 
 Consequences and limitations:
 
-- Changing a tool version touches one file. mise itself is the exception: it
-  is pinned in two places, the `jdxcode/mise` image in `Dockerfile` and the
-  mise-action `version` in `.github/workflows/ci.yml`. Locally, any mise at or
-  above `min_version` in `mise.toml` works.
+- Changing a tool version touches `mise.toml`, and `package.json` too for
+  Node or pnpm. mise itself is pinned in two places, the `jdxcode/mise`
+  image in `Dockerfile` and the mise-action `version` in
+  `.github/workflows/ci.yml`. Locally, any mise at or above `min_version` in
+  `mise.toml` works.
 - mise is part of the trust chain. It verifies the checksums of the tools it
   downloads.
 - uv's `required-version` is a minor-version range, not the exact version.
@@ -56,13 +60,12 @@ that deletes data, and only those volumes' contents. `stop` keeps volumes.
 
 ## The gate
 
-- `just check` is the fast gate for use while working: lint, suppression
-  check, the backend file-length check, type check, unit, component and property tests, the API contract
-  check and the agent docs check.
-- `just verify` is the one authoritative gate before merging. It runs `check`
-  plus a formatting check, the dependency audit, the production image build,
-  the image's container tests (`just test-image`) and the Playwright tests
-  against that image.
+- `just check` is the fast gate for use while working: everything that runs
+  on the host without Docker or the network.
+- `just verify` is the one authoritative gate before merging: `check`, plus
+  the formatting check and the checks that need the network, the production
+  image or a browser. The
+  recipes in `justfile` say what each runs.
 - `just test-image` runs `node --test` on the host against this checkout's
   image, because its tests start, stop and inspect containers, which
   Playwright inside Compose cannot. It uses only Node's built-in test

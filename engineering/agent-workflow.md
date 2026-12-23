@@ -48,16 +48,18 @@ PRs and review, but cannot administer the repository or bypass the ruleset.
 
 ## What is enforced and what is convention
 
-Enforced by the `main` ruleset and `.github/CODEOWNERS`:
+Enforced by the `main` ruleset and `.github/CODEOWNERS`, whose settings are
+listed in [protected-paths.md](protected-paths.md#what-is-and-is-not-enforced).
+What they mean for the roles:
 
-- Every change needs a PR with 2 approvals and code-owner review, and the
-  owner owns every path. The worker cannot approve its own PR, so a worker PR
-  needs both the reviewer's approval and the owner's. Agents alone can never
-  meet the merge requirements, and a Dependabot PR still needs the owner.
-- Stale approvals are dismissed on every push, and the most recent push needs
-  approval from someone other than its pusher. The reviewer therefore
-  re-approves the final code, and a "changes requested" review blocks merging
-  until the reviewer approves.
+- The worker cannot approve its own PR, and the owner owns every path, so a
+  worker PR needs both the reviewer's approval and the owner's. Agents alone
+  can never meet the merge requirements, and a Dependabot PR still needs the
+  owner.
+- An approval does not survive a push, and the last push needs someone other
+  than its pusher to approve it. So the reviewer re-approves the final code,
+  and a "changes requested" review blocks merging until the reviewer
+  approves.
 - The agents' tokens have no `workflow` scope, so agents cannot change
   `.github/workflows/`.
 
@@ -84,23 +86,13 @@ Conventions, which the platform does not enforce:
 
 Feature PRs are reviewed only for their own diff, so problems that build up
 across PRs go unseen (constitution §8). A maintenance run looks for them in
-one area of the code, by the [maintenance procedure](agents/maintenance.md).
+one area of the code. What a run does, what it may change, and when to start
+one, are in the [maintenance procedure](agents/maintenance.md).
 
-- **The worker account runs it,** in a session the owner starts in the
-  worker's folder with `/maintenance [area]`. It needs no account, folder or
-  token of its own: it reads the code and files issues, which the worker can
-  already do.
-- **It files issues, never PRs.** It reports its findings in the session, and
-  files issues only for those the owner picks. Each issue is then
-  implemented through the normal worker flow. It changes no tracked file;
-  this is a convention, not enforced.
-- **When to start one** is the owner's call. As a guide: after five or so
-  merged feature PRs, or before a large feature in an area. A scheduled run
-  could follow once the procedure has proved itself.
-- **Closed run logs are the record.** Each run files one, labelled
-  `maintenance`, and closes it. The next run reads them to choose an area
-  and to skip findings the owner already declined, so no file in the
-  repository is needed.
+The worker account runs it, in a session the owner starts in the worker's
+folder with `/maintenance [area]`. It needs no account, folder or token of
+its own: it reads the code and files issues, which the worker can already
+do.
 
 ## Local setup
 

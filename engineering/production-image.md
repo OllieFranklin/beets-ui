@@ -24,8 +24,9 @@ Consequences and limitations:
   maintain.
 - uvicorn serves the static assets. That is adequate for a single-user
   self-hosted app, and an operator can put a reverse proxy in front.
-- There is no SPA history fallback, because there is no client-side router.
-  Unknown `/api/*` paths return JSON 404s, which a property test verifies.
+- A page loaded at a path outside `/api` gets `index.html`, for the
+  client-side router ([frontend.md](frontend.md#routing)). Unknown `/api/*`
+  paths return JSON 404s, which a property test verifies.
 
 Deferred until there is a requirement:
 
@@ -46,11 +47,16 @@ neither change who owns their folders nor work out `docker run --user`.
   whole number from 1 to 2147483647. 0 is refused, so the app never runs as
   root.
 - It gives a data area's top folder to that user and group only when the
-  folder is as a new named volume starts: empty and owned by the `beets-ui`
-  user. A host folder in that state is given away too; the script cannot
-  tell the two apart. It never changes anything inside a data area
-  ([data-locations.md](data-locations.md)). If the owner cannot be changed,
-  it logs a warning and starts the app anyway.
+  folder is as Docker fills a new named volume from the image: empty and
+  owned by the `beets-ui` user. So `just prod`'s default volumes work with
+  `PUID` set. A host folder in that state is given away too; the script
+  cannot tell the two apart. Any other folder, such as one Docker created
+  as root, keeps its owner, and nothing inside a data area
+  ([data-locations.md](data-locations.md)) changes owner or permissions. The
+  inbox's folder is never given away: the app only reads it, and the
+  image's is readable by anyone. If the owner cannot be changed, it logs a
+  warning and starts the app anyway, which then reports a folder it cannot
+  write.
 - It logs the uid and gid, then `exec`s `setpriv` with those ids and no
   supplementary groups, which `exec`s Uvicorn. Uvicorn therefore replaces
   both as PID 1 and receives SIGTERM from `docker stop`.
@@ -79,7 +85,7 @@ Consequences and limitations:
 ## Image size
 
 The image is 249 MB uncompressed and 80 MB compressed (measured 2026-12-21,
-x86-64). It was 336 MB and 105 MB before the removals below. The main
+x86-64). The main
 contributors are the virtualenv (95 MB, of which numpy and `numpy.libs` are
 52 MB), Debian `trixie-slim` (88 MB) and the standalone Python runtime
 (67 MB).
@@ -101,9 +107,8 @@ Kept, on purpose:
   start compiles in memory: importing the app took a median of 1.07 s instead
   of 0.29 s, and a container took 1.6 s instead of 0.7 s to answer
   `/api/health`.
-- **numpy.** Beets requires it through `lap`, and the importer will need it.
-  beets-ui does not import it today, but excluding it would leave the image
-  inconsistent with the lockfile.
+- **numpy.** Beets' autotagger imports it, with `lap`, to match an album's
+  files to a release's tracks, so every import needs it.
 - **Debug symbols.** The Python that uv installs already has no debug
   sections; of the dependencies, only the `yaml` and `lap` extension modules
   carry some (about 3 MB). Stripping every shared library would save about
@@ -126,5 +131,5 @@ docker run --rm --entrypoint du beets-ui:size -s --si /opt/python /opt/venv /opt
 `docker image inspect` reports the compressed size only with Docker's
 containerd image store, the default in Docker Desktop. With the classic store
 it reports the uncompressed size. With the containerd store, the SIZE that
-`docker image ls` shows is the unpacked layers plus the compressed blobs
-(441 MB before these removals), so do not compare it with either figure.
+`docker image ls` shows is the unpacked layers plus the compressed blobs, so
+do not compare it with either figure.

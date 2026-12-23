@@ -151,13 +151,16 @@ export default defineConfig(
       // no effect; check-suppressions.ts also rejects them.
       "vue/comment-directive": "off",
 
-      // Exhaustive handling of discriminated unions.
+      // Discriminated unions are handled exhaustively; a default branch does
+      // not count.
       "@typescript-eslint/switch-exhaustiveness-check": [
         "error",
         { requireDefaultForNonUnion: true, considerDefaultExhaustiveForUnions: false },
       ],
 
-      // Unsafe type assertions and implicit any leaks.
+      // No object literal asserted into a type, and no `as` that narrows to a
+      // type the value is not known to have (`JSON.parse(text) as Health`):
+      // narrow with a type guard or validate instead.
       "@typescript-eslint/consistent-type-assertions": [
         "error",
         { assertionStyle: "as", objectLiteralTypeAssertions: "never" },
@@ -166,9 +169,13 @@ export default defineConfig(
       // Method shorthand in a type is checked bivariantly, even under
       // strictFunctionTypes; property syntax is checked soundly.
       "@typescript-eslint/method-signature-style": ["error", "property"],
+      // Keeps imports correct under verbatimModuleSyntax.
       "@typescript-eslint/consistent-type-imports": "error",
+      // Truthiness bugs with 0, "" and nullable values.
       "@typescript-eslint/strict-boolean-expressions": "error",
+      // sort() without a comparator sorts numbers as strings.
       "@typescript-eslint/require-array-sort-compare": ["error", { ignoreStringArrays: true }],
+      // No coercing == comparisons.
       eqeqeq: ["error", "always"],
 
       // Unfinished work goes in an issue and the PR description, not in code.
@@ -186,18 +193,27 @@ export default defineConfig(
       // Vue: Composition API with <script setup> and TypeScript only.
       "vue/component-api-style": ["error", ["script-setup"]],
       "vue/block-lang": ["error", { script: { lang: "ts" } }],
+      // defineProps and defineEmits open <script setup>, in that order, so
+      // every component reads the same way.
       "vue/define-macros-order": "error",
+      // No unsafe HTML rendering (XSS).
       "vue/no-v-html": "error",
       "vue/no-v-text-v-html-on-component": "error",
+      // One-way data flow.
       "vue/no-mutating-props": "error",
+      // Computed values stay pure and synchronous.
       "vue/no-side-effects-in-computed-properties": "error",
       "vue/no-async-in-computed-properties": "error",
+      // Common reactivity mistakes.
       "vue/no-ref-object-reactivity-loss": "error",
       "vue/no-setup-props-reactivity-loss": "error",
+      // No implicitly any-typed refs.
       "vue/require-typed-ref": "error",
+      // Dead code.
       "vue/no-unused-refs": "error",
       "vue/no-unused-properties": "error",
       "vue/no-unused-emit-declarations": "error",
+      // Explicit imports, no hidden auto-imports.
       "vue/no-import-compiler-macros": "error",
       "vue/no-undef-components": "error",
     },
@@ -221,7 +237,7 @@ export default defineConfig(
   {
     // The frontend is styled only through the tokens in theme.css, and only
     // the kit in components/ui/ may style anything. Rationale and the defects
-    // each rule prevents: engineering/kit-rules.md and engineering/lint-rules.md.
+    // each rule prevents: engineering/kit-rules.md.
     files: ["frontend/src/**/*.ts", "frontend/src/**/*.vue"],
     plugins: { "better-tailwindcss": betterTailwindcss },
     settings: {

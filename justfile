@@ -66,7 +66,7 @@ stop:
 
 # Rewrite source files to the project's formatting. In the frontend, ESLint
 # applies only its "layout" fixes, which never change behaviour: class lists
-# (engineering/frontend.md#rules), the order of Vue's macros and the first
+# (engineering/kit-rules.md), the order of Vue's macros and the first
 # attribute's line break. It exits non-zero while any other lint problem
 # remains, which `just lint` reports, so that doesn't stop formatting.
 format:
@@ -180,11 +180,16 @@ update-screenshots:
     }
     exit $code
 
-# Fail if AGENTS.md is over its size limit, a document in engineering/ is not
-# in its index, or AGENTS.md, README.md or engineering/ has a broken link.
-# See engineering/agent-instructions.md.
+# Fail when the agent documents break a rule of their own. What it checks:
+# engineering/agent-instructions.md#the-checks.
 check-agent-docs:
     node engineering/agents/check-agent-docs.ts
+
+# Fail when a document names a repository path that does not exist, or no
+# longer matches a file it mirrors: CODEOWNERS, package.json's engines, or
+# backend/src's modules. See engineering/agent-instructions.md#the-checks.
+check-doc-drift:
+    node engineering/agents/check-doc-drift.ts
 
 # Fail on suppressions and config overrides the tools cannot be set to refuse.
 # See engineering/lint-exceptions.md.
@@ -197,7 +202,7 @@ check-file-length:
     node engineering/check-file-length.ts
 
 # Fast checks for frequent use while implementing.
-check: lint check-suppressions check-file-length typecheck test check-api check-agent-docs
+check: lint check-suppressions check-file-length typecheck test check-api check-agent-docs check-doc-drift
 
 # Everything CI runs. Run before submitting changes.
 verify: format-check check audit build test-image test-e2e

@@ -158,7 +158,7 @@ failOnWarnings = true
 enableTypeIgnoreComments = false
 reportIgnoreCommentWithoutRule = "error"
 reportUnnecessaryTypeIgnoreComment = "error"
-# Excluded from "all" (rationale in engineering/lint-rules.md):
+# Turned off from "all", each for the reason above it:
 # reportUnusedCallResult flags every discarded return value, including
 # idiomatic fluent calls; it is noise, not a defect class we observe.
 reportUnusedCallResult = "none"

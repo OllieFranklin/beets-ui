@@ -23,7 +23,7 @@ import {
 
 // The inbox as Beets will import it, album by album. Choosing a folder shows
 // the albums importing it would import, and Import starts that import. Which
-// folders can be imported is the server's to say (engineering/importing.md).
+// folders can be imported is the server's to say (engineering/inbox-listing.md).
 const inbox = useInbox();
 const startImport = useStartImport();
 const chosen = ref<InboxFolder | undefined>();

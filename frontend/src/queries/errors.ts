@@ -3,7 +3,7 @@ import type { components } from "../api/schema";
 
 // How a failed API request becomes the message the owner sees. Every screen
 // shows API errors through `errorMessage`, so the same failure reads the same
-// way everywhere. See engineering/frontend.md.
+// way everywhere. See engineering/server-state.md#errors.
 
 type LibraryUnavailable = components["schemas"]["LibraryUnavailable"];
 type InvalidLibraryData = components["schemas"]["InvalidLibraryData"];

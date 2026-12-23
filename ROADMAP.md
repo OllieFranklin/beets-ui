@@ -27,17 +27,6 @@ each story teaches us more.
 
 ## Now
 
-### Frontend foundation
-
-The building blocks every screen uses: a closed set of design tokens, a kit
-of components that pages are built from, and lint rules that reject anything
-outside them, so that screens written by different agents stay consistent.
-What is built, including the library screen (#39), is in
-[engineering/frontend.md](engineering/frontend.md) and
-[engineering/server-state.md](engineering/server-state.md). The rest of the
-stack and of the kit is in [docs/design/frontend.md](docs/design/frontend.md),
-and each part comes with the first story that needs it.
-
 ### Import
 
 The core of beets-ui: importing new music from the inbox, with tagging. It
@@ -50,8 +39,9 @@ decisions are in [docs/design/import.md](docs/design/import.md).
 Roughly 16 stories, in this order. Each is a vertical slice, its API and its
 screen together, so it can be tried in the browser. Stories that bring the
 screens up to what the API already does
-([importing.md](engineering/importing.md)) come first. Every screen builds on
-the [frontend foundation](#frontend-foundation), so these wait for #39.
+([importing.md](engineering/importing.md)) come first. The kit grows with
+them: each part planned in [docs/design/frontend.md](docs/design/frontend.md)
+comes with the first story that needs it.
 
 1. **The first screen (1):**
    - #49: the import page at `/import`: follow an import and answer each
@@ -87,8 +77,8 @@ whether lookups can run ahead while you decide (question 1).
 
 ## Next
 
-Nothing yet. Both themes above are under way, and the stories of each
-are written from here as the ready ones run low.
+Nothing yet. The import theme's stories are written from here as the ready
+ones run low.
 
 ## Later
 

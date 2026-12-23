@@ -32,7 +32,7 @@ FORCED: dict[str, object] = {
     # Plugins come from beets-ui's own image, never from other folders.
     "pluginpath": [],
     # A metadata source that fails raises, rather than Beets only logging it,
-    # so that the album's question can report it (importer.py).
+    # so that the album's question can report it (album_task.py).
     "raise_on_error": True,
     # beets-ui takes its own backup before migrating (migration.py).
     "create_backup_before_migrations": False,
@@ -45,7 +45,7 @@ FORCED: dict[str, object] = {
         "reflink": False,
         "delete": False,
         # Beets would write the MP3 stream of such a WAV next to it and
-        # delete the WAV. beets-ui leaves the file out instead (importer.py).
+        # delete the WAV. beets-ui leaves the file out instead (inbox.py).
         "remux_mp3_in_wav": False,
         # Resuming and incremental imports keep a state file in Beets' own
         # config folder (BEETSDIR or the home directory), which is never used.

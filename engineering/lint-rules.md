@@ -20,165 +20,69 @@ basedpyright runs in `all` mode with `failOnWarnings`. This covers:
 - `reportUnreachable`, `reportUnused*` and `reportImplicitOverride`;
 - missing-annotation checks.
 
-Ruff rule families and what they catch:
-
-| Family                                               | Defect class                                                                       |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| F, E, W                                              | undefined names, unused imports/variables, syntax-level errors                     |
-| B                                                    | mutable default arguments (B006), loop-variable closures, misc. footguns           |
-| BLE, TRY                                             | blind `except`, swallowed or mis-raised exceptions                                 |
-| ERA                                                  | commented-out code                                                                 |
-| FIX                                                  | TODO/FIXME/XXX/HACK comments: unfinished work goes in an issue (§10)               |
-| TID251                                               | banned APIs (below)                                                                |
-| ISC001, ISC003, ISC004                               | a missing comma joining two strings; `+` between string literals                   |
-| C901, PLR0911, PLR0912, PLR0915                      | functions too complex to follow, in `src/` ([backend.md](backend.md#file-length))  |
-| PGH, RUF100                                          | blanket or unused suppressions (moot under `--ignore-noqa`, kept for editors)      |
-| ANN                                                  | missing annotations                                                                |
-| S                                                    | common security issues (bandit)                                                    |
-| ASYNC                                                | blocking calls inside async code                                                   |
-| FAST                                                 | FastAPI-specific mistakes                                                          |
-| DTZ                                                  | naive datetimes                                                                    |
-| ARG, FBT, SLF, A, N                                  | unused arguments, boolean traps, private access, shadowed builtins, naming         |
-| UP, SIM, C4, PIE, RET, PTH, PLE, PLW, T20, TC, I, PT | modern idioms, simplification, pathlib, stray prints, import hygiene, pytest style |
-
-Banned APIs (`TID251`), each with a message naming the alternative:
-
-- `typing.cast` and `typing_extensions.cast`: an unchecked assertion. Narrow
-  with `isinstance` or a `TypeGuard`, validate with Pydantic, or fix the API's
-  types. basedpyright's `reportInvalidCast` only catches impossible casts.
-- `typing.no_type_check` and `typing_extensions.no_type_check`: turns off
-  checking for a function.
-- Skipping or expecting failure: `pytest.skip`, `pytest.importorskip`,
-  `pytest.xfail`, `pytest.mark.skip`, `pytest.mark.skipif`,
-  `pytest.mark.xfail`, and the `unittest` APIs pytest also honours (`skip`,
-  `skipIf`, `skipUnless`, `SkipTest`, `expectedFailure`), banned under both
-  `unittest` and `unittest.case`, where they are defined. Each hides a
-  failing or unfinished test behind a passing run.
-- `_pytest`, pytest's private package: its `outcomes` and `skipping` modules
-  define the same skip and xfail APIs, and test code has no reason to import
-  it.
-
+Ruff's rule families, the APIs it bans (`TID251`) and its exceptions for
+single files are in `backend/pyproject.toml`, each with a comment or message
+naming what it catches, and so are the two reports turned off from
+basedpyright's `all`. The bans cover `cast` and `no_type_check`, which turn
+checking off, and every pytest and `unittest` API that skips a test or
+expects it to fail, which hides a failing test behind a passing run.
 `check-suppressions` ([lint-exceptions.md](lint-exceptions.md)) covers the
-routes that need no API call.
+routes that need no API call. The complexity rules apply to `src/` only;
+tests have a file-length limit instead ([backend.md](backend.md#file-length)).
 
-Intentional exclusions:
+Not selected:
 
-- `reportUnusedCallResult` (basedpyright) flags every discarded return value,
-  including idiomatic calls. It produces noise rather than catching a defect
-  class we observe. Where a write's return value is discarded on purpose, we
-  assign it to `_`.
-- `S101` (assert) is allowed in `tests/` only, because it is the pytest idiom.
-- `S603` (subprocess) is allowed in `tests/test_beets_isolation.py` only. It
-  runs fixed scripts in a fresh interpreter with a controlled environment,
-  the only way to show that Beets' lazily read global configuration ignores
-  the environment. No untrusted input reaches the command.
-- `S603` is also allowed in `tests/permissions.py`, the test helper that
-  denies access to a folder. On Windows, which ignores POSIX modes, it runs
-  `icacls` by absolute path with fixed arguments to make a temporary folder
-  unreadable or read-only, the only standard-library way to test such a
-  folder there. No untrusted input reaches the command.
-- `reportImplicitStringConcatenation` (basedpyright) flags the idiom for a
-  long string: literals side by side in parentheses. `ISC001` and `ISC004`
-  catch what it was for, a missing comma between strings.
-- The complexity rules are off in `tests/`, which have a file-length limit
-  instead ([backend.md](backend.md#file-length)).
 - `PLC`, the rest of `PLR`, and `D` are style, not correctness. `PLR0913`
   would flag a helper that mirrors `socket.getaddrinfo`'s arguments, and
   `PLR2004` every HTTP status code in the tests.
 
 ## TypeScript
 
-The compiler settings in `tsconfig.base.json` are shared by frontend, e2e and
-root tooling:
+The compiler flags in `tsconfig.base.json` are shared by the frontend, e2e,
+`engineering/` and root tooling projects. Among them, `skipLibCheck: false`
+checks declaration files too, including our own hand-written ones. Exceptions:
 
-- `strict`;
-- `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`;
-- `noImplicitReturns`, `noFallthroughCasesInSwitch` and `noImplicitOverride`;
-- `noPropertyAccessFromIndexSignature`;
-- `noUnusedLocals` and `noUnusedParameters`;
-- `allowUnreachableCode: false`;
-- `skipLibCheck: false`, so declaration files are checked too, including our
-  own hand-written ones. Exceptions:
-  - `frontend/tsconfig.node.json`, whose only file is `vite.config.ts`. Vue's
-    own declaration files need the DOM library, which that project does not
-    load.
-  - `frontend/tsconfig.app.json`. Vue Router 5's own declaration files fail
-    under `exactOptionalPropertyTypes` (a group record declares
-    `name?: undefined` over a base with `name?: RecordName`), in every 5.x
-    release checked up to 5.7.6. Our code is still checked against those
-    types, and `no-unsafe-*` still catches any `any` they leak into it. What
-    is lost is the compiler's check of our own `.d.ts` files there, today only
-    `vue-shim.d.ts`, which ESLint still lints. Remove the exception when Vue
-    Router's types pass.
+- `frontend/tsconfig.node.json`, for the reason its comment gives.
+- The root `tsconfig.json`, whose only file is `eslint.config.ts`. The
+  declaration files of two ESLint packages it imports fail the shared
+  flags: `vue-eslint-parser` 10.5's name a `SyntaxKind` they never
+  import, and most of their other errors are under
+  `exactOptionalPropertyTypes`; and
+  `eslint-plugin-vuejs-accessibility`'s import `aria-query`, which ships
+  no types. `eslint.config.ts` is still checked against them. Remove the
+  exception when both pass.
+- `frontend/tsconfig.app.json`. Vue Router 5's own declaration files fail
+  under `exactOptionalPropertyTypes` (a group record declares
+  `name?: undefined` over a base with `name?: RecordName`), in every 5.x
+  release checked up to 5.7.6. Our code is still checked against those
+  types, and `no-unsafe-*` still catches any `any` they leak into it. What
+  is lost is the compiler's check of our own `.d.ts` files there, today only
+  `vue-shim.d.ts`, which ESLint still lints. Remove the exception when Vue
+  Router's types pass.
 
 `noUncheckedSideEffectImports` is on by default in TypeScript 6.
 
 ESLint uses `typescript-eslint`'s `strictTypeChecked`. That covers `no-explicit-any`,
 the `no-unsafe-*` family, `no-floating-promises`, `no-misused-promises`,
 `no-non-null-assertion`, `no-unnecessary-condition` and `restrict-template-expressions`.
-We add:
-
-- `switch-exhaustiveness-check`: discriminated unions must be handled
-  exhaustively, and `default` does not count as exhaustive.
-- `consistent-type-assertions` with `objectLiteralTypeAssertions: never`, to
-  stop object literals being asserted into a type.
-- `strict-boolean-expressions`, to prevent truthiness bugs with `0`, `""` and
-  nullable values.
-- `consistent-type-imports`, which keeps imports correct under `verbatimModuleSyntax`.
-- `no-unsafe-type-assertion`: an `as` that narrows to a type the value is not
-  known to have (for example `JSON.parse(text) as Health`) is an error. Narrow
-  with a type guard or validate instead.
-- `method-signature-style: property`. TypeScript checks method shorthand
-  (`f(x: T): void`) bivariantly even under `strictFunctionTypes`, which lets an
-  unsound assignment through; property syntax (`f: (x: T) => void`) is
-  checked soundly.
-- `require-array-sort-compare` (string arrays exempt): `sort()` without a
-  comparator sorts numbers as strings.
-- `eqeqeq`: no coercing `==` comparisons.
-- `no-warning-comments` (TODO, FIXME, XXX, HACK, anywhere in a comment):
-  unfinished work goes in an issue and the PR description (§10).
-- `no-console`: stray debugging output, like Ruff's `T20`. Exception:
-  `engineering/**/*.ts`, command-line scripts that report on the console.
-
-In test files (`**/*.test.ts`, `e2e/tests/**`), `no-restricted-syntax` bans
-`.skip`, `.skipIf`, `.runIf`, `.only`, `.todo`, `.fails`, `.fail` and
-`.fixme` (Vitest and Playwright). Each hides a failing or unfinished test, or
-the rest of the suite, behind a passing run.
+`eslint-plugin-vue` adds its `flat/recommended`. The rules we add to both, and
+the bans on skipped or focused tests, are in `eslint.config.ts`, each with a
+comment naming the defect it catches.
 
 Prettier is the formatter. `eslint-config-prettier` turns off rules that
 conflict with it.
 
 ## Vue
 
-`eslint-plugin-vue` `flat/recommended`, plus these additions:
+vue-tsc's strict template checks, and the only `data-*` attributes allowed,
+are set with their reasons in `frontend/tsconfig.app.json`.
+`vue/multi-word-component-names` is off for pages and the kit, for the
+reason its block in `eslint.config.ts` gives.
 
-| Rule                                                                        | Why                                                                  |
-| --------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `component-api-style: script-setup`, `block-lang: ts`                       | one component style: Composition API with `<script setup lang="ts">` |
-| `no-mutating-props`                                                         | one-way data flow                                                    |
-| `no-side-effects-in-computed-properties`, `no-async-in-computed-properties` | computed values stay pure and synchronous                            |
-| `no-ref-object-reactivity-loss`, `no-setup-props-reactivity-loss`           | common reactivity mistakes                                           |
-| `require-typed-ref`                                                         | no implicitly `any`-typed refs                                       |
-| `no-v-html`, `no-v-text-v-html-on-component`                                | no unsafe HTML rendering (XSS)                                       |
-| `no-import-compiler-macros`, `no-undef-components`                          | explicit imports, no hidden auto-imports                             |
-| `no-unused-refs`, `no-unused-properties`, `no-unused-emit-declarations`     | dead code                                                            |
-
-vue-tsc runs with `strictTemplates` (unknown props, events, components and
-directives, and wrongly typed `v-model`, are type errors) and
-`strictCssModules` (unknown CSS module classes), set in
-`frontend/tsconfig.app.json`. `data-*` attributes are allowed only as listed
-in `dataAttributes`: `data-testid`, used as a test selector, and `data-index`,
-which TanStack Virtual reads to measure a drawn row in the kit's `Table`.
-
-`vue/multi-word-component-names` is off in `frontend/src/pages/` and
-`frontend/src/components/ui/`. The rule keeps a component's name from
-clashing with an HTML element added later. A page's name is its file name,
-which is its URL, and the kit's names (`Page`, `Text`…) are fixed by the kit.
-Both are used only through an explicit import, which Vue resolves before any
-HTML element. Other components still need multi-word names.
-
-Deliberately not yet restricted: state management patterns and module
-boundaries. These wait for real features (§7).
+Module boundaries are restricted only where a rule has needed it: API calls
+stay in `src/queries/` ([server-state.md](server-state.md)), and only the
+kit imports what it wraps ([kit-rules.md](kit-rules.md)). State management
+patterns are not restricted; they wait for real features (§7).
 
 ## Frontend styling
 
@@ -198,24 +102,22 @@ off: rules that impose one test structure (`require-top-level-describe`,
 
 ## Considered and rejected
 
-Candidates from the review for issue #7, with the reason each was not
-adopted.
+Candidates considered, with the reason each was not adopted.
 
-| Candidate                                                                    | Reason                                                                                                                                                  |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `no-floating-promises` with `ignoreVoid: false`                              | `void` is an explicit, searchable marker. Banning it tends to produce `.catch(() => {})`, which hides errors (§10).                                     |
-| Narrowing the `_`-prefix ignore patterns for unused variables (ESLint, Ruff) | Same reasoning as `void`: the prefix is an explicit, searchable marker of intent. Removing it pushes towards workarounds that are harder to spot.       |
-| `consistent-type-assertions` with `assertionStyle: "never"`                  | Would also ban `as const` and safe upcasts. `no-unsafe-type-assertion` already rejects the unsafe ones.                                                 |
-| `explicit-function-return-type`, `explicit-module-boundary-types`            | Style. Inferred return types are still fully checked.                                                                                                   |
-| `erasableSyntaxOnly` for the frontend                                        | Bans enums, namespaces and parameter properties. That is a language-subset preference, not a defect class or an escape hatch.                           |
-| `skipLibCheck: false` in `frontend/tsconfig.node.json`                       | 122 errors, all in Vue's own declaration files, which need the DOM library that project does not load. The project has no declaration files of its own. |
-| vue-tsc `fallthroughAttributes`, `inferTemplateDollar*`                      | They make inference of `$attrs`, `$refs`, `$slots` and `$el` more precise, at some cost in speed. No component uses these yet (§7).                     |
-| `vue/no-undef-properties`                                                    | vue-tsc with `strictTemplates` already rejects undefined template references.                                                                           |
-| An ESLint rule for TODO in Vue template comments                             | None exists without a new dependency (`no-warning-comments` reads script comments only). `check-suppressions` covers template comments.                 |
-| Ruff `TD`                                                                    | Enforces the format of TODO comments; `FIX` bans them outright.                                                                                         |
-| Ruff `TID252`, `TID253`                                                      | Import style and module-level import bans; not escape hatches. Only `TID251` is selected.                                                               |
-| Banning `# type: ignore` in `check-suppressions`                             | It already has no effect (`enableTypeIgnoreComments = false`), so a finding under it still fails.                                                       |
-| Formatter escapes (`// prettier-ignore`, `.prettierignore`, `# fmt: off`)    | They affect formatting only, not correctness. Style rules are out of scope (§7).                                                                        |
+| Candidate                                                                    | Reason                                                                                                                                            |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no-floating-promises` with `ignoreVoid: false`                              | `void` is an explicit, searchable marker. Banning it tends to produce `.catch(() => {})`, which hides errors (§10).                               |
+| Narrowing the `_`-prefix ignore patterns for unused variables (ESLint, Ruff) | Same reasoning as `void`: the prefix is an explicit, searchable marker of intent. Removing it pushes towards workarounds that are harder to spot. |
+| `consistent-type-assertions` with `assertionStyle: "never"`                  | Would also ban `as const` and safe upcasts. `no-unsafe-type-assertion` already rejects the unsafe ones.                                           |
+| `explicit-function-return-type`, `explicit-module-boundary-types`            | Style. Inferred return types are still fully checked.                                                                                             |
+| `erasableSyntaxOnly` for the frontend                                        | Bans enums, namespaces and parameter properties. That is a language-subset preference, not a defect class or an escape hatch.                     |
+| vue-tsc `fallthroughAttributes`, `inferTemplateDollar*`                      | They make inference of `$attrs`, `$refs`, `$slots` and `$el` more precise, at some cost in speed. No component uses these yet (§7).               |
+| `vue/no-undef-properties`                                                    | vue-tsc with `strictTemplates` already rejects undefined template references.                                                                     |
+| An ESLint rule for TODO in Vue template comments                             | None exists without a new dependency (`no-warning-comments` reads script comments only). `check-suppressions` covers template comments.           |
+| Ruff `TD`                                                                    | Enforces the format of TODO comments; `FIX` bans them outright.                                                                                   |
+| Ruff `TID252`, `TID253`                                                      | Import style and module-level import bans; not escape hatches. Only `TID251` is selected.                                                         |
+| Banning `# type: ignore` in `check-suppressions`                             | It already has no effect (`enableTypeIgnoreComments = false`), so a finding under it still fails.                                                 |
+| Formatter escapes (`// prettier-ignore`, `.prettierignore`, `# fmt: off`)    | They affect formatting only, not correctness. Style rules are out of scope (§7).                                                                  |
 
 ## Generated code
 
@@ -239,9 +141,5 @@ path, like any other generated code.
   verified with a deliberate prop-type mismatch.
 - ESLint loads `eslint.config.ts` through Node's built-in type stripping
   (`--flag unstable_native_nodejs_ts_config`) rather than adding `jiti`.
-- The root `tsconfig.json` and `engineering/tsconfig.json` still set
-  `skipLibCheck: true`, overriding the shared setting. Issue #7 did not
-  authorise changes to them; removing the line from each makes them follow
-  `tsconfig.base.json`.
 - TypeScript is held at 6.0.x for the lint toolchain; see
   [dependency-policy.md](dependency-policy.md#exceptions).

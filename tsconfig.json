@@ -8,6 +8,8 @@
     "moduleResolution": "NodeNext",
     "verbatimModuleSyntax": true,
     "noEmit": true,
+    // vue-eslint-parser's and eslint-plugin-vuejs-accessibility's declaration
+    // files fail the shared flags. Rationale: engineering/lint-rules.md.
     "skipLibCheck": true,
     "types": ["node"]
   },

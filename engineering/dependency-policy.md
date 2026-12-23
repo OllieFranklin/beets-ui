@@ -20,7 +20,8 @@ Runtime dependencies need a stronger justification than development tools.
 
 ## Upgrading
 
-- Dependabot opens weekly grouped update PRs with a 7-day cooldown.
+- Dependabot opens weekly update PRs with a 7-day cooldown
+  (`.github/dependabot.yml`).
 - Manual upgrades use the package manager (`pnpm update`, `uv lock --upgrade-package`),
   and the lockfile changes are committed in the same PR.
 - `@playwright/test` (in `pnpm-lock.yaml`) and the Playwright image tag in

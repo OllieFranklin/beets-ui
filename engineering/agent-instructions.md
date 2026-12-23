@@ -16,12 +16,21 @@ before adding a document. It is the one policy for engineering documentation.
 - **Git history and pull requests are the historical record.** Leave out how
   we got here unless it explains why the current rule exists.
 - **One authoritative source per piece of knowledge.** Other documents link to
-  it instead of repeating it. A short summary in `AGENTS.md` that links to the
-  full rule is allowed, because the entry point must stay self-sufficient for
-  safety rules.
-- **Prefer executable configuration and code over prose** that duplicates
-  them. If a comment next to a setting explains it, link to the file rather
-  than restating the setting.
+  it instead of repeating it. The [index](README.md) names the home of each
+  fact that more than one document needs. A short summary in `AGENTS.md`
+  that links to the full rule is allowed, because the entry point must stay
+  self-sufficient for safety rules.
+- **Never list in a document what a file already lists:** its members, its
+  values or its steps. Name the file, and say only what the code cannot:
+  purpose, rationale, constraints and the options rejected. A copy is right
+  the day it is written and drifts at the next change, and nothing tells
+  the writer who changes the file that the copy exists. Two lists this rule
+  removed: `beets.md` copied the adapter's `__all__` and had missed five
+  names, and `README.md` listed the steps of `just verify` and left out
+  `test-image`. Where a comment next to a setting explains it, link to the
+  file and keep the comment. The exceptions are lists a check keeps in step
+  with the code ([the drift check](#the-checks)), such as the module table
+  in [backend.md](backend.md). Review applies this rule; nothing else does.
 - **Add a document only when it clearly helps** discoverability or separation
   of concerns. Otherwise extend the existing document for that subject. A
   section with a read trigger of its own clearly helps; see
@@ -50,7 +59,7 @@ constitution §7: the structure agents find is the one they extend.
 | Commands an agent runs often, one line each                          | `AGENTS.md` (commands table)                                             |
 | A procedure only one role or one kind of task needs                  | a file in `engineering/agents/`                                          |
 | How a subject works now, its rules and their rationale               | the document for that subject in `engineering/`, next to the rule itself |
-| A command longer than one line, or one that must run the same always | a script in `engineering/agents/`, called by a one-line command          |
+| A command longer than one line, or one that must run the same always | a script, called by a one-line command ([where](#commands-and-scripts))  |
 | Anything an agent can find by reading the code or config             | nowhere: leave it out                                                    |
 
 Test each line with: would an agent make a mistake without it? If not, delete
@@ -79,7 +88,7 @@ subject.
 
 Agents extend whatever document they find, so check this when you add to a
 document, not only when you create one. The line limit in
-[the check](#the-check) catches a document that grew without anyone asking
+[the check](#the-checks) catches a document that grew without anyone asking
 the question.
 
 ## Linked files
@@ -102,12 +111,14 @@ the question.
 
 Give a command in Markdown only if it fits on one line. Anything longer goes
 in a script, so it can be linted, type-checked and run the same way every
-time. Write scripts in TypeScript, run by Node directly
-(`node engineering/agents/<script>.ts`), with no dependency beyond Node's
-built-in modules. `engineering/tsconfig.json` type-checks them. Running them
+time. A script that a procedure or a check of the documents runs goes in
+`engineering/agents/`; a check that `just` runs on the code, such as
+`check-suppressions.ts`, goes in `engineering/`. Write scripts in
+TypeScript, run by Node directly (`node engineering/agents/<script>.ts`),
+with no dependency beyond Node's built-in modules. `engineering/tsconfig.json` type-checks them. Running them
 relies on Node's type stripping, which needs Node 23.6 or later.
 
-## The check
+## The checks
 
 `just check` runs `node engineering/agents/check-agent-docs.ts`. It fails when
 
@@ -128,7 +139,7 @@ request.
 The document limit is a tripwire, not the splitting rule. Agents extend the
 document they find without asking whether it still has one subject, and
 nothing else makes them stop to ask. 300 lines is above any single-subject
-document today ([frontend.md](frontend.md) is the longest), so reaching it
+document today, so reaching it
 means a document has grown unnoticed. A lower limit would force splits that
 the rule does not call for.
 
@@ -143,6 +154,58 @@ Limitations, which review has to cover:
   written as plain text, for example in comments in configuration files.
 - It cannot tell whether a document is duplicated, contradicts the
   implementation or is obsolete.
+
+### The drift check
+
+`just check` also runs `node engineering/agents/check-doc-drift.ts`, for
+drift a machine can see. It fails when
+
+- a path in backticks in `AGENTS.md`, `README.md`, `ROADMAP.md` or any
+  Markdown file under `engineering/` or `docs/` does not exist. A code span
+  counts as a path when it has no spaces or pattern characters and its first
+  segment is a top-level file or folder of the repository. So
+  `backend/src/beets_ui/` and `justfile` are checked, and a path elsewhere,
+  such as Beets' `autotag/match.py` or the backend's `tests/conftest.py`,
+  is not. A line number (`justfile:12`) or anchor is ignored, and so is a
+  path git ignores, such as `.env`, which exists only on a developer's
+  machine;
+- `.github/CODEOWNERS` and the table in
+  [protected-paths.md](protected-paths.md) do not list the same paths;
+- the Node and pnpm versions in `package.json`'s `engines` differ from
+  those in `mise.toml` ([toolchain.md](toolchain.md#version-pinning)); or
+- the module table in [backend.md](backend.md#module-layout) does not name
+  every module in `backend/src/beets_ui/` other than an `__init__.py`, or
+  names one that does not exist.
+
+It does not see a path written outside backticks, a path relative to a
+subfolder, a path with a pattern in it, a path under a top-level file or
+folder that no longer exists (`doc-refs.ts` lists those as leads), or
+whether a path that exists is still the right one.
+
+### Leads, not a check
+
+A document goes stale when a change removes or renames what it mentions,
+and the writer of that change has no reason to open it.
+`node engineering/agents/doc-refs.ts <base> [<head>]` lists what the commits
+from `<base>` to `<head>` remove or rename, and prints the Markdown lines
+that still mention each. The worker runs it before opening a PR, and the
+reviewer checks its leads ([worker.md](agents/worker.md)). It lists:
+
+- deleted or renamed files, and folders left empty;
+- Python functions, classes, module-level names and model fields, and
+  TypeScript functions and exports, that no file other than Markdown
+  mentions any more;
+- names in capitals, such as environment variables and constants, that no
+  file other than Markdown mentions any more;
+- `just` recipes that are gone.
+
+It is not a gate, because most of what it prints is right: a document may
+mention a name in its history, or a word that happens to match. Each line is
+read and fixed or left by the writer, and review checks the choice.
+
+It does not see a behaviour that changes without a name changing, such as a
+step that now runs one album at a time. The worker searches the documents
+for the terms of such a change by hand, which is a convention.
 
 ## Sources
 

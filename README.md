@@ -3,8 +3,9 @@
 A web frontend for [Beets](https://beets.io/), the music library manager.
 Intended to run as a single self-hosted Docker container.
 
-> Status: early. The app shows the backend's health and version, and the API
-> lists the tracks of an existing Beets library (`GET /api/tracks`).
+> Status: early. The app lists the library's tracks, creates a library on a
+> new install, and lists the inbox as albums, one folder of which can be
+> imported. Answering an import's questions is still API-only.
 
 Where it is going: [ROADMAP.md](ROADMAP.md). Engineering policy:
 [CONSTITUTION.md](CONSTITUTION.md). Agent instructions:
@@ -58,8 +59,8 @@ reloaded. Changes to dependencies or configuration trigger a rebuild.
 ## Verification
 
 ```sh
-just check    # fast: lint, type check, unit/component/property tests, API contract
-just verify   # full, identical to CI: check + formatting + audit + image build + e2e
+just check    # the fast gate, for use while working
+just verify   # the full gate, identical to CI
 just format   # apply formatting
 just gen-api  # regenerate openapi.json and frontend/src/api/schema.d.ts
 ```
@@ -97,23 +98,15 @@ docker run -p 8000:8000 \
   <image>
 ```
 
-On a new install, with no `library.db` in `/config`, the library screen
-offers to create one. It refuses if the music folder already holds files
-(other than hidden ones): then `/config` is more likely mounted in the wrong
-place than new, and an empty library there would hide your real one. The app runs as the user
-and group set by `PUID` and `PGID` (here, your own), which must be able to
-read the host folders and write the config and music folders. Without them
-it runs as uid and gid 10001. beets-ui never changes who owns your files,
-with one exception: when `PUID` or `PGID` is set, an empty config or music
-folder still owned by uid 10001, such as a new Docker volume, is given to
-that user and group.
+Set `PUID` and `PGID` to the owner of your folders (here, yourself); without
+them the app runs as uid and gid 10001. Who owns what, and the one case where
+beets-ui changes it: [production-image.md](engineering/production-image.md#startup).
+On a new install the library screen offers to create a library, unless the
+music folder suggests `/config` is mounted in the wrong place
+([data-locations.md](engineering/data-locations.md)).
 
-With `just prod`, set `CONFIG_HOST_DIR`, `MUSIC_HOST_DIR` and
-`INBOX_HOST_DIR` in `.env` to mount host folders (the inbox read-only), and
-`PUID` and `PGID` to the user and group that own them. `just prod` refuses to
-start if a host folder does not exist, rather than letting Docker create it.
-Each one left unset is a Docker volume belonging to this checkout, which
-`just stop` keeps.
+With `just prod`, set the host folders, `PUID` and `PGID` in `.env`;
+`.env.example` says what each does.
 
 ## Running multiple instances
 

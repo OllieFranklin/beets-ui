@@ -1,4 +1,5 @@
-# Single source of truth for toolchain versions, used locally and in CI.
+# Toolchain versions, used locally and in CI. package.json's engines repeats
+# Node and pnpm, and just check-doc-drift keeps the two in step.
 # See engineering/toolchain.md.
 # Python itself is pinned by backend/.python-version and installed by uv.
 min_version = "2026.12.7"

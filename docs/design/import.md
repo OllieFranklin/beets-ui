@@ -1,25 +1,27 @@
-# Import: proposed design
+# Import: what is still to come
 
-Status: **proposal**, not built yet. It describes what you see at each stage
-of an import and what Beets and beets-ui do underneath. It says what each
-screen must show and let you do, not how it should look. The stories that
-build it are in [ROADMAP.md](../../ROADMAP.md#import). As each part is built,
-how it works moves into [engineering/](../../engineering/README.md), and this
-note keeps only what is still to come.
+Status: **partly built**. The API imports a folder of the inbox, album by
+album, waits for an answer about each (a release, the files' own tags, or
+skip), and cleans up an album an interrupted import left half-imported. The
+inbox page lists the inbox as albums and starts an import of one folder.
+How those work is in [importing.md](../../engineering/importing.md) and
+[inbox-listing.md](../../engineering/inbox-listing.md). This note keeps only
+what is still to come: what you see at each stage of an import, and what
+Beets and beets-ui will do underneath. It says what each screen must show
+and let you do, not how it should look. The stories that build it are in
+[ROADMAP.md](../../ROADMAP.md#import). As each part is built, how it works
+moves into `engineering/`, and this note shrinks.
 
 Beets details were checked against the Beets 2.15.0 source, the version
-beets-ui pins. How beets-ui reads the library today is in
-[beets.md](../../engineering/beets.md), and where it keeps its config, music
-and inbox is in [data-locations.md](../../engineering/data-locations.md).
+beets-ui pins.
 
 ## What we decided
 
-- **You start an import on purpose.** You choose albums from the inbox and
-  click Import. There is no watched inbox and nothing imports by itself. One
-  import runs at a time.
-- **You choose albums, not just folders.** The inbox shows which folders Beets
-  will treat as albums, using Beets' own grouping. You can import one album
-  or several.
+- **You start an import on purpose,** from the inbox. There is no watched
+  inbox and nothing imports by itself. One import runs at a time.
+- **You choose albums, not just folders.** The inbox shows which folders
+  Beets will treat as albums, using Beets' own grouping. You will be able to
+  import several albums in one import, chosen one by one.
 - **It follows `beet import`.** Albums come one at a time, in Beets' order. To
   deal with an album later, you skip it and import it again afterwards.
 - **Each album has two halves: identify, then perfect.** First you choose
@@ -30,31 +32,21 @@ and inbox is in [data-locations.md](../../engineering/data-locations.md).
 - **There is one point of no return per album: Add to library.** Before it,
   nothing has been written and you can change your mind freely. After it, the
   album is in the library, and the only way back is to remove it.
-- **Copy only.** Files are copied from the inbox into the music folder. The
-  inbox originals are never changed, which is what makes the review and
-  removal possible. (Beets' own reader breaks this for two kinds of file:
-  files without an extension, and WAV files that contain MP3 audio.
-  beets-ui reads the files itself and leaves those out; see question 16.)
-- **Restarts work like `beet`.** If beets-ui restarts or the import is stopped,
-  albums you already kept stay in the library. An album that hasn't been
-  added yet is lost, and you import it again from the inbox. A restart while
-  an album is saving leaves it half-imported, as with `beet`, but beets-ui
-  removes it at the next startup. An import that fails while an album is
-  saving removes it at once (see [Saving](#5-saving)).
-- **Settings come from a fixed YAML file**, a Beets config committed in the
-  repo and built into the image. beets-ui loads Beets' defaults, then this
-  file, then the values it forces: the library and music folder from the
-  mounted areas, and copy only. It is not read from the config area, and
-  there is no settings page. How it works is in
-  [beets.md](../../engineering/beets.md#configuration). The Beets config file that
-  [data-locations.md](../../engineering/data-locations.md) reserves in the
-  config area stays reserved, for switching from `beet` (an idea in
+- **Copy only.** The inbox originals are never changed, which is what makes
+  the review and removal possible.
+- **Restarts work like `beet`,** apart from the cleanup of a half-imported
+  album ([importing.md](../../engineering/importing.md#interrupted-imports)).
+- **Settings come from a fixed YAML file** committed in the repo
+  ([beets.md](../../engineering/beets.md#configuration)). The Beets config
+  file that [data-locations.md](../../engineering/data-locations.md) reserves
+  in the config area stays reserved, for switching from `beet` (an idea in
   [ROADMAP.md](../../ROADMAP.md#ideas)).
 - **Plugins** are those in the owner's own Beets config: `musicbrainz`
-  (genres on), `chroma`, `fromfilename`, `fetchart`, `embedart`, `lyrics`
-  (LRCLib and Genius, synced), `autobpm`, `titlecase`, `zero` and `scrub`.
-  Their settings are in [Plugin settings](#plugin-settings). Each story that
-  adds a plugin adds it and its settings to the fixed file.
+  (loaded), and still to come `chroma`, `fromfilename`, `fetchart`,
+  `embedart`, `lyrics` (LRCLib and Genius, synced), `autobpm`, `titlecase`,
+  `zero` and `scrub`. Their settings are in
+  [Plugin settings](#plugin-settings). Each story that adds a plugin adds it
+  and its settings to the fixed file.
 
 ## The flow at a glance
 
@@ -74,64 +66,38 @@ Inbox: choose albums ─▶ Import
 ⏸ marks a stage where the import stops and waits for you. Loading and saving
 need no input, so they are shown as progress, not as steps.
 
-## How it runs underneath
+## Answers still to come
 
-beets-ui runs an ordinary Beets import session inside the web server, on its
-own thread. It is a subclass of Beets' `ImportSession`, set up the way
-`beet import` would be. Beets runs an import as a **pipeline**: several
-steps in a row, each passing albums ("tasks") along. Beets can run each step
-on its own thread, so that while you are deciding about album 1 it is
-already looking up album 2. beets-ui runs them all on one thread for now, so
-that only one album is ever saving and the record kept while it saves names
-it (see [Saving](#5-saving)). Whether the steps before saving can run ahead
-again is part of question 1.
+How an import waits for an answer, and the answers built so far (a release,
+the files' own tags, skip, and stop), are in
+[importing.md](../../engineering/importing.md#waiting-for-an-answer). Still
+to come:
 
-Wherever `beet` would ask a question in the terminal, Beets calls a method on
-the session instead: `choose_match` for the match, `resolve_duplicate` for
-duplicates. In beets-ui, these methods publish "waiting for you" to the API and
-block until the browser sends an answer. The browser checks the import's state
-through the API. While it waits, the import is just a paused thread.
-
-Your choices map onto Beets' answers:
-
-| You choose                                    | Beets' answer to `choose_match`     |
-| --------------------------------------------- | ----------------------------------- |
-| a release, then Add to library                | `APPLY` with that match             |
-| the files' own tags                           | `ASIS`                              |
-| the files' own tags, edited                   | `RETAG`                             |
-| skip this album, or cancel a one-album import | `SKIP`                              |
-| stop the whole import                         | `SKIP` for it and every later album |
+| You choose                         | Beets' answer                                   |
+| ---------------------------------- | ----------------------------------------------- |
+| the files' own tags, edited        | `RETAG` to `choose_match`                       |
+| replace or keep both, as duplicate | the action, to `resolve_duplicate` (question 3) |
 
 ## Stage by stage
 
-### 0. Before any import (setup and startup)
+### 0. Before any import
 
-- **You see:** nothing.
-- **Underneath:** at startup beets-ui loads its fixed Beets config. Paths come
-  from the mounted folders (config, music, inbox), not from the YAML file. It
-  loads the allowed plugins. Plugins are loaded once, for the whole process, so
-  changing them means restarting. It upgrades the library database if needed,
-  taking a backup first (#22). It also blocks reading from the terminal,
-  so a plugin that tries to ask a question fails loudly instead of hanging
-  the server.
+- **Underneath:** beets-ui will block reading from the terminal, so a plugin
+  that tries to ask a question fails loudly instead of hanging the server.
 
 ### 1. Choose what to import
 
-The inbox page at `/inbox` lists the inbox as a tree of folders with the
-albums Beets will find, and imports one folder at a time: every album in
-it. How the listing works, and which folders can be imported, is in
-[inbox-listing.md](../../engineering/inbox-listing.md). Still to
-come:
+The inbox page lists the inbox as a tree of folders with the albums Beets
+will find, and imports one folder at a time
+([inbox-listing.md](../../engineering/inbox-listing.md)). Still to come:
 
 - **You see:** a folder of unrelated loose tracks, which is one album to
-  Beets, with a warning (see the open questions). You can choose albums one
-  by one, as well as folders, and see how many albums and tracks you have
-  chosen. The Import button says whether it imports one album or several.
-  If an import is already running, you are told so and can go to it.
-
+  Beets, with a warning (question 12). You can choose albums one by one, as
+  well as folders, and see how many albums and tracks you have chosen. The
+  Import button says whether it imports one album or several. If an import
+  is already running, you are told so and can go to it.
 - **Underneath:** the chosen albums become **one** Beets import session,
-  like `beet import a b c`, so the pipeline can look ahead across all of
-  them. beets-ui works out the folders to hand to Beets:
+  like `beet import a b c`. beets-ui works out the folders to hand to Beets:
   - the highest folders whose albums are all chosen;
   - the parent folder, when a chosen album needs it. Sibling disc folders
     must be passed through their parent, or Beets would make two
@@ -139,7 +105,7 @@ come:
     with it.
 
   Albums found under those folders that you did not choose are dropped
-  before Beets asks about them (see the open questions).
+  before Beets asks about them (question 4).
 
 ### 2. During the import: where you are, and the ways out
 
@@ -148,9 +114,8 @@ come:
     album must look clearly different, so it is obvious which side of Add to
     library you are on.
   - With several albums: your position ("album 3 of 8") and each album's
-    state (kept, skipped or removed, current, being looked up in the
-    background, ready). You can open the full list with every album's
-    result so far.
+    state (kept, skipped or removed, current, waiting to be looked up). You
+    can open the full list with every album's result so far.
   - The ways out, together in one place:
     - **one album:** Cancel, until it is added to the library. Nothing is
       changed.
@@ -165,21 +130,14 @@ come:
 ### 3. Loading
 
 - **You see:** progress for the current album, such as "Reading 12 files…"
-  and then "Looking for matches…". With several albums, later albums are
-  usually loaded already, so this is often skipped.
-- **Underneath:** Beets reads the album's files and their tags. Plugins get
-  their first look at each task here: `fromfilename` fills in missing track
-  numbers and titles from file names, and `chroma` fingerprints the audio.
-  Its fingerprints stay in memory for the later steps, which works because
+  and then "Looking for matches…".
+- **Underneath:** Beets reads the album's files and looks them up
+  ([importing.md](../../engineering/importing.md#running-an-import)). Plugins
+  to come get their first look at each album here: `fromfilename` fills in
+  missing track numbers and titles from file names, and `chroma`
+  fingerprints the audio and suggests releases from the fingerprints. Its
+  fingerprints stay in memory for the later steps, which works because
   everything runs in one process.
-
-  Beets' autotagger then asks the metadata sources for releases that match
-  the album. Here that is MusicBrainz, plus `chroma` suggesting releases from
-  the fingerprints. It scores each candidate as a "distance": lower is
-  better, with a list of penalties explaining why. It also matches each file
-  to a track on the release. The result is a list of candidate matches. Each
-  one is a release plus a mapping from file to track, with any unmatched
-  files and missing tracks listed separately.
 
 ### 4. Choose the release ⏸
 
@@ -216,12 +174,12 @@ for perfecting tags; that comes in the review.
   to what you are importing. You decide before adding: **replace** it,
   **keep both** or **merge** them. Add to library waits until you have
   chosen. Skipping is the fourth answer. Whether this can happen before
-  adding depends on the spike; if not, the same question comes straight
-  after Add to library.
+  adding is question 3; if not, the same question comes straight after Add
+  to library. Today a duplicate is skipped.
 
-- **Underneath:** Beets calls `choose_match`, and the thread waits for your
-  answer. The candidates and the tag comparison are turned into beets-ui's
-  own typed models (no Beets objects reach the API).
+- **Underneath:** the import waits in `choose_match`
+  ([importing.md](../../engineering/importing.md#waiting-for-an-answer)).
+  Still to come:
   - The comparison is calculated by applying the candidate to in-memory
     copies of the files' data. Nothing is written yet.
   - Search and release ID call the autotagger again with your terms, then
@@ -246,46 +204,35 @@ for perfecting tags; that comes in the review.
   "Copied 6 files", "Tags written: comments blanked, 2 tags removed". A
   failure is shown as a warning and the album carries on. There is nothing
   to decide here.
-- **Underneath:** Beets applies the chosen metadata to the tracks and adds the
-  album to the library database. Then it runs each plugin's import step in
-  turn:
+- **Underneath:** after adding the album, Beets runs each plugin's import
+  step in turn:
   - `fetchart` finds cover art and downloads it to a temporary file
   - `lyrics` looks up lyrics
   - `autobpm` analyses the audio for BPM
   - `titlecase` fixes the genres' capitalisation
 
   These steps only update the database. Then Beets copies each file into the
-  music folder, at the path its path formats give (the default is
-  artist/album/track title), and writes all the tags into the copy. Plugins
-  act on the copied files here:
+  music folder and writes the tags into the copy. Plugins act on the copied
+  files here:
   - `zero` blanks the tags you never want, whenever tags are written
   - `scrub` removes tags Beets doesn't manage
   - `fetchart` saves `cover.jpg` in the album folder
   - `embedart` embeds a resized copy of the art in each file
 
   Only the copies are changed. To show each plugin step separately, beets-ui
-  builds the list of steps itself rather than letting Beets do it, so it can
-  report before and after each one. That is a small copy of Beets code
-  (beets-flask does the same). Plugin messages are captured and shown
+  will report before and after each one, in the list of steps it already
+  builds itself ([importing.md](../../engineering/importing.md)). Plugin messages are captured and shown
   against the album.
 
-  **An album stopped while it saves is cleaned up**, at the next startup
-  after a restart, or at once if the import fails, from a record beets-ui
-  keeps while each album saves. How that works now is in
-  [importing.md](../../engineering/importing.md#interrupted-imports). Still
-  to come, with the stages above:
-  - The record is written before Beets adds the album and deleted only
-    after the last `import_task_files` handler, so the plugin steps here are
-    covered once plugins are loaded: those between adding and copying
-    (`lyrics`, `autobpm`, `titlecase`) only change the album's rows, which
-    the cleanup removes, and those on the copies (`fetchart` saving
-    `cover.jpg`, `embedart`, `scrub`) change only files the cleanup deletes.
-  - When the duplicate decision replaces or merges an older album, the
-    record lists the album removed (it has room for it), and the cleanup's
-    report says it is gone: the backup holds its library rows but not its
-    files. Question 11 decides whether beets-ui should do better.
-  - Importing again needs the inbox unchanged. #30 makes sure Beets never
-    writes to it (question 16).
+  The cleanup of an album stopped while it saves
+  ([importing.md](../../engineering/importing.md#interrupted-imports))
+  covers these plugin steps once they are loaded: those between adding and
+  copying only change the album's rows, which the cleanup removes, and those
+  on the copies change only files the cleanup deletes. When the duplicate
+  decision replaces or merges an older album, the record will list the
+  album removed, and the cleanup's report says it is gone: the backup holds
+  its library rows but not its files. Question 11 decides whether beets-ui
+  should do better.
 
   Stop, pressed while an album is saving, takes effect when saving has
   finished, at the review, so beets-ui itself never leaves an album
@@ -320,26 +267,22 @@ of you.
     and its folder is deleted. The originals are still in the inbox, and you
     can import it again when this import ends.
 
-- **Underneath:** when the album is saved, Beets notifies the plugins
-  (`album_imported`) on the import's own thread. beets-ui listens for that and
-  waits there, so the import doesn't continue until you answer. The
-  comparison reads the tags straight from both files on disk, so it shows
-  every change, including those made only in the files (`scrub`,
-  `embedart`).
+- **Underneath:** the review waits at the end of saving
+  (`ImportTask.finalize`), on the import's one thread, so the import doesn't
+  continue until you answer (question 2). The comparison reads the tags
+  straight from both files on disk, so it shows every change, including
+  those made only in the files (`scrub`, `embedart`).
   - Edits are written to the library copy together, as `beet modify` would.
     Because tags are written again, `zero` and `scrub` run again, which keeps
     the result consistent. If an edit changes the path, the files are moved.
   - Looking up lyrics and art again runs what `beet lyrics` and
     `beet fetchart` do, for this album only.
   - **Remove** works like `beet remove -d` for this album.
-  - Because the pipeline runs ahead, Beets may already be ready to ask about
-    the next album. beets-ui holds that question back until you've finished
-    reviewing.
 
 ### 7. Between albums
 
 - **You see:** what happened to the album you just finished, then the next
-  album. Its candidates are usually ready already.
+  album, as soon as it has been looked up.
 
 ### 8. The end
 
@@ -351,22 +294,20 @@ of you.
     stopped). Each one that isn't in the library can be imported again, one
     at a time or all together. Beets' import log is available. The inbox is
     unchanged; clearing it is up to you.
-- **Underneath:** the session ends and the thread exits. Importing again
-  starts a new import of just those albums.
+- **Underneath:** importing again starts a new import of just those albums.
 
 ## What happens when…
 
-| Situation                                        | Result                                                                                                                                      |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| You close the browser tab                        | The import keeps waiting at its current stage. Reopen the page to carry on, or stop it.                                                     |
-| beets-ui restarts                                | Same as killing `beet import`. Albums already kept stay in the library. An album not yet added is lost; you import it again from the inbox. |
-| beets-ui restarts while an album is saving       | The album is left half-imported. The next startup removes it, after a backup, and tells you to import it again. See [Saving](#5-saving).    |
-| The import fails while an album is saving        | The album is removed at once, after a backup, and the failed import tells you to import it again. See [Saving](#5-saving).                  |
-| You cancel or skip before Add to library         | Nothing was written for that album.                                                                                                         |
-| You stop during the review                       | Not decided yet (see the open questions).                                                                                                   |
-| A plugin fails, e.g. the lyrics site is down     | The album still imports. The failure is shown while saving and in the review.                                                               |
-| A plugin tries to ask a question in the terminal | It fails with a clear error instead of hanging the server.                                                                                  |
-| You start a second import                        | Refused until the first one ends.                                                                                                           |
+What happens on a restart, a failure while saving, a second import, or an
+answer for an album that no longer waits is in
+[importing.md](../../engineering/importing.md). Still to decide or build:
+
+| Situation                                        | Result                                                                        |
+| ------------------------------------------------ | ----------------------------------------------------------------------------- |
+| You close the browser tab                        | The import keeps waiting. Reopen the import page to carry on, or stop it.     |
+| You stop during the review                       | Not decided yet (question 10).                                                |
+| A plugin fails, e.g. the lyrics site is down     | The album still imports. The failure is shown while saving and in the review. |
+| A plugin tries to ask a question in the terminal | It fails with a clear error instead of hanging the server.                    |
 
 ## Considered and set aside
 
@@ -387,8 +328,8 @@ of you.
   up lyrics and art again.
 - **Answering albums in any order.** Beets asks about albums strictly in
   order. Separate sessions per album would allow any order, but each album
-  would wait for its own lookup and lose the pipeline's look-ahead. Skipping
-  and importing again covers "deal with it later".
+  would wait for its own lookup, and could never be looked up ahead
+  (question 1). Skipping and importing again covers "deal with it later".
 - **beets-flask's design**, which looks albums up first, stores the candidates
   in its own database and imports them later. It survives restarts and lets
   you work on albums in any order. But it breaks `chroma`, and it needs its
@@ -408,20 +349,14 @@ comparison of the last two snapshots. Both are in
 ## Plugin settings
 
 The owner's own settings, from the Beets config they use with `beet` today.
-Each plugin story copies its plugin's part into the fixed config. The
-owner's `directory` and `import: log` are host paths, so they are not used.
-Their command-line plugins (`info`, `edit`, `mbsync`, `duplicates`,
-`missing`, `unimported`) are not part of the import. Their `lastgenre`
-settings are not used either, because the plugin isn't enabled.
+Each plugin story copies its plugin's part into the fixed config
+(`backend/src/beets_ui/library/beets.yaml`, which already holds `import` and
+`musicbrainz`). The owner's `directory` and `import: log` are host paths, so
+they are not used. Their command-line plugins (`info`, `edit`, `mbsync`,
+`duplicates`, `missing`, `unimported`) are not part of the import. Their
+`lastgenre` settings are not used either, because the plugin isn't enabled.
 
 ```yaml
-import:
-  copy: yes # leave the inbox originals alone
-  write: yes
-
-musicbrainz:
-  genres: yes # genres from MusicBrainz, like Picard's
-
 fetchart:
   minwidth: 500 # skip small art
   sources: [filesystem, coverart, itunes, amazon, albumart] # iTunes often has larger art than the Cover Art Archive
@@ -448,41 +383,23 @@ zero:
     - grouping # Grouping / Content Group (ID3 TIT1)
 ```
 
-There is no `paths:` section, so Beets' default path formats apply.
+## Open questions
 
-## Open questions and things the spike must prove
+Answered questions keep their numbers, so references from issues stay
+valid.
 
-1. **Partly answered (#32):** the pause mechanism works. The import's thread
-   waits in `choose_match` until an answer arrives over HTTP, and the
-   candidates are converted to strict models with no Beets object or `Any`
-   reaching the API
-   ([importing.md](../../engineering/importing.md#waiting-for-an-answer)).
-   What was learned:
-   - The pipeline runs on one thread (#31), so the import's own thread waits,
-     the album before has finished saving, and the next album is not looked
-     up until this one is answered and saved.
-   - Beets' way to stop, raising `ImportAbortError`, ends the import without
-     reporting the albums after it. In Beets' threaded pipeline it also drops
-     albums already added and queued for copying, which stay half-imported.
-     beets-ui stops by answering `SKIP` for the waiting album and every later
-     one. Shutting down does the same.
-   - Beets logs and swallows a failed lookup by default, which looks like an
-     album with no matches. With `raise_on_error` on, beets-ui reports it on
-     the question.
-   - The "album saved" notification, for the review, is not built yet: no
-     review exists. On one thread it can be a wait at the end of saving
-     (`ImportTask.finalize`), before the next album is read.
-
-   Still open: whether reading and looking up can run ahead on threads of
-   their own, while adding, copying and the plugin steps after them stay one
-   album at a time, as the record of the album being saved needs (#31). In
-   Beets' threaded pipeline, `user_query` adds the album and
-   `manipulate_files` copies it, on two threads, so two albums can be saving
-   at once, and the record's context variable does not cross threads. Doing
-   it means a stage of beets-ui's own that answers, adds and copies on one
-   thread, after parallel read and lookup stages. Until then, albums are
-   looked up one at a time, after the album before them is saved.
-
+1. **Whether lookups can run ahead while you decide.** Today the pipeline
+   runs on one thread, so the next album is looked up only after this one
+   is answered and saved
+   ([importing.md](../../engineering/importing.md#consequences-and-limitations)).
+   Reading and looking up could run on threads of their own, while adding,
+   copying and the plugin steps after them stay one album at a time, as the
+   record of the album being saved needs. In Beets' threaded pipeline,
+   `user_query` adds the album and `manipulate_files` copies it, on two
+   threads, so two albums can be saving at once, and the record's context
+   variable does not cross threads. Doing it means a stage of beets-ui's own
+   that answers, adds and copies on one thread, after parallel read and
+   lookup stages.
 2. Holding the next album's question until the current review is finished.
    From the spike (#32): on one thread this needs nothing more. A review
    that waits at the end of saving holds the next album's lookup and
@@ -502,18 +419,13 @@ There is no `paths:` section, so Beets' default path formats apply.
    Beets' `import_task_created` event lets a plugin replace a task, so
    probably with nothing; check that this works and that nothing else sees
    the dropped album.
-5. **Answered (#30):** the import thread writing while the API reads. The
-   library keeps SQLite's rollback journal; the import writes in short
-   transactions, and a read waits out a commit (up to SQLite's 5 s timeout).
-   Reads keep working during an import, and tests show it
-   ([importing.md](../../engineering/importing.md)). The number is kept
-   so that references from issues stay valid.
+5. **Answered (#30):** reads keep working while an import writes
+   ([importing.md](../../engineering/importing.md#running-an-import)).
 6. `chroma` working inside the web server.
 7. `autobpm` needs `librosa`, which needs `numba`. These may have no build for
    Python 3.15 yet. If so, drop `autobpm` for now.
 8. **Decided:** the fixed Beets config is committed in the repo and built into
-   the image (see [What we decided](#what-we-decided)). The number is kept so
-   that references from issues stay valid.
+   the image ([beets.md](../../engineering/beets.md#configuration)).
 9. Synced lyrics: during an import, `lyrics` saves the LRC text to the database
    but doesn't write the separate synced-lyrics tag (SYLT). Only its own
    command does that. Check what ends up in the files compared with what
@@ -533,29 +445,15 @@ There is no `paths:` section, so Beets' default path formats apply.
 13. `beet mbsync` (refreshing albums from MusicBrainz) would overwrite tags
     you edited in the review. Decide whether beets-ui needs to remember which
     fields you changed, or just warn.
-14. **Answered (#31):** beets-ui keeps a record of the album while it saves,
-    and removes the album a leftover record names, after a backup: at
-    startup, or at once when an import fails. Tracks whose files are missing
-    for other reasons are not touched. How it works is in
-    [importing.md](../../engineering/importing.md#interrupted-imports). The
-    number is kept so that references from issues stay valid.
-15. Listing the inbox opens every file in it (stage 1). **Measured (#48):**
-    2,000 files take about 2.7 s in the development container, about 1.3 ms
-    a file ([inbox-listing.md](../../engineering/inbox-listing.md)).
-    No cache for now. Decide whether one is needed, for example refreshed
-    when the inbox's folders change, once a real inbox is listed: 20,000
-    files would take about half a minute.
-16. **Answered (#30):** Beets' own read step writes into the inbox for files
-    without an extension (an `ffprobe` probe and a renamed copy) and WAV
-    files holding MP3 audio (a new `.mp3`, and the WAV deleted). beets-ui
-    replaces that step with its own, which groups files with Beets'
-    `albums_in_dir` and reads each with `Item.from_path`, as listing the
-    inbox in stage 1 will. Those two kinds of file are left out and reported
-    against their album with the reason, as is every other file that isn't
-    imported (cover art, logs, unreadable audio). How it works is in
-    [importing.md](../../engineering/importing.md). The number is kept so
-    that references from issues stay valid.
-
+14. **Answered (#31):** an album left half-imported is cleaned up
+    ([importing.md](../../engineering/importing.md#interrupted-imports)).
+15. Whether listing the inbox needs a cache, for example refreshed when the
+    inbox's folders change. Listing opens every file
+    ([inbox-listing.md](../../engineering/inbox-listing.md#how-long-it-takes)).
+    Decide once a real inbox is listed.
+16. **Answered (#30):** Beets never writes to the inbox: beets-ui reads it
+    with its own reader
+    ([importing.md](../../engineering/importing.md#running-an-import)).
 17. Beets 2.15 has a fourth duplicate action, **upgrade**, as well as replace,
     keep both and merge. It keeps whichever tracks are better and removes the
     ones they supersede. Decide, in the duplicates story, whether to offer it,

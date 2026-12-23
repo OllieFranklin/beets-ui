@@ -8,14 +8,15 @@ Everything that comes from the API goes through TanStack Query
 (`@tanstack/vue-query`). It keeps each response, knows when it is loading or
 has failed, and shares one request between the components that need it.
 
-- **One composable per endpoint,** in `src/queries/`: `useTracks()` for
-  `GET /api/tracks`, `useHealth()` for `GET /api/health`, `useInbox()` for
-  `GET /api/inbox`. Each owns its query
-  key, which nothing outside its file uses, and its polling interval, if it
-  polls, and returns `useQuery`'s result.
+Lint keeps API calls in `src/queries/` (below). How code there and in pages
+uses them is convention, checked in review:
+
+- **One composable per endpoint,** in `src/queries/`, named after it, such
+  as `useTracks()` for `GET /api/tracks`. Each owns its query key, which
+  nothing outside its file uses, and returns `useQuery`'s result.
 - **One mutation per endpoint that changes something,** also in
-  `src/queries/`: `useCreateLibrary()` for `POST /api/library`,
-  `useStartImport()` for `POST /api/import`. It returns
+  `src/queries/`, such as `useCreateLibrary()` for `POST /api/library`. It
+  returns
   `useMutation`'s result, and refetches what the change affects through a
   function the query's own file exports (`refetchTracks`), so the key stays
   private to that file. Its `onSuccess` returns that refetch, so the
@@ -23,19 +24,14 @@ has failed, and shares one request between the components that need it.
   the old state with the action done. A mutation that changes nothing
   loaded refetches nothing: starting an import changes the library only
   once an album is saved.
-- **Nothing else calls the API.** Outside `src/queries/` and `src/api/` (the
+- **Nothing else calls the API,** which is enforced. Outside `src/queries/` and `src/api/` (the
   client itself), lint reports an import of the API client or of
   `openapi-fetch` (`no-restricted-imports`), and any use of `fetch`
   (`no-restricted-globals`, and `no-restricted-properties` for
   `globalThis.fetch`, `window.fetch` and `self.fetch`). Tested in
   `kit-rules.test.ts`.
-- **No retries.** `queries/client.ts` creates the client with `retry: false`.
-  The API's errors, such as a missing library, don't go away by asking again,
-  and three retries would only delay the message by seconds.
-- **No refetch on focus.** The client also sets `refetchOnWindowFocus: false`.
-  The library can be thousands of tracks, and changes only through beets-ui,
-  whose mutations refetch what they affect. A query that must stay current,
-  such as the import's status, polls instead (`refetchInterval`).
+- **No retries, and no refetch on focus.** `queries/client.ts` sets both,
+  and says why.
 - **A component reads one state at a time.** A page turns the query's error
   and data into one `computed` union (loading, failed or loaded) and the
   template switches on it, so the type check sees that loaded data is there.
@@ -63,16 +59,18 @@ sees, so the same failure reads the same way on every screen.
     shapes, not trusted.
 - `errorMessage(error)` gives the message. It switches over the documented
   error codes, so a code the backend adds fails the type check and
-  `switch-exhaustiveness-check` until it has a message. A list of the
-  `LibraryUnavailable` codes, checked with `satisfies`, fails the same way.
+  `switch-exhaustiveness-check` until it has a message. The list of the
+  codes whose body holds only a message, which `documentedBody` checks a
+  response against, fails the same way (`satisfies`).
 - Each message says what is wrong and, where the owner can act, what to do.
   Where the server's message adds details the owner needs, such as which
   columns differ or a backup's file name, it follows as "Details: …". The
   server's messages never include a host path ([beets.md](beets.md#api-errors)),
   and the frontend's own name only container paths such as `/config`.
-- A page shows a failed query's message in an `Alert` with tone `danger`.
-  A failed mutation's message goes the same way, beside the control that
-  sent it.
+- A page shows a failed query's message in an `Alert` with tone `danger`,
+  and a failed mutation's beside the control that sent it: a convention,
+  checked in review. The server's version in the header is the exception:
+  it shows the message in its own muted text, so the page below carries on.
 - **An error with an action.** Where the owner can fix an error from the
   page, the page tells its code apart with `errorCode(error)` and shows
   the action in place of the message. Only `library_not_found` has one:
