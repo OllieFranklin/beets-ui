@@ -80,7 +80,7 @@ reads it, with Beets' defaults, then `backend/src/beets_ui/library/beets.yaml`
 MusicBrainz server, if `BEETS_UI_MUSICBRAINZ_URL` names one. What the file
 holds, and why each value is forced, is in the comments of `beets.yaml` and
 `config.py`. Each story that adds a Beets feature or plugin adds its
-settings to `beets.yaml`. `beets.yaml` has no `paths:` section, so Beets'
+settings to `beets.yaml`, a convention checked in review. `beets.yaml` has no `paths:` section, so Beets'
 default path formats apply.
 
 **The MusicBrainz server** is the only Beets setting that comes from the
@@ -274,4 +274,4 @@ Consequences and limitations:
 - The boundary test reads `import` statements. It does not see
   `importlib.import_module` or `__import__` with a string.
 - Only `musicbrainz` is loaded. Each plugin story checks its plugin against
-  these rules.
+  these rules, a convention checked in review.

@@ -8,14 +8,15 @@ Everything that comes from the API goes through TanStack Query
 (`@tanstack/vue-query`). It keeps each response, knows when it is loading or
 has failed, and shares one request between the components that need it.
 
-- **One composable per endpoint,** in `src/queries/`: `useTracks()` for
-  `GET /api/tracks`, `useHealth()` for `GET /api/health`, `useInbox()` for
-  `GET /api/inbox`. Each owns its query
-  key, which nothing outside its file uses, and returns `useQuery`'s
-  result.
+Lint keeps API calls in `src/queries/` (below). How code there and in pages
+uses them is convention, checked in review:
+
+- **One composable per endpoint,** in `src/queries/`, named after it, such
+  as `useTracks()` for `GET /api/tracks`. Each owns its query key, which
+  nothing outside its file uses, and returns `useQuery`'s result.
 - **One mutation per endpoint that changes something,** also in
-  `src/queries/`: `useCreateLibrary()` for `POST /api/library`,
-  `useStartImport()` for `POST /api/import`. It returns
+  `src/queries/`, such as `useCreateLibrary()` for `POST /api/library`. It
+  returns
   `useMutation`'s result, and refetches what the change affects through a
   function the query's own file exports (`refetchTracks`), so the key stays
   private to that file. Its `onSuccess` returns that refetch, so the
@@ -23,7 +24,7 @@ has failed, and shares one request between the components that need it.
   the old state with the action done. A mutation that changes nothing
   loaded refetches nothing: starting an import changes the library only
   once an album is saved.
-- **Nothing else calls the API.** Outside `src/queries/` and `src/api/` (the
+- **Nothing else calls the API,** which is enforced. Outside `src/queries/` and `src/api/` (the
   client itself), lint reports an import of the API client or of
   `openapi-fetch` (`no-restricted-imports`), and any use of `fetch`
   (`no-restricted-globals`, and `no-restricted-properties` for
@@ -66,9 +67,10 @@ sees, so the same failure reads the same way on every screen.
   columns differ or a backup's file name, it follows as "Details: …". The
   server's messages never include a host path ([beets.md](beets.md#api-errors)),
   and the frontend's own name only container paths such as `/config`.
-- A page shows a failed query's message in an `Alert` with tone `danger`.
-  A failed mutation's message goes the same way, beside the control that
-  sent it.
+- A page shows a failed query's message in an `Alert` with tone `danger`,
+  and a failed mutation's beside the control that sent it: a convention,
+  checked in review. The server's version in the header is the exception:
+  it shows the message in its own muted text, so the page below carries on.
 - **An error with an action.** Where the owner can fix an error from the
   page, the page tells its code apart with `errorCode(error)` and shows
   the action in place of the message. Only `library_not_found` has one:

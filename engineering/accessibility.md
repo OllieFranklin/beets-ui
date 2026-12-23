@@ -24,9 +24,11 @@ common mistakes before review (constitution §4, §8).
 - **Parts with keyboard behaviour come from Reka UI,** inside the kit, such
   as the tree ([frontend.md](frontend.md#trees)), rather than being written
   by hand.
-- **Component tests find elements by role** (`[role=alert]`, `button`), and
-  the end-to-end tests by role and accessible name, so a role or name that
-  changes fails a test.
+- **Tests find elements as a user does,** so a role or name that changes
+  fails a test. The end-to-end tests use roles and accessible names, which
+  `playwright/no-raw-locators` enforces. Component tests do too
+  (`[role=alert]`, `button`), by convention; `data-testid` marks only a
+  value with no role or name of its own, such as the version number.
 
 Limitations:
 
