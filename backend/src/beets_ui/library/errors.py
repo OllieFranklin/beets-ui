@@ -172,8 +172,10 @@ class MusicDirNotEmptyError(LibraryCreationRefusedError):
     def __init__(self, music_dir: Path) -> None:
         super().__init__(
             music_dir,
-            "The music directory already holds files, so this isn't a new install: the "
-            + "config directory may be mounted in the wrong place.",
+            (
+                "The music directory already holds files, so this isn't a new install: the "
+                "config directory may be mounted in the wrong place."
+            ),
         )
 
 

@@ -103,8 +103,10 @@ def test_a_music_dir_holding_a_file_is_refused(areas: Areas, music_file: str) ->
     assert response.status_code == 409
     assert response.json() == {
         "error": "music_dir_not_empty",
-        "message": "The music directory already holds files, so this isn't a new install: "
-        + "the config directory may be mounted in the wrong place.",
+        "message": (
+            "The music directory already holds files, so this isn't a new install: "
+            "the config directory may be mounted in the wrong place."
+        ),
     }
     assert files(areas.config) == {}
     assert files(areas.music) == before
