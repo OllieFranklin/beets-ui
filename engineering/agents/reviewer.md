@@ -88,7 +88,16 @@ The verdict follows from the findings:
    [living documentation policy](../agent-instructions.md#living-documentation):
    duplicated engineering knowledge, documentation that contradicts the
    implementation or policy, documentation the change has made obsolete, and a
-   new document that should have been part of an existing one.
+   new document that should have been part of an existing one. A list or
+   table the PR adds to a document that copies what code or config lists
+   (members, values, steps) is a blocking finding, unless a check keeps it
+   in step. Check that the worker ran `doc-refs.ts` and searched the
+   documents for the terms of each behaviour the PR alters, as the PR
+   description must say. Run it yourself from your own folder with the
+   PR's head: `node engineering/agents/doc-refs.ts origin/main <head>`.
+   For a story, check that its design note in `docs/design/` no longer
+   describes what the PR built as still to come, and that `ROADMAP.md` no
+   longer lists the story, or its theme once no story is left.
    Flag the opposite too, by the
    [splitting rule](../agent-instructions.md#when-to-split-a-document): a
    document grown beyond what its "Read when" entry in the

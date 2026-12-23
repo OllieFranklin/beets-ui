@@ -16,12 +16,21 @@ before adding a document. It is the one policy for engineering documentation.
 - **Git history and pull requests are the historical record.** Leave out how
   we got here unless it explains why the current rule exists.
 - **One authoritative source per piece of knowledge.** Other documents link to
-  it instead of repeating it. A short summary in `AGENTS.md` that links to the
-  full rule is allowed, because the entry point must stay self-sufficient for
-  safety rules.
-- **Prefer executable configuration and code over prose** that duplicates
-  them. If a comment next to a setting explains it, link to the file rather
-  than restating the setting.
+  it instead of repeating it. The [index](README.md) names the home of each
+  fact that more than one document needs. A short summary in `AGENTS.md`
+  that links to the full rule is allowed, because the entry point must stay
+  self-sufficient for safety rules.
+- **Never list in a document what a file already lists:** its members, its
+  values or its steps. Name the file, and say only what the code cannot:
+  purpose, rationale, constraints and the options rejected. A copy is right
+  the day it is written and drifts at the next change, and nothing tells
+  the writer who changes the file that the copy exists. Two lists this rule
+  removed: `beets.md` copied the adapter's `__all__` and had missed five
+  names, and `README.md` listed the steps of `just verify` and left out
+  `test-image`. Where a comment next to a setting explains it, link to the
+  file and keep the comment. The exceptions are lists a check keeps in step
+  with the code ([the drift check](#the-checks)), such as the module table
+  in [backend.md](backend.md). Review applies this rule; nothing else does.
 - **Add a document only when it clearly helps** discoverability or separation
   of concerns. Otherwise extend the existing document for that subject. A
   section with a read trigger of its own clearly helps; see
@@ -79,7 +88,7 @@ subject.
 
 Agents extend whatever document they find, so check this when you add to a
 document, not only when you create one. The line limit in
-[the check](#the-check) catches a document that grew without anyone asking
+[the check](#the-checks) catches a document that grew without anyone asking
 the question.
 
 ## Linked files
@@ -107,7 +116,7 @@ time. Write scripts in TypeScript, run by Node directly
 built-in modules. `engineering/tsconfig.json` type-checks them. Running them
 relies on Node's type stripping, which needs Node 23.6 or later.
 
-## The check
+## The checks
 
 `just check` runs `node engineering/agents/check-agent-docs.ts`. It fails when
 
@@ -143,6 +152,31 @@ Limitations, which review has to cover:
   written as plain text, for example in comments in configuration files.
 - It cannot tell whether a document is duplicated, contradicts the
   implementation or is obsolete.
+
+### Leads, not a check
+
+A document goes stale when a change removes or renames what it mentions,
+and the writer of that change has no reason to open it.
+`node engineering/agents/doc-refs.ts <base> [<head>]` lists what the commits
+from `<base>` to `<head>` remove or rename, and prints the Markdown lines
+that still mention each. The worker runs it before opening a PR, and the
+reviewer checks its leads ([worker.md](agents/worker.md)). It lists:
+
+- deleted or renamed files, and folders left empty;
+- Python functions, classes, module-level names and model fields, and
+  TypeScript functions and exports, that no file other than Markdown
+  mentions any more;
+- names in capitals, such as environment variables and constants, that no
+  file other than Markdown mentions any more;
+- `just` recipes that are gone.
+
+It is not a gate, because most of what it prints is right: a document may
+mention a name in its history, or a word that happens to match. Each line is
+read and fixed or left by the writer, and review checks the choice.
+
+It does not see a behaviour that changes without a name changing, such as a
+step that now runs one album at a time. The worker searches the documents
+for the terms of such a change by hand, which is a convention.
 
 ## Sources
 
