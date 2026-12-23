@@ -19,6 +19,7 @@ from pydantic import TypeAdapter
 
 from beets_ui.app import create_app
 from beets_ui.library import backup, importer, relative_report, saving
+from beets_ui.library.sqlite import read_only_connection
 from beets_ui.locations import IMPORT_RECORD, Locations
 from beets_ui.models.imports import (
     ImportedAlbum,
@@ -607,7 +608,7 @@ def _cleanup_backups(areas: Areas) -> list[Path]:
 
 
 def _album_count(database: Path) -> int:
-    with closing(sqlite3.connect(f"{database.absolute().as_uri()}?mode=ro", uri=True)) as conn:
+    with read_only_connection(database) as conn:
         [(count,)] = TypeAdapter(list[tuple[int]]).validate_python(
             conn.execute("SELECT count(*) FROM albums").fetchall()
         )

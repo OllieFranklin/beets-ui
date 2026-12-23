@@ -27,16 +27,17 @@ from beets_ui.library.errors import (
     LibrarySchemaMismatchError,
     LibraryUnreadableError,
 )
+from beets_ui.library.sqlite import FileMode, database_uri
 
 configure()
 
 BEETS_VERSION: str = beets.__version__
 """The pinned Beets version, which names migration backups."""
 
-type OpenMode = Literal["ro", "rw", "rwc", "memory"]
-"""SQLite's open modes: read-only, read-write, and read-write creating a
-missing file, which only building a new library does. ``"memory"`` opens a
-new in-memory database, whatever the path.
+type OpenMode = FileMode | Literal["memory"]
+"""SQLite's open modes (``sqlite.py``). Only building a new library creates a
+missing file (``"rwc"``). ``"memory"`` opens a new in-memory database,
+whatever the path.
 """
 
 
@@ -87,7 +88,7 @@ class ScopedBeetsLibrary(Library):
             conn = sqlite3.connect(":memory:", check_same_thread=False)
         else:
             conn = sqlite3.connect(
-                f"{Path(self.path).absolute().as_uri()}?mode={self._mode}",
+                database_uri(Path(self.path), self._mode),
                 uri=True,
                 check_same_thread=False,
             )

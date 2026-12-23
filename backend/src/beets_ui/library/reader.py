@@ -1,52 +1,16 @@
 """Open a Beets library without changing it, and read its tracks through Beets."""
 
 from contextlib import contextmanager
-from typing import Annotated, ClassVar
 lazy from collections.abc import Callable, Generator, Iterable
 lazy from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import ValidationError
 
 from beets_ui.library.beets_db import ScopedBeetsLibrary
-from beets_ui.library.errors import InvalidTrackError, LibrarySchemaMismatchError
-from beets_ui.library.schema import pending_changes
+from beets_ui.library.errors import InvalidTrackError
+from beets_ui.library.fields import ItemId, TrackFields
+from beets_ui.library.schema import require_current
 from beets_ui.models.tracks import Track
-
-
-class _ItemId(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, from_attributes=True)
-
-    id: int
-
-
-class _BeetsItem(BaseModel):
-    """The fields of a Beets ``Item`` that make up a track, as Beets returns them.
-
-    Beets' loader has already normalised the stored values: NULL, a blob or
-    text in a number column come back as a default or a string (see the
-    trust rules in engineering/beets.md). Validation
-    catches values outside the model, and any change in the types Beets returns.
-    """
-
-    model_config: ClassVar[ConfigDict] = ConfigDict(
-        strict=True, extra="ignore", from_attributes=True
-    )
-
-    id: int
-    title: str
-    artist: str
-    album: str
-    length: Annotated[float, Field(ge=0, allow_inf_nan=False)]
-
-    def to_track(self) -> Track:
-        # Beets stores a missing text field as an empty string.
-        return Track(
-            id=self.id,
-            title=self.title or None,
-            artist=self.artist or None,
-            album=self.album or None,
-            length=self.length,
-        )
 
 
 class Library:
@@ -67,18 +31,26 @@ class Library:
 
 def _to_track(item: object) -> Track:
     try:
-        return _BeetsItem.model_validate(item).to_track()
+        fields = TrackFields.model_validate(item)
     except ValidationError as error:
         first = error.errors()[0]
         location = first["loc"]
         field = str(location[0]) if location else None
         raise InvalidTrackError(_item_id(item), field, first["msg"]) from error
+    # Beets stores a missing text field as an empty string.
+    return Track(
+        id=fields.id,
+        title=fields.title or None,
+        artist=fields.artist or None,
+        album=fields.album or None,
+        length=fields.length,
+    )
 
 
 def _item_id(item: object) -> int | None:
     """The item's id, or None if the id is itself invalid."""
     try:
-        return _ItemId.model_validate(item).id
+        return ItemId.model_validate(item).id
     except ValidationError:
         return None
 
@@ -97,9 +69,7 @@ def open_library(path: Path) -> Generator[Library]:
     """
     # Checked before Beets sees the file, so Beets' schema setup and data
     # migrations never start.
-    changes = pending_changes(path)
-    if changes:
-        raise LibrarySchemaMismatchError(path, changes)
+    require_current(path)
 
     beets_library = ScopedBeetsLibrary(path, mode="ro")
     try:

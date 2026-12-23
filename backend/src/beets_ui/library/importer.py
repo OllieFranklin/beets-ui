@@ -17,13 +17,12 @@ from beets_ui.library.config import load_plugins
 from beets_ui.library.errors import (
     ImportCleanupPendingError,
     ImportRunningError,
-    LibrarySchemaMismatchError,
     NotWaitingError,
 )
 from beets_ui.library.import_run import ImportRun
 from beets_ui.library.inbox import resolve_folder
 from beets_ui.library.saving import has_record
-from beets_ui.library.schema import pending_changes
+from beets_ui.library.schema import require_current
 from beets_ui.library.session import run_import
 from beets_ui.models.imports import Answer, ImportInterrupted, ImportRunning, ImportStatus
 lazy from beets_ui.models.imports import InterruptedAlbum
@@ -75,11 +74,7 @@ class Importer:
             if has_record(record):
                 raise ImportCleanupPendingError
             source = resolve_folder(inbox_dir, folder)
-            # Checked before Beets opens the library for writing, because
-            # Beets would migrate it on opening. Only startup migrates.
-            changes = pending_changes(library)
-            if changes:
-                raise LibrarySchemaMismatchError(library, changes)
+            require_current(library)
             load_plugins()
             beets_library = ScopedBeetsLibrary(library, mode="rw", music_dir=music_dir)
             run = ImportRun(inbox=inbox_dir.resolve(), folder=folder, numbers=self._numbers)

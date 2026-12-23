@@ -12,15 +12,15 @@ import sqlite3
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import ValidationError
 
 from beets_ui.library.backup import BackupFailedError, backup_library
 from beets_ui.library.beets_db import ScopedBeetsLibrary
 from beets_ui.library.errors import LibraryError, LibraryNotFoundError
+from beets_ui.library.fields import AlbumArt, ItemAlbum, ItemPath
 from beets_ui.library.paths import relative_report
-from beets_ui.library.reasons import os_reason
+from beets_ui.library.reasons import exception_reason
 from beets_ui.library.saving import SavingRecord, new_record_path
 from beets_ui.library.schema import pending_changes
 from beets_ui.models.imports import InterruptedAlbum
@@ -65,27 +65,26 @@ def clean_up_interrupted(
         return _clean_up(
             saved, record=record, library=library, music_dir=music_dir, inbox_dir=inbox_dir
         )
-    except _CleanupError as error:
-        logger.exception("The half-imported album in %s was not cleaned up", saved.folders)
-        return _failed(saved, str(error))
-    except BackupFailedError as error:
-        logger.exception("The half-imported album in %s was not cleaned up", saved.folders)
-        return _failed(saved, f"the library could not be backed up: {error.reason}")
-    except LibraryError as error:
-        logger.exception("The half-imported album in %s was not cleaned up", saved.folders)
-        return _failed(saved, f"the library could not be opened: {type(error).__name__}")
-    except sqlite3.Error as error:
-        # SQLite's messages name no path.
-        logger.exception("The half-imported album in %s was not cleaned up", saved.folders)
-        return _failed(saved, f"the library could not be changed: {error}")
-    except OSError as error:
-        logger.exception("The half-imported album in %s was not cleaned up", saved.folders)
-        return _failed(saved, f"{type(error).__name__}: {os_reason(error)}")
     except Exception as error:
-        # Beets' code is not beets-ui's, and may raise anything. Its message
-        # may name a host path, so only the type is reported.
+        # Beets' code is not beets-ui's, and may raise anything.
         logger.exception("The half-imported album in %s was not cleaned up", saved.folders)
-        return _failed(saved, type(error).__name__)
+        return _failed(saved, _failure_reason(error))
+
+
+def _failure_reason(error: Exception) -> str:
+    """Why a cleanup failed, without a host path."""
+    match error:
+        case _CleanupError():
+            return str(error)
+        case BackupFailedError():
+            return f"the library could not be backed up: {error.reason}"
+        case LibraryError():
+            return f"the library could not be opened: {type(error).__name__}"
+        case sqlite3.Error():
+            # SQLite's messages name no path.
+            return f"the library could not be changed: {error}"
+        case _:
+            return exception_reason(error)
 
 
 def _set_aside(record: Path) -> InterruptedAlbum:
@@ -172,25 +171,6 @@ def _clean_up(
     )
 
 
-class _AlbumFields(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, from_attributes=True)
-
-    id: int
-    artpath: bytes | None
-
-
-class _ItemAlbum(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, from_attributes=True)
-
-    album_id: int | None
-
-
-class _ItemPath(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, from_attributes=True)
-
-    path: bytes
-
-
 def _remove_album(
     saved: SavingRecord, library: Path, music_dir: Path, inbox_dir: Path | None
 ) -> tuple[list[Path], list[str]]:
@@ -211,12 +191,12 @@ def _remove_album(
             files = [copy.destination for copy in saved.copies]
             uncopied_folders: list[Path] = []
             if album is not None:
-                artpath = _AlbumFields.model_validate(album).artpath
+                artpath = AlbumArt.model_validate(album).artpath
                 if artpath:
                     files.append(artpath)
                 copied = {path for copy in saved.copies for path in (copy.source, copy.destination)}
                 for item in album.items():
-                    if _ItemPath.model_validate(item).path not in copied:
+                    if ItemPath.model_validate(item).path not in copied:
                         uncopied_folders.append(_path(item.destination()).parent)
             referenced = _referenced(beets_library, saved.album_id)
             deleted = _delete_files(files, music=music, inbox=inbox_dir, referenced=referenced)
@@ -239,12 +219,12 @@ def _remove_album(
 def _referenced(beets_library: ScopedBeetsLibrary, album_id: int | None) -> set[Path]:
     """Every file a track or the art of an album other than ``album_id`` points at."""
     referenced = {
-        _path(_ItemPath.model_validate(item).path)
+        _path(ItemPath.model_validate(item).path)
         for item in beets_library.items()
-        if _ItemAlbum.model_validate(item).album_id != album_id
+        if ItemAlbum.model_validate(item).album_id != album_id
     }
     for other in beets_library.albums():
-        fields = _AlbumFields.model_validate(other)
+        fields = AlbumArt.model_validate(other)
         if fields.id != album_id and fields.artpath:
             referenced.add(_path(fields.artpath))
     return referenced

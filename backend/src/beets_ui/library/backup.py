@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 lazy from pathlib import Path
 
 from beets_ui.library.reasons import os_reason
+from beets_ui.library.sqlite import read_only_connection
 
 
 def backup_name(database: Path, now: datetime, purpose: str, attempt: int = 0) -> str:
@@ -45,10 +46,9 @@ def backup_library(path: Path, purpose: str) -> Path:
     :class:`BackupFailedError`.
     """
     destination = _create(path, datetime.now(UTC), purpose)
-    source_uri = f"{path.absolute().as_uri()}?mode=ro"
     try:
         with (
-            closing(sqlite3.connect(source_uri, uri=True)) as source,
+            read_only_connection(path) as source,
             closing(sqlite3.connect(destination)) as target,
         ):
             source.backup(target)

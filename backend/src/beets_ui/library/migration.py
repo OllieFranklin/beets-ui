@@ -6,7 +6,6 @@ The only code that lets Beets change an existing library's schema. Reading
 
 import os
 import sqlite3
-from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +22,7 @@ from beets_ui.library.errors import (
     LibraryUnreadableError,
 )
 from beets_ui.library.schema import pending_changes, unrecorded_migration
+from beets_ui.library.sqlite import read_only_connection
 
 RELATIVE_PATH_MIGRATION = "relative_path"
 """Beets' data migration that makes stored paths relative to the music folder.
@@ -134,9 +134,8 @@ def _unsupported(path: Path, changes: list[str]) -> list[str]:
     if not pending:
         return []
     reasons: list[str] = []
-    uri = f"{path.absolute().as_uri()}?mode=ro"
     try:
-        with closing(sqlite3.connect(uri, uri=True)) as conn:
+        with read_only_connection(path) as conn:
             for table, column, query in pending:
                 cursor = conn.cursor()
                 cursor.row_factory = None

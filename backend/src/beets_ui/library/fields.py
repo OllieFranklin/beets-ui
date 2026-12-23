@@ -5,7 +5,7 @@ needs (``from_attributes``) and validates them strictly, so no unchecked
 value leaves the adapter. See engineering/beets.md.
 """
 
-from typing import ClassVar
+from typing import Annotated, ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -14,10 +14,35 @@ class _Fields(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, from_attributes=True)
 
 
+class ItemId(_Fields):
+    id: int
+
+
+class TrackFields(ItemId):
+    """The fields of a Beets ``Item`` that make up a track, as Beets returns them.
+
+    Beets' loader has already normalised the stored values: NULL, a blob or
+    text in a number column come back as a default or a string (see the
+    trust rules in engineering/beets.md). Validation catches values outside
+    the model, and any change in the types Beets returns.
+    """
+
+    title: str
+    artist: str
+    album: str
+    length: Annotated[float, Field(ge=0, allow_inf_nan=False)]
+
+
 class ItemPath(_Fields):
     """A Beets ``Item``'s path, as Beets stores it."""
 
     path: bytes
+
+
+class ItemAlbum(_Fields):
+    """The album a Beets ``Item`` belongs to, if any."""
+
+    album_id: int | None
 
 
 class AlbumId(_Fields):
@@ -29,6 +54,12 @@ class AlbumNames(AlbumId):
 
     albumartist: str
     album: str
+
+
+class AlbumArt(AlbumId):
+    """A Beets ``Album``'s id and art file, as Beets stores it."""
+
+    artpath: bytes | None
 
 
 class AlbumInfo(_Fields):
