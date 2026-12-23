@@ -3,6 +3,7 @@ import { formatCount } from "../format";
 import type { AlbumResult } from "../queries/imports";
 import LeftOutFiles from "./LeftOutFiles.vue";
 import Badge from "./ui/Badge.vue";
+import type { BadgeTone } from "./ui/badge";
 import Stack from "./ui/Stack.vue";
 import Text from "./ui/Text.vue";
 
@@ -10,8 +11,7 @@ import Text from "./ui/Text.vue";
 // happened to each, as a badge and in a line, and the files it left out.
 const { albums } = defineProps<{ albums: AlbumResult[] }>();
 
-type Tone = "neutral" | "success" | "warning" | "danger";
-type Outcome = { badge: string; tone: Tone; detail: string };
+type Outcome = { badge: string; tone: BadgeTone; detail: string };
 
 function outcome(album: AlbumResult): Outcome {
   switch (album.result) {
