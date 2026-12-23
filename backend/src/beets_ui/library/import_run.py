@@ -16,10 +16,9 @@ from beets_ui.library.import_errors import (
     NotWaitingError,
 )
 from beets_ui.library.paths import relative_report
+from beets_ui.models.import_requests import Answer, ApplyAnswer, StopAnswer
 from beets_ui.models.imports import (
     AlbumQuestion,
-    Answer,
-    ApplyAnswer,
     Candidate,
     FinishedAlbum,
     ImportFailed,
@@ -30,7 +29,6 @@ from beets_ui.models.imports import (
     ImportWaiting,
     InterruptedAlbum,
     LeftOutFile,
-    StopAnswer,
 )
 
 

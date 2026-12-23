@@ -26,7 +26,8 @@ from beets_ui.library.fields import AlbumInfo, Distance
 from beets_ui.library.inbox import read_tasks
 from beets_ui.library.reasons import exception_reason
 from beets_ui.library.recovery import clean_up_interrupted
-from beets_ui.models.imports import ApplyAnswer, AsIsAnswer, Candidate, SkipAnswer, StopAnswer
+from beets_ui.models.import_requests import ApplyAnswer, AsIsAnswer, SkipAnswer, StopAnswer
+from beets_ui.models.imports import Candidate
 lazy from beets_ui.library.import_run import ImportRun
 
 logger = logging.getLogger(__name__)

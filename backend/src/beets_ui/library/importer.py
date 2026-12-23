@@ -23,7 +23,8 @@ from beets_ui.library.inbox import resolve_folder
 from beets_ui.library.saving import has_record
 from beets_ui.library.schema import require_current
 from beets_ui.library.session import run_import
-from beets_ui.models.imports import Answer, ImportInterrupted, ImportRunning, ImportStatus
+from beets_ui.models.imports import ImportInterrupted, ImportRunning, ImportStatus
+lazy from beets_ui.models.import_requests import Answer
 lazy from beets_ui.models.imports import InterruptedAlbum
 
 logger = logging.getLogger(__name__)

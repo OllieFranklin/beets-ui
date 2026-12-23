@@ -5,7 +5,8 @@ from fastapi import APIRouter, status
 from beets_ui.api.errors import error_responses
 from beets_ui.models.errors import AnswerRefused, ImportRefused, ImportUnavailable
 lazy from beets_ui.api.context import AppContext
-lazy from beets_ui.models.imports import Answer, ImportRequest, ImportRunning, ImportStatus
+lazy from beets_ui.models.import_requests import Answer, ImportRequest
+lazy from beets_ui.models.imports import ImportRunning, ImportStatus
 
 
 def router(context: AppContext) -> APIRouter:

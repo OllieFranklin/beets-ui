@@ -19,6 +19,7 @@ Paths are relative to `backend/src/beets_ui/`.
 | Whether a data area can be used, raised as `AreaUnavailableError`                     | `areas.py`                                                              |
 | Exporting and checking `openapi.json`                                                 | `openapi.py`                                                            |
 | Every request and response body in `openapi.json`, one module per area of the API     | `models/health.py`, `tracks.py`, `imports.py`, `inbox.py`, `library.py` |
+| What a client sends to `/api/import`: the folder, and the answers                     | `models/import_requests.py`                                             |
 | Every error body, and the error codes each can carry                                  | `models/errors.py`                                                      |
 | The strict base of the API's models                                                   | `models/base.py`                                                        |
 | Routes, one `APIRouter` per area of the API                                           | `api/health.py`, `tracks.py`, `imports.py`, `inbox.py`, `library.py`    |
