@@ -17,8 +17,10 @@ holds how it changed.
 - **Ideas go under [Ideas](#ideas)**, one line each, not as placeholder
   issues.
 - **A planning decision changes this file in a PR**, together with any design
-  note it affects. When a theme is finished, it is removed from here, and how
-  the feature works is described in [engineering/](engineering/README.md).
+  note it affects.
+- **Only work still to come is listed.** A finished story is removed from
+  here, and so is a finished theme. How the feature works is described in
+  [engineering/](engineering/README.md).
 
 Sizes are rough counts of stories (one story is one PR). They will change as
 each story teaches us more.
@@ -30,10 +32,9 @@ each story teaches us more.
 The building blocks every screen uses: a closed set of design tokens, a kit
 of components that pages are built from, and lint rules that reject anything
 outside them, so that screens written by different agents stay consistent.
-The kit, its tokens and lint rules, routing and the kit page's screenshot
-tests (#38) are done and described in
-[engineering/frontend.md](engineering/frontend.md). The rest of the stack and
-of the kit is in [docs/design/frontend.md](docs/design/frontend.md).
+What is built is in [engineering/frontend.md](engineering/frontend.md), and
+the rest of the stack and of the kit is in
+[docs/design/frontend.md](docs/design/frontend.md).
 
 One story left, independent of the import stories:
 
@@ -49,29 +50,19 @@ release it is, then add it to the library, and then review every tag, fix
 anything, and keep or remove it. The flow, what happens underneath and the
 decisions are in [docs/design/import.md](docs/design/import.md).
 
-Roughly 20 stories, in this order. The first three were API only. From here
-on, each story is a vertical slice, its API and its screen together, so it can
-be tried in the browser. Stories that bring the screens up to what the API
-already does come first. Every screen builds on the
-[frontend foundation](#frontend-foundation), so these wait for #39.
+Roughly 18 stories, in this order. Each is a vertical slice, its API and its
+screen together, so it can be tried in the browser. Stories that bring the
+screens up to what the API already does
+([importing.md](engineering/importing.md)) come first. Every screen builds on
+the [frontend foundation](#frontend-foundation), so these wait for #39.
 
-1. **Core import (3, done):**
-   - #30 (done): import a folder with its own tags, through the API. The
-     write path, one import at a time. It also brought the fixed Beets config
-     and generated audio files for tests.
-   - #31 (done): clean up an album left half-imported, at startup after a
-     restart, or at once when an import fails. It also made the import run
-     one album at a time through Beets' pipeline.
-   - #32 (done): autotagging with decisions (add to library, skip, own tags,
-     stop), with a fake metadata source for tests. It proved the pause
-     mechanism.
-2. **The first screens (2),** one after the other:
+1. **The first screens (2),** one after the other:
    - #48: the inbox as albums, using Beets' own grouping, at `/inbox`, and
      importing a folder from it. Comes after #39.
    - #49: the import page at `/import`: follow an import and answer each
      album with what the API already offers. Frontend only. Comes after #48,
      so an import can be started from the browser.
-3. **Choosing the release (4).** The first three each add to the import page,
+2. **Choosing the release (4).** The first three each add to the import page,
    so they come after #49, and can run alongside each other:
    - #50: match detail: what the release sets, the file-to-track mapping and
      the score explanation.
@@ -79,27 +70,25 @@ already does come first. Every screen builds on the
      rescan.
    - #52: duplicates, decided before adding: replace or keep both.
    - editing the files' own tags before adding them
-4. **Running it on a real library (2).** Neither blocks the stories above,
-   which test against built and seeded libraries, but both block importing
+3. **Running it on a real library (1).** It doesn't block the stories above,
+   which test against built and seeded libraries, but it blocks importing
    into the owner's own folders:
-   - #40 (done): running as the operator's user, chosen with `PUID` and
-     `PGID`, so the app can write to host folders it doesn't own.
    - #41: creating a library on a new install, from the library screen. When
      there is no library, the screen offers to create one. It is refused if
      the music folder already holds music, so a mistyped config mount still
      can't look like an empty library ("Nothing is created" in
      [data-locations.md](engineering/data-locations.md)). It comes after #39,
      which builds the library screen.
-5. **Choosing several albums (1):**
+4. **Choosing several albums (1):**
    - importing several albums in one import, chosen one by one in the inbox,
      including dropping albums you didn't choose
-6. **Review and progress (5):**
+5. **Review and progress (5):**
    - review after saving, with keep and remove
    - editing any tag in the review, and looking up lyrics and art again
    - holding the next album until the review is finished
    - live progress while saving, and the position in a several-album import
    - the end of an import, with importing again
-7. **Plugins (5):**
+6. **Plugins (5):**
    - running plugins safely, plus `fromfilename`, `zero`, `scrub` and
      `titlecase`
    - `fetchart` and `embedart`
@@ -107,8 +96,8 @@ already does come first. Every screen builds on the
    - `chroma`
    - `autobpm`, if it can be installed on Python 3.15
 
-Open questions are listed in the design note. The pause mechanism works (#32);
-running lookups ahead while you decide is still open (question 1).
+Open questions are listed in the design note. The main one still open is
+whether lookups can run ahead while you decide (question 1).
 
 ## Next
 
