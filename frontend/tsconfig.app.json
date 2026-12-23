@@ -11,7 +11,6 @@
   "include": ["src/**/*.ts", "src/**/*.vue"],
   // Unknown props, events, directives and components in templates, a wrong
   // v-model type, and unknown CSS module classes are type errors.
-  // Rationale: engineering/lint-rules.md.
   "vueCompilerOptions": {
     "strictTemplates": true,
     "strictCssModules": true,

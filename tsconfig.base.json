@@ -1,5 +1,5 @@
 {
-  // Correctness flags shared by every frontend TypeScript project.
+  // Correctness flags shared by every TypeScript project.
   // Rationale: engineering/lint-rules.md.
   "compilerOptions": {
     "strict": true,
