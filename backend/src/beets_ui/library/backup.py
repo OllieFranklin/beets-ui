@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 lazy from pathlib import Path
 
 from beets_ui.library.errors import LibraryBackupError
+from beets_ui.library.reasons import os_reason
 
 
 def backup_name(database: Path, now: datetime, purpose: str, attempt: int = 0) -> str:
@@ -73,8 +74,3 @@ def _remove_partial(backup: Path) -> None:
     """
     with suppress(OSError):
         backup.unlink(missing_ok=True)
-
-
-def os_reason(error: OSError) -> str:
-    """The reason for ``error``, without the path it names."""
-    return error.strerror or type(error).__name__

@@ -22,17 +22,13 @@ lazy from starlette.types import Scope
 from beets_ui.library import (
     BEETS_VERSION,
     AlbumNotCurrentError,
-    Answer,
     CandidateNotFoundError,
     ImportAnswerRefusedError,
     ImportCleanupPendingError,
     Importer,
     ImportFolderNotFoundError,
     ImportRefusedError,
-    ImportRunning,
     ImportRunningError,
-    ImportStatus,
-    InterruptedAlbum,
     InvalidImportFolderError,
     InvalidTrackError,
     LibraryBackupError,
@@ -61,6 +57,7 @@ from beets_ui.locations import (
     Locations,
     path_from_environment,
 )
+from beets_ui.models.imports import Answer, ImportRunning, ImportStatus, InterruptedAlbum
 
 APP_VERSION = version("beets-ui")
 

@@ -65,7 +65,7 @@ def _refuse_full_disk(**event: Unpack[WriteEventArgs]) -> None:
         raise WriteError(event["path"], OSError(errno.ENOSPC, os.strerror(errno.ENOSPC)))
 
 
-# As in beets_ui.library.importer: no function type-checks against
+# As in beets_ui.library.album_task: no function type-checks against
 # ``register_listener``'s overloads in Beets 2.15.
 BeetsPlugin.listeners["write"].append(_refuse_full_disk)
 

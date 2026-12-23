@@ -13,7 +13,7 @@ lazy from pathlib import Path
 import pytest
 lazy from fastapi.testclient import TestClient
 
-from beets_ui.library import (
+from beets_ui.models.imports import (
     AlbumQuestion,
     Candidate,
     ImportedAlbum,

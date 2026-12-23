@@ -1,11 +1,9 @@
 """Clean up an album that an import left half-imported.
 
-Beets adds an album to the library before it copies the album's files, and
-plugins act on the copies after that. Stopped in between, by a restart or a
-failure, the library keeps an album that was only partly saved. While each
-album saves, the importer keeps a record of it (:class:`SavingRecorder`), and
-:func:`clean_up_interrupted` uses it to remove that album and the copies Beets
-made. See engineering/importing.md#interrupted-imports.
+Stopped while an album saves, by a restart or a failure, the library keeps
+an album that was only partly saved. :func:`clean_up_interrupted` uses the
+record of it (``saving.py``) to remove that album and the copies Beets made.
+See engineering/importing.md#interrupted-imports.
 """
 
 import logging
@@ -14,11 +12,11 @@ import sqlite3
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import ClassVar, Literal
+from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
-from beets_ui.library.backup import backup_library, os_reason
+from beets_ui.library.backup import backup_library
 from beets_ui.library.beets_db import ScopedBeetsLibrary
 from beets_ui.library.errors import (
     LibraryBackupError,
@@ -26,130 +24,15 @@ from beets_ui.library.errors import (
     LibraryNotFoundError,
 )
 from beets_ui.library.paths import relative_report
+from beets_ui.library.reasons import os_reason
+from beets_ui.library.saving import SavingRecord, new_record_path
 from beets_ui.library.schema import pending_changes
+from beets_ui.models.imports import InterruptedAlbum
 
 logger = logging.getLogger(__name__)
 
 BACKUP_PURPOSE = "before-import-cleanup"
 """Names the backup taken before a cleanup."""
-
-
-class _Model(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, extra="forbid", frozen=True)
-
-
-class InterruptedAlbum(_Model):
-    """An album that an import left half-imported, and its cleanup.
-
-    It was removed from the library with the copies Beets reported, unless
-    the cleanup failed. Then nothing is imported until a restart cleans it up.
-    """
-
-    folders: list[str] = Field(
-        description="Its folders in the inbox, relative to it, with forward slashes: "
-        + "import them again. Empty if the record of the album could not be read."
-    )
-    album_artist: str | None = Field(description="Null if Beets had not added it yet.")
-    album: str | None = Field(description="Null if Beets had not added it yet.")
-    cleanup: Literal["done", "failed"]
-    message: str | None = Field(description="Why the cleanup failed. Null when it is done.")
-    leftover_folders: list[str] = Field(
-        description="Folders in the music area, relative to it, with forward slashes, that "
-        + "may hold a copy cut off half-way. They were left as they are."
-    )
-
-
-class _RecordModel(BaseModel):
-    # Paths are stored as their bytes, in base64: a name may not be valid UTF-8.
-    model_config: ClassVar[ConfigDict] = ConfigDict(
-        strict=True,
-        extra="forbid",
-        frozen=True,
-        ser_json_bytes="base64",
-        val_json_bytes="base64",
-    )
-
-
-class SavedCopy(_RecordModel):
-    source: bytes
-    destination: bytes
-
-
-class SavingRecord(_RecordModel):
-    """The record of the album being saved, as stored in the record file."""
-
-    folders: list[str]
-    """The album's folders, as the API reports them."""
-    album_id: int | None
-    album_artist: str | None
-    album: str | None
-    copies: list[SavedCopy]
-    """Each copy Beets has finished, in order."""
-    removed_album_ids: list[int]
-    """Albums the duplicate decision removed. None can be yet: duplicates are skipped."""
-
-
-class SavingRecorder:
-    """Keeps the record of the one album being saved, in the file ``path``.
-
-    Each change replaces the file whole (a new file, then a rename), so a
-    process stopped at any point leaves either the old record or the new one.
-    """
-
-    def __init__(self, path: Path, folders: list[str]) -> None:
-        """Write the record of a new album, before Beets adds it.
-
-        Raises :class:`FileExistsError` if a record is already there: it names
-        an album still to be cleaned up, and is never overwritten.
-        """
-        if path.exists():
-            msg = "A record of an album being saved already exists"
-            raise FileExistsError(msg)
-        self._path: Path = path
-        self._record: SavingRecord = SavingRecord(
-            folders=folders,
-            album_id=None,
-            album_artist=None,
-            album=None,
-            copies=[],
-            removed_album_ids=[],
-        )
-        self._write()
-
-    def added(self, album_id: int, album_artist: str, album: str) -> None:
-        """Beets added the album to the library (not yet committed)."""
-        self._record = self._record.model_copy(
-            update={"album_id": album_id, "album_artist": album_artist, "album": album}
-        )
-        self._write()
-
-    def copied(self, source: bytes, destination: bytes) -> None:
-        """Beets finished copying ``source`` to ``destination``."""
-        copies = [*self._record.copies, SavedCopy(source=source, destination=destination)]
-        self._record = self._record.model_copy(update={"copies": copies})
-        self._write()
-
-    def finished(self) -> None:
-        """The album has saved: delete the record."""
-        self._path.unlink()
-
-    def _write(self) -> None:
-        new = _new_record_path(self._path)
-        with new.open("wb") as file:
-            _ = file.write(self._record.model_dump_json().encode())
-            file.flush()
-            os.fsync(file.fileno())
-        _ = new.replace(self._path)
-
-
-def _new_record_path(record: Path) -> Path:
-    """Where a record is written before it replaces the old one."""
-    return record.with_name(record.name + ".new")
-
-
-def has_record(record: Path) -> bool:
-    """Whether an album still needs cleaning up."""
-    return record.exists()
 
 
 class _CleanupError(Exception):
@@ -177,7 +60,7 @@ def clean_up_interrupted(
         # A stop while the first record was being written leaves only its
         # new file: nothing had been added yet. It is overwritten anyway.
         with suppress(OSError):
-            _new_record_path(record).unlink(missing_ok=True)
+            new_record_path(record).unlink(missing_ok=True)
         return None
     except OSError, ValidationError:
         logger.exception("The record of an album being saved could not be read")
@@ -268,7 +151,7 @@ def _clean_up(
     backup = backup_library(library, BACKUP_PURPOSE)
     deleted, leftovers = _remove_album(saved, library, music_dir, inbox_dir)
     record.unlink()
-    _new_record_path(record).unlink(missing_ok=True)
+    new_record_path(record).unlink(missing_ok=True)
     logger.warning(
         "Cleaned up the album %s - %s (library album %s), left half-imported from %s: "
         + "removed it from the library and deleted %s files (%s). Import it again from the "

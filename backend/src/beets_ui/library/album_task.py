@@ -1,0 +1,198 @@
+"""An album being imported, as a Beets import task.
+
+It reports its result to the import's :class:`ImportRun`, and keeps a record
+of itself while it saves (``saving.py``), so that an album left
+half-imported can be cleaned up (``recovery.py``).
+"""
+
+import logging
+from contextvars import ContextVar
+from dataclasses import dataclass
+from typing import Unpack, final, override
+lazy from collections.abc import Sequence
+lazy from pathlib import Path
+
+from beets.autotag import AlbumMatch
+from beets.importer import DuplicateAction, ImportSession, ImportTask
+from beets.plugins import BeetsPlugin
+
+# Defined by Beets for type checking only. Annotations are never evaluated.
+lazy from beets.events import ItemPathEventArgs
+lazy from beets.library import Album, Item, Library
+lazy from beets.util import MoveOperation
+
+from beets_ui.library.fields import AlbumId, AlbumNames, ItemPath
+from beets_ui.library.reasons import exception_reason
+from beets_ui.library.saving import SavingRecorder
+from beets_ui.models.imports import (
+    ImportedAlbum,
+    LeftOutFile,
+    NotImportedAlbum,
+    SkippedAlbum,
+    SkippedByAnswer,
+)
+lazy from beets_ui.library.beets_db import ScopedBeetsLibrary
+lazy from beets_ui.library.import_run import ImportRun
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class ImportTarget:
+    """Where an import saves albums."""
+
+    beets_library: ScopedBeetsLibrary
+    """The library, opened for writing, for this import only."""
+    library: Path
+    record: Path
+    music_dir: Path
+    inbox_dir: Path
+
+
+_saving: ContextVar[SavingRecorder | None] = ContextVar("beets_ui_saving", default=None)
+"""The record of the album being saved on this thread, if one is."""
+
+
+def _record_copy(**event: Unpack[ItemPathEventArgs]) -> None:
+    """Beets' ``item_copied`` event: a copy has finished. Every copy belongs to
+    an album being saved, so one that does not is a bug.
+    """
+    recorder = _saving.get()
+    if recorder is None:
+        msg = "Beets copied a file with no album being saved"
+        raise RuntimeError(msg)
+    recorder.copied(event["source"], event["destination"])
+
+
+# Beets sends events only to the listeners in this registry. Plugins add
+# theirs with ``BeetsPlugin.register_listener``, whose overloads Beets 2.15
+# annotates so that no function type-checks against them, so beets-ui adds
+# its own directly. It is a listener, not a plugin: none is ever loaded.
+BeetsPlugin.listeners["item_copied"].append(_record_copy)
+
+
+@final
+class AlbumTask(ImportTask):
+    """An album, as Beets' own reader would create it, that reports its result
+    and keeps a record of itself while it saves.
+    """
+
+    def __init__(
+        self,
+        toppath: bytes,
+        paths: Sequence[bytes],
+        items: Sequence[Item],
+        left_out: Sequence[LeftOutFile],
+        run: ImportRun,
+        target: ImportTarget,
+    ) -> None:
+        super().__init__(toppath, paths, items)
+        self._left_out: tuple[LeftOutFile, ...] = tuple(left_out)
+        self._import_run: ImportRun = run
+        self._target: ImportTarget = target
+        self.lookup_error: str | None = None
+        """Why looking the album up failed, if it did."""
+        self.stopped: bool = False
+        """Whether the album was skipped because the import was stopping."""
+
+    @override
+    def lookup_candidates(self, search_ids: list[str]) -> None:
+        """Beets' lookup, on the lookup stage's thread, unless the import is
+        stopping. A failure is kept for the question rather than failing the
+        import: ``raise_on_error`` (config.py) makes a source raise it.
+        """
+        if self._import_run.is_stopping():
+            self._no_candidates()
+            return
+        try:
+            super().lookup_candidates(search_ids)
+        except Exception as error:
+            # A metadata source is a plugin, and may raise anything. The
+            # message may name a host path; the server log has it.
+            logger.exception("Looking up %s failed", self.paths)
+            self._no_candidates()
+            self.lookup_error = exception_reason(error)
+
+    def _no_candidates(self) -> None:
+        self.candidates = []
+        self.rec = None
+
+    def folders(self) -> list[str]:
+        return [self._import_run.relative(path) for path in self.paths]
+
+    @override
+    def add(self, lib: Library) -> None:
+        """Beets adds the album to the library: saving starts. The record is
+        written first, and names the album before Beets commits it.
+        """
+        recorder = SavingRecorder(self._target.record, self.folders())
+        _ = _saving.set(recorder)
+        with lib.transaction():
+            try:
+                super().add(lib)
+                album = AlbumNames.model_validate(self.album)
+                recorder.added(album.id, album.albumartist, album.album)
+            except BaseException:
+                # Beets commits a transaction even when an exception leaves
+                # it, and its add goes on after inserting the album's row. The
+                # whole add is undone, so the library never holds an album, or
+                # part of one, that the record does not name.
+                self._target.beets_library.sqlite_connection().rollback()
+                raise
+
+    @override
+    def manipulate_files(
+        self,
+        session: ImportSession,
+        operation: MoveOperation | None = None,
+        write: bool = False,
+    ) -> None:
+        """Beets copies the files, stores their paths and runs the
+        ``import_task_files`` handlers. Then the album has saved.
+        """
+        super().manipulate_files(session, operation, write)
+        recorder = _saving.get()
+        if recorder is None:
+            msg = "No record of the album being saved"
+            raise RuntimeError(msg)
+        recorder.finished()
+        _ = _saving.set(None)
+
+    @override
+    def finalize(self, session: ImportSession) -> None:
+        """Beets' last step for the album: report its result."""
+        super().finalize(session)
+        folders = self.folders()
+        left_out = list(self._left_out)
+        if self.duplicate_action is DuplicateAction.SKIP:
+            self._import_run.add_album(
+                SkippedAlbum(result="skipped_duplicate", folders=folders, left_out=left_out)
+            )
+            return
+        if self.skip:
+            self._import_run.add_album(
+                NotImportedAlbum(result="not_imported", folders=folders, left_out=left_out)
+                if self.stopped
+                else SkippedByAnswer(result="skipped", folders=folders, left_out=left_out)
+            )
+            return
+        if isinstance(self.match, AlbumMatch):
+            # Beets imports only the files the release has a track for.
+            left_out.extend(
+                LeftOutFile(
+                    path=self._import_run.relative(ItemPath.model_validate(item).path),
+                    reason="no_track_in_release",
+                )
+                for item in self.match.extra_items
+            )
+        album: Album = self.album
+        self._import_run.add_album(
+            ImportedAlbum(
+                result="imported",
+                folders=folders,
+                tags="candidate" if self.apply else "own",
+                album_id=AlbumId.model_validate(album).id,
+                track_count=len(self.imported_items()),
+                left_out=left_out,
+            )
+        )

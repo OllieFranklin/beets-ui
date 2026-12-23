@@ -17,7 +17,10 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
 
-from beets_ui.library import (
+from beets_ui.library import backup, importer, relative_report, saving
+from beets_ui.locations import IMPORT_RECORD, Locations
+from beets_ui.main import create_app
+from beets_ui.models.imports import (
     ImportedAlbum,
     ImportFailed,
     ImportInterrupted,
@@ -25,13 +28,7 @@ from beets_ui.library import (
     InterruptedAlbum,
     LeftOutFile,
     SkippedAlbum,
-    backup,
-    importer,
-    recovery,
-    report_path,
 )
-from beets_ui.locations import IMPORT_RECORD, Locations
-from beets_ui.main import create_app
 from tests.importing import (
     Areas,
     answer,
@@ -541,7 +538,7 @@ def test_names_that_are_not_utf8_are_reported_escaped(tmp_path: Path) -> None:
     sep = os.fsencode(os.sep)
     path = os.fsencode(inbox) + sep + b"Album" + sep + b"caf\xe9.jpg"
 
-    reported = report_path(path, inbox)
+    reported = relative_report(path, inbox)
 
     assert reported == "Album/caf\\xe9.jpg"
     assert LeftOutFile(path=reported, reason="not_audio").model_dump_json()
@@ -568,21 +565,19 @@ class _Held:
     def __init__(self, monkeypatch: pytest.MonkeyPatch, at: Literal["copied", "finished"]) -> None:
         self.reached: threading.Event = threading.Event()
         self._release: threading.Event = threading.Event()
-        copied = recovery.SavingRecorder.copied
+        copied = saving.SavingRecorder.copied
 
-        def held_copied(
-            recorder: recovery.SavingRecorder, source: bytes, destination: bytes
-        ) -> None:
+        def held_copied(recorder: saving.SavingRecorder, source: bytes, destination: bytes) -> None:
             copied(recorder, source, destination)
             self._hold()
 
-        def held_finished(_recorder: recovery.SavingRecorder) -> None:
+        def held_finished(_recorder: saving.SavingRecorder) -> None:
             self._hold()
 
         if at == "copied":
-            monkeypatch.setattr(recovery.SavingRecorder, "copied", held_copied)
+            monkeypatch.setattr(saving.SavingRecorder, "copied", held_copied)
         else:
-            monkeypatch.setattr(recovery.SavingRecorder, "finished", held_finished)
+            monkeypatch.setattr(saving.SavingRecorder, "finished", held_finished)
 
     def _hold(self) -> None:
         self.reached.set()
@@ -743,7 +738,7 @@ def test_a_record_written_before_beets_added_the_album_removes_nothing(areas: Ar
     the record names no album, or one the library does not have.
     """
     library = tracks(areas.client())
-    recorder = recovery.SavingRecorder(areas.config / _RECORD, [PASTEL_BLUES])
+    recorder = saving.SavingRecorder(areas.config / _RECORD, [PASTEL_BLUES])
     recorder.added(album_id=7, album_artist="Nina Simone", album="Pastel Blues")
 
     with areas.client() as client:
@@ -771,7 +766,7 @@ def test_cleanup_deletes_no_file_outside_the_music_area_or_that_another_album_us
     inbox_before = files(areas.inbox)
     outside = tmp_path / "outside.mp3"
     outside.write_bytes(b"ID3")
-    recorder = recovery.SavingRecorder(areas.config / _RECORD, [DUMMY])
+    recorder = saving.SavingRecorder(areas.config / _RECORD, [DUMMY])
     for path in (
         areas.music / _PASTEL_COPIES[0],
         areas.inbox / PASTEL_BLUES / "01 Be My Husband.flac",
@@ -834,13 +829,13 @@ def test_a_failed_cleanup_keeps_the_record_and_refuses_imports_until_a_restart_s
 def test_an_album_an_import_failure_leaves_half_imported_is_cleaned_up_at_once(
     areas: Areas, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def fail(recorder: recovery.SavingRecorder, source: bytes, destination: bytes) -> None:
+    def fail(recorder: saving.SavingRecorder, source: bytes, destination: bytes) -> None:
         original(recorder, source, destination)
         msg = "copying failed"
         raise RuntimeError(msg)
 
-    original = recovery.SavingRecorder.copied
-    monkeypatch.setattr(recovery.SavingRecorder, "copied", fail)
+    original = saving.SavingRecorder.copied
+    monkeypatch.setattr(saving.SavingRecorder, "copied", fail)
     inbox_before = files(areas.inbox)
     client = areas.client()
 
@@ -917,13 +912,13 @@ class _FrozenClock(datetime):
 def test_cleanups_in_the_same_second_each_take_their_own_backup(
     areas: Areas, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def fail(recorder: recovery.SavingRecorder, source: bytes, destination: bytes) -> None:
+    def fail(recorder: saving.SavingRecorder, source: bytes, destination: bytes) -> None:
         original(recorder, source, destination)
         msg = "copying failed"
         raise RuntimeError(msg)
 
-    original = recovery.SavingRecorder.copied
-    monkeypatch.setattr(recovery.SavingRecorder, "copied", fail)
+    original = saving.SavingRecorder.copied
+    monkeypatch.setattr(saving.SavingRecorder, "copied", fail)
     monkeypatch.setattr(backup, "datetime", _FrozenClock)
     client = areas.client()
 
@@ -966,7 +961,7 @@ def test_a_failure_while_beets_adds_the_album_leaves_no_part_of_it(
         msg = "adding failed"
         raise RuntimeError(msg)
 
-    monkeypatch.setattr(recovery.SavingRecorder, "added", fail)
+    monkeypatch.setattr(saving.SavingRecorder, "added", fail)
     client = areas.client()
 
     status = import_as_is(client, PASTEL_BLUES)
