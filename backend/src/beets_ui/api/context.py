@@ -3,8 +3,9 @@
 from dataclasses import dataclass, field
 lazy from pathlib import Path
 
-from beets_ui.areas import ImportAreas, import_areas, library_database
+from beets_ui.areas import import_areas, library_database
 from beets_ui.library import Importer
+lazy from beets_ui.library import ImportAreas
 lazy from beets_ui.locations import Locations
 lazy from beets_ui.startup import StartupFailure
 

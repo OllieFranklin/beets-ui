@@ -9,9 +9,8 @@ import logging
 from itertools import count
 from threading import Lock, Thread
 lazy from collections.abc import Iterator
-lazy from pathlib import Path
 
-from beets_ui.library.album_task import ImportTarget
+from beets_ui.library.album_task import ImportAreas, ImportTarget
 from beets_ui.library.beets_db import ScopedBeetsLibrary
 from beets_ui.library.config import load_plugins
 from beets_ui.library.import_errors import (
@@ -24,7 +23,8 @@ from beets_ui.library.inbox import resolve_folder
 from beets_ui.library.saving import has_record
 from beets_ui.library.schema import require_current
 from beets_ui.library.session import run_import
-from beets_ui.models.imports import Answer, ImportInterrupted, ImportRunning, ImportStatus
+from beets_ui.models.imports import ImportInterrupted, ImportRunning, ImportStatus
+lazy from beets_ui.models.import_requests import Answer
 lazy from beets_ui.models.imports import InterruptedAlbum
 
 logger = logging.getLogger(__name__)
@@ -50,12 +50,9 @@ class Importer:
         with self._lock:
             self._interrupted = album
 
-    def start(
-        self, *, library: Path, record: Path, music_dir: Path, inbox_dir: Path, folder: str
-    ) -> ImportRunning:
-        """Start importing ``folder`` (relative to ``inbox_dir``) on a
-        background thread, and return its status as it starts. ``record`` is
-        the file that records each album while it saves.
+    def start(self, areas: ImportAreas, folder: str) -> ImportRunning:
+        """Start importing ``folder`` (relative to the inbox) on a background
+        thread, and return its status as it starts.
 
         Raises :class:`ImportRunningError` while another import runs (or
         waits),
@@ -71,20 +68,14 @@ class Importer:
             if self._run is not None and self._run.is_running():
                 raise ImportRunningError
             # Its album would be found as a duplicate of the broken one.
-            if has_record(record):
+            if has_record(areas.record):
                 raise ImportCleanupPendingError
-            source = resolve_folder(inbox_dir, folder)
-            require_current(library)
+            source = resolve_folder(areas.inbox_dir, folder)
+            require_current(areas.library)
             load_plugins()
-            beets_library = ScopedBeetsLibrary(library, mode="rw", music_dir=music_dir)
-            run = ImportRun(inbox=inbox_dir.resolve(), folder=folder, numbers=self._numbers)
-            target = ImportTarget(
-                beets_library=beets_library,
-                library=library,
-                record=record,
-                music_dir=music_dir,
-                inbox_dir=inbox_dir,
-            )
+            beets_library = ScopedBeetsLibrary(areas.library, mode="rw", music_dir=areas.music_dir)
+            run = ImportRun(inbox=areas.inbox_dir.resolve(), folder=folder, numbers=self._numbers)
+            target = ImportTarget(areas=areas, beets_library=beets_library)
             thread = Thread(
                 target=run_import,
                 args=(target, source, run),

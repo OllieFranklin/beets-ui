@@ -10,34 +10,41 @@ in [beets.md](beets.md), and the import's design in
 
 Paths are relative to `backend/src/beets_ui/`.
 
-| Code                                                                     | Lives in                                         |
-| ------------------------------------------------------------------------ | ------------------------------------------------ |
-| The ASGI entry point, configured from the environment                    | `main.py`                                        |
-| Building the app: lifespan, routers, exception handlers, the frontend    | `app.py`                                         |
-| What runs at startup, before the first request: migration and cleanup    | `startup.py`                                     |
-| Where the data areas are, from their variables                           | `locations.py`                                   |
-| Whether a data area can be used, raised as `AreaUnavailableError`        | `areas.py`                                       |
-| Exporting and checking `openapi.json`                                    | `openapi.py`                                     |
-| Every request and response body in `openapi.json`                        | `models/`, one module per area of the API        |
-| Routes                                                                   | `api/`, one `APIRouter` per area of the API      |
-| What the routes share (data areas, importer, startup outcome)            | `api/context.py`                                 |
-| Turning exceptions into error responses, and each one's status code      | `api/errors.py`                                  |
-| Serving the built frontend                                               | `api/frontend.py`                                |
-| Everything that touches Beets: the library adapter                       | `library/`                                       |
-| The adapter's errors about the library (reading, migrating, creating it) | `library/errors.py`                              |
-| The import's refusals                                                    | `library/import_errors.py`                       |
-| Reading tracks                                                           | `library/reader.py`                              |
-| Migration, its backups, and the schema comparison                        | `library/migration.py`, `backup.py`, `schema.py` |
-| Creating a library on a new install                                      | `library/creation.py`                            |
-| Starting an import, one at a time                                        | `library/importer.py`                            |
-| One import's progress and question: the state machine, with no Beets     | `library/import_run.py`                          |
-| The Beets import session, and the album task with its copy listener      | `library/session.py`, `album_task.py`            |
-| Reading a folder of the inbox as Beets would: one reader for both uses   | `library/inbox.py`                               |
-| Listing the inbox as albums, and which folders can be imported           | `library/inbox_listing.py`                       |
-| The saving record, and cleaning up after an interrupted import           | `library/saving.py`, `recovery.py`               |
-| Strict models of the attributes read from Beets' objects                 | `library/fields.py`                              |
-| A read-only connection to a library database                             | `library/sqlite.py`                              |
-| A path-free reason for an OS or other error                              | `library/reasons.py`                             |
+| Code                                                                                  | Lives in                                                                |
+| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| The ASGI entry point, configured from the environment                                 | `main.py`                                                               |
+| Building the app: lifespan, routers, exception handlers, the frontend                 | `app.py`                                                                |
+| What runs at startup, before the first request: migration and cleanup                 | `startup.py`                                                            |
+| Where the data areas are, from their variables                                        | `locations.py`                                                          |
+| Whether a data area can be used, raised as `AreaUnavailableError`                     | `areas.py`                                                              |
+| Exporting and checking `openapi.json`                                                 | `openapi.py`                                                            |
+| Every request and response body in `openapi.json`, one module per area of the API     | `models/health.py`, `tracks.py`, `imports.py`, `inbox.py`, `library.py` |
+| What a client sends to `/api/import`: the folder, and the answers                     | `models/import_requests.py`                                             |
+| Every error body, and the error codes each can carry                                  | `models/errors.py`                                                      |
+| The strict base of the API's models                                                   | `models/base.py`                                                        |
+| Routes, one `APIRouter` per area of the API                                           | `api/health.py`, `tracks.py`, `imports.py`, `inbox.py`, `library.py`    |
+| What the routes share (data areas, importer, startup outcome)                         | `api/context.py`                                                        |
+| Each error code's status, routes' error responses, and the handlers                   | `api/errors.py`                                                         |
+| Serving the built frontend                                                            | `api/frontend.py`                                                       |
+| Everything that touches Beets: the library adapter, and its interface                 | `library/`, `library/__init__.py`                                       |
+| The adapter's errors about the library (reading or migrating it)                      | `library/errors.py`                                                     |
+| The errors of creating a library: a failure, or a refusal                             | `library/creation_errors.py`                                            |
+| The import's refusals                                                                 | `library/import_errors.py`                                              |
+| Reading tracks                                                                        | `library/reader.py`                                                     |
+| Migration, its backups, and the schema comparison                                     | `library/migration.py`, `backup.py`, `schema.py`                        |
+| Creating a library on a new install                                                   | `library/creation.py`                                                   |
+| Starting an import, one at a time                                                     | `library/importer.py`                                                   |
+| One import's progress and question: the state machine, with no Beets                  | `library/import_run.py`                                                 |
+| The Beets import session; the album task, its copy listener and the areas it saves to | `library/session.py`, `album_task.py`                                   |
+| Reading a folder of the inbox as Beets would: one reader for both uses                | `library/inbox.py`                                                      |
+| Listing the inbox as albums, and which folders can be imported                        | `library/inbox_listing.py`                                              |
+| The saving record, and cleaning up after an interrupted import                        | `library/saving.py`, `recovery.py`                                      |
+| Strict models of the attributes read from Beets' objects                              | `library/fields.py`                                                     |
+| Opening a Beets library, scoped to beets-ui, and the pinned Beets version             | `library/beets_db.py`                                                   |
+| beets-ui's Beets configuration, and loading the plugins an import uses                | `library/config.py`                                                     |
+| Paths as the API reports them: relative, with forward slashes                         | `library/paths.py`                                                      |
+| A read-only connection to a library database                                          | `library/sqlite.py`                                                     |
+| A path-free reason for an OS or other error                                           | `library/reasons.py`                                                    |
 
 Two rules keep the layers apart:
 
@@ -46,11 +53,15 @@ Two rules keep the layers apart:
   whichever side produces it. If it is in the HTTP contract, it is in
   `models/`.
 - A route does not catch the adapter's errors. It lets them propagate to the
-  handlers in `api/errors.py`, where each error code's status is an exhaustive
-  `match` ending in `assert_never`, so a new code without a status is a type
-  error. An error reported by its code subclasses `CodedError`
-  (`library/errors.py`), so a class that sets no code fails as the app
-  starts, not as a bare 500.
+  handlers in `api/errors.py`, where each error code's status is written once,
+  in `status_of`: an exhaustive `match` ending in `assert_never`, so a new
+  code without a status is a type error. A route declares its error bodies
+  with `responses=error_responses(...)`, which lists each body under the
+  statuses of its codes, so `openapi.json` follows `status_of`. A handler
+  renders an error with the body its route declares for that status, so an
+  error the route does not declare fails, and its tests with it. An error
+  reported by its code subclasses `CodedError` (`library/errors.py`), so a
+  class that sets no code fails as the app starts, not as a bare 500.
 
 Tests follow the subject they test: `test_api_<area>.py` for an endpoint,
 split by subject when one grows (for example `test_api_import_answers.py`

@@ -1,10 +1,11 @@
-"""The import's models: its status, each album's question and result, and
-the answers. Served by ``/api/import`` (``api/imports.py``).
+"""The import's status, each album's question and result. Served by
+``/api/import`` (``api/imports.py``). What a client sends is in
+``import_requests.py``.
 """
 
-from typing import Annotated, ClassVar, Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 
 from beets_ui.models.base import StrictModel
 
@@ -41,6 +42,17 @@ class LeftOutFile(StrictModel):
     reason: LeftOutReason
 
 
+AlbumFolders = Annotated[
+    list[str], Field(description="Relative to the inbox, with forward slashes.")
+]
+"""An album's folders in the inbox."""
+
+AlbumLeftOut = Annotated[
+    list[LeftOutFile], Field(description="Files in its folders that were not imported.")
+]
+"""The files in an album's folders that were not imported."""
+
+
 class ImportedAlbum(StrictModel):
     """An album added to the library.
 
@@ -51,11 +63,11 @@ class ImportedAlbum(StrictModel):
     """
 
     result: Literal["imported"]
-    folders: list[str] = Field(description="Relative to the inbox, with forward slashes.")
+    folders: AlbumFolders
     tags: Literal["candidate", "own"]
     album_id: int
     track_count: int
-    left_out: list[LeftOutFile] = Field(description="Files in its folders that were not imported.")
+    left_out: AlbumLeftOut
 
 
 class SkippedAlbum(StrictModel):
@@ -65,16 +77,16 @@ class SkippedAlbum(StrictModel):
     """
 
     result: Literal["skipped_duplicate"]
-    folders: list[str] = Field(description="Relative to the inbox, with forward slashes.")
-    left_out: list[LeftOutFile] = Field(description="Files in its folders that were not imported.")
+    folders: AlbumFolders
+    left_out: AlbumLeftOut
 
 
 class SkippedByAnswer(StrictModel):
     """An album not imported because you answered skip."""
 
     result: Literal["skipped"]
-    folders: list[str] = Field(description="Relative to the inbox, with forward slashes.")
-    left_out: list[LeftOutFile] = Field(description="Files in its folders that were not imported.")
+    folders: AlbumFolders
+    left_out: AlbumLeftOut
 
 
 class NotImportedAlbum(StrictModel):
@@ -83,8 +95,8 @@ class NotImportedAlbum(StrictModel):
     """
 
     result: Literal["not_imported"]
-    folders: list[str] = Field(description="Relative to the inbox, with forward slashes.")
-    left_out: list[LeftOutFile] = Field(description="Files in its folders that were not imported.")
+    folders: AlbumFolders
+    left_out: AlbumLeftOut
 
 
 type FinishedAlbum = ImportedAlbum | SkippedAlbum | SkippedByAnswer | NotImportedAlbum
@@ -120,7 +132,7 @@ class AlbumQuestion(StrictModel):
             "refused."
         )
     )
-    folders: list[str] = Field(description="Relative to the inbox, with forward slashes.")
+    folders: AlbumFolders
     candidates: list[Candidate] = Field(description="Best first. An answer names one by index.")
     lookup_error: str | None = Field(
         description=(
@@ -220,50 +232,3 @@ type ImportStatus = Annotated[
     | ImportInterrupted,
     Field(discriminator="status"),
 ]
-
-
-class ApplyAnswer(StrictModel):
-    """Add the album to the library with a candidate's tags (Beets' ``APPLY``)."""
-
-    action: Literal["apply"]
-    album: int
-    candidate: int = Field(ge=0, description="The candidate's index in the question.")
-
-
-class AsIsAnswer(StrictModel):
-    """Add the album to the library with its files' own tags (Beets' ``ASIS``)."""
-
-    action: Literal["as_is"]
-    album: int
-
-
-class SkipAnswer(StrictModel):
-    """Leave the album out, and go on with the next (Beets' ``SKIP``)."""
-
-    action: Literal["skip"]
-    album: int
-
-
-class StopAnswer(StrictModel):
-    """Stop the whole import. Albums already imported stay. An album being
-    saved finishes first.
-    """
-
-    action: Literal["stop"]
-    album: int
-
-
-type Answer = Annotated[
-    ApplyAnswer | AsIsAnswer | SkipAnswer | StopAnswer, Field(discriminator="action")
-]
-
-
-class ImportRequest(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, extra="forbid")
-
-    folder: str = Field(
-        description=(
-            "The folder to import, relative to the inbox. Every album Beets finds "
-            "in it, and in the folders below it, is imported."
-        )
-    )

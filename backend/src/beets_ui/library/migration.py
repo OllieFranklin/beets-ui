@@ -20,7 +20,7 @@ from beets_ui.library.errors import (
     LibraryMigrationUnsupportedError,
     LibraryUnreadableError,
 )
-from beets_ui.library.reasons import library_reason
+from beets_ui.library.reasons import exception_reason, library_reason
 from beets_ui.library.schema import pending_changes, unrecorded_migration
 from beets_ui.library.sqlite import read_only_connection
 
@@ -97,9 +97,8 @@ def migrate_library(path: Path) -> Migrated | None:
     except Exception as error:
         # Beets' migration code is not beets-ui's, and may raise anything. A
         # failure must leave the app running and be reported, not crash it.
-        # Only the type is reported: the message may name a host path. The
-        # full exception is chained, for the server log.
-        raise LibraryMigrationError(path, backup, type(error).__name__) from error
+        # The full exception is chained, for the server log.
+        raise LibraryMigrationError(path, backup, exception_reason(error)) from error
     if remaining:
         raise LibraryMigrationError(path, backup, "Beets left " + "; ".join(remaining))
     return Migrated(changes=tuple(changes), backup=backup, warnings=_warnings(changes))

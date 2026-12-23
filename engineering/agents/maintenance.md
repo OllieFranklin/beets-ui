@@ -68,10 +68,9 @@ Each area covers the items marked for it. "Rule harm" applies to every area.
 | Outdated or unjustified dependencies                                               |         |          |       |      |      ✓       |
 | Imports of packages the manifest does not declare                                  |    ✓    |          |       |      |      ✓       |
 
-- The backend has no engineering document for its module layout yet. #54
-  adds one, with size limits and the check that enforces them. Until it is
-  merged, the backend area skips the module-fit check and the file-length
-  check. The frontend's layout is in [frontend.md](../frontend.md).
+- Module fit is checked against the area's layout: the backend's is in
+  [backend.md](../backend.md), with its file-length limits, and the
+  frontend's in [frontend.md](../frontend.md).
 - The docs area covers `AGENTS.md`, `CONSTITUTION.md`, everything in
   `engineering/`, `docs/` and `.claude/skills/`. Check what each document
   says against the code and config it describes, and against the
@@ -100,14 +99,18 @@ those, so read the area's code, not only the tools' output.
 Run every command from inside the temporary worktree. None of these tools is
 a gate: their output is a list of places to read.
 
-| Area         | Command                                                                                                                                                                                   |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| backend      | in `backend/`: `uv run --locked ruff check --isolated --preview --select C901,PLR0904,PLR0911,PLR0912,PLR0913,PLR0914,PLR0915,PLR0916,PLR0917,PLR1702,ERA001 --output-format concise src` |
-| backend      | `pnpm dlx jscpd@4.0.5 --min-tokens 20 --min-lines 2 --reporters console --output <temp folder>/jscpd backend/src`, then again without `--min-tokens` and `--min-lines`                    |
-| frontend     | `pnpm dlx jscpd@4.0.5 --min-tokens 20 --reporters console --output <temp folder>/jscpd --min-lines 2 --ignore "**/*.test.ts" frontend/src`, then again without the two minimums           |
-| tests        | the Ruff command above on `tests` instead of `src`, and jscpd as above on `backend/tests`, on `e2e/tests`, and on `frontend/src` with `--pattern "**/*.test.ts"`                          |
-| dependencies | in `backend/`: `uv tree --locked --depth 1` and `uv tree --locked --outdated --depth 1`                                                                                                   |
-| dependencies | `pnpm install --frozen-lockfile`, then `pnpm outdated -r`, and `pnpm why <package>` for each dependency in question                                                                       |
+| Area         | Command                                                                                                                                                                                                                                                                                                              |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| backend      | in `backend/`: `uv run --locked ruff check --isolated --preview --select C901,PLR0904,PLR0911,PLR0912,PLR0913,PLR0914,PLR0915,PLR0916,PLR0917,PLR1702,ERA001 --output-format concise src`                                                                                                                            |
+| backend      | in `backend/`, code close to a limit: `uv run --locked ruff check --isolated --select C901,PLR0911,PLR0912,PLR0915 --config "lint.mccabe.max-complexity = 8" --config "lint.pylint.max-returns = 5" --config "lint.pylint.max-branches = 10" --config "lint.pylint.max-statements = 40" --output-format concise src` |
+| backend      | `node engineering/check-file-length.ts --near 0.8`                                                                                                                                                                                                                                                                   |
+| backend      | in `backend/`, unused code: `uvx --exclude-newer "7 days" vulture@2.16 src`                                                                                                                                                                                                                                          |
+| backend      | in `backend/`, unused exports: `for name in $(uv run --locked python -c "import beets_ui.library as p; print(*p.__all__)" \| tr -d '\r'); do grep -rqw --include="*.py" --exclude-dir=library "$name" src tests \|\| echo "$name"; done`                                                                             |
+| backend      | `pnpm dlx jscpd@4.0.5 --min-tokens 20 --min-lines 2 --reporters console --output <temp folder>/jscpd backend/src`                                                                                                                                                                                                    |
+| frontend     | `pnpm dlx jscpd@4.0.5 --min-tokens 20 --reporters console --output <temp folder>/jscpd --min-lines 2 --ignore "**/*.test.ts" frontend/src`, then again without the two minimums                                                                                                                                      |
+| tests        | the first Ruff command above on `tests` instead of `src`, and jscpd as above on `backend/tests`, on `e2e/tests`, and on `frontend/src` with `--pattern "**/*.test.ts"`                                                                                                                                               |
+| dependencies | in `backend/`: `uv tree --locked --depth 1` and `uv tree --locked --outdated --depth 1`                                                                                                                                                                                                                              |
+| dependencies | `pnpm install --frozen-lockfile`, then `pnpm outdated -r`, and `pnpm why <package>` for each dependency in question                                                                                                                                                                                                  |
 
 - **Ruff** and **basedpyright** are dev dependencies; run them with
   `uv run --locked`. Select rules beyond the configured set on the command
@@ -120,12 +123,30 @@ a gate: their output is a list of places to read.
   warning is harmless. Do not pass `--active`: that would run the tools in
   the other checkout's environment.
 - **jscpd** runs at `--min-tokens 20 --min-lines 2`, which finds the small
-  duplicates along with as much boilerplate, and at its defaults, which find
-  the large ones. Its default `--min-lines` of 5 would drop the short clones
-  that the low token threshold is there to find.
-  Run it on source and tests separately, so test setup does not hide source
-  duplicates.
-- **The file-length check from #54** joins the backend row once #54 is merged.
+  duplicates along with as much boilerplate, and, for the frontend, at its
+  defaults, which find the large ones. The backend runs only the first: a
+  lower minimum finds every clone the defaults find, and on `backend/src` the
+  list is short, so the default run adds nothing. Its default `--min-lines`
+  of 5 would drop the short clones that the low token threshold is there to
+  find. Run it on source and tests separately, so test setup does not hide
+  source duplicates.
+- **Code close to a limit** is measured at 80% of each limit that the
+  checks enforce, rounded to the nearest whole number: Ruff's complexity of
+  8 for 10, 5 returns for 6, 10 branches for 12 and 40 statements for 50,
+  and files of 240 lines in `src` and 400 in `tests`. At 80% a function or
+  file has room for about one more change before the limit fails it, so the
+  run lists what the next feature would push over while splitting it is
+  still a choice. A lower share lists most of the code. Ruff's thresholds
+  are given on the command line, as above, never in its config.
+- **vulture** lists code nothing uses. It runs on `src` only, so code that
+  only tests use is listed too. At its default confidence it also lists what
+  frameworks call by name: FastAPI routes, overrides of Beets' methods and
+  Pydantic fields. Read past those.
+- **Unused exports**: vulture counts every name in `__all__` as used, so the
+  loop above lists each name a package exports that no file outside the
+  package names. Run it for each package that sets `__all__`
+  (`grep -rl "^__all__" src`); today that is only `beets_ui.library`. A
+  name used outside, even through its own module, counts as used.
 
 ### Tool versions
 
@@ -143,9 +164,10 @@ must its dependencies:
   around the cooldown. If a pinned version is refused, stop and tell the
   owner.
 
-| Tool  | Version | Fetched with |
-| ----- | ------- | ------------ |
-| jscpd | 4.0.5   | `pnpm dlx`   |
+| Tool    | Version | Fetched with |
+| ------- | ------- | ------------ |
+| jscpd   | 4.0.5   | `pnpm dlx`   |
+| vulture | 2.16    | `uvx`        |
 
 Raising a pinned version, or adding a tool, is a change to this document,
 made through the normal worker flow.

@@ -23,7 +23,7 @@ lazy from beets.util import MoveOperation
 
 from beets_ui.library.fields import AlbumId, AlbumNames, ItemPath
 from beets_ui.library.reasons import exception_reason
-from beets_ui.library.saving import SavingRecorder
+from beets_ui.library.saving import SavingRecorder, record_path
 from beets_ui.models.imports import (
     ImportedAlbum,
     LeftOutFile,
@@ -38,15 +38,28 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
+class ImportAreas:
+    """The areas an import uses: the library database, the music area it
+    copies into, and the inbox it reads from.
+    """
+
+    library: Path
+    music_dir: Path
+    inbox_dir: Path
+
+    @property
+    def record(self) -> Path:
+        """The record of the album being saved (``saving.py``)."""
+        return record_path(self.library)
+
+
+@dataclass(frozen=True)
 class ImportTarget:
     """Where an import saves albums."""
 
+    areas: ImportAreas
     beets_library: ScopedBeetsLibrary
     """The library, opened for writing, for this import only."""
-    library: Path
-    record: Path
-    music_dir: Path
-    inbox_dir: Path
 
 
 _saving: ContextVar[SavingRecorder | None] = ContextVar("beets_ui_saving", default=None)
@@ -125,7 +138,7 @@ class AlbumTask(ImportTask):
         """Beets adds the album to the library: saving starts. The record is
         written first, and names the album before Beets commits it.
         """
-        recorder = SavingRecorder(self._target.record, self.folders())
+        recorder = SavingRecorder(self._target.areas.record, self.folders())
         _ = _saving.set(recorder)
         with lib.transaction():
             try:

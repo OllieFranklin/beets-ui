@@ -1,22 +1,31 @@
-"""The exception handlers that turn errors into the API's error responses.
+"""The exception handlers that turn errors into the API's error responses,
+and the error responses each route declares.
 
 Routes raise; they do not build error responses. Each error carries its
-error code and a message that names no host path (``library/errors.py``,
-``areas.py``). The handlers give each code its HTTP status, exhaustively:
-a code without a status is a type error. Errors about the server's data are
+error code and a message that names no host path (``library/``,
+``areas.py``). :func:`status_of` gives each code its HTTP status,
+exhaustively: a code without a status is a type error.
+
+A route declares its error bodies with :func:`error_responses`, which lists
+each body under the statuses of the codes it can carry, so ``openapi.json``
+follows :func:`status_of`. A handler renders an error with the body its route
+declares for that status, so an error a route does not declare fails, rather
+than answering outside the contract. Errors about the server's data are
 logged with their paths; refusals of a client's request are not.
 """
 
 import logging
-from typing import assert_never
+from typing import Literal, assert_never, get_args, get_origin
 lazy from collections.abc import Callable
 
 from fastapi import FastAPI, status
 from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
+from pydantic import BaseModel, TypeAdapter
 lazy from starlette.requests import Request
 lazy from starlette.responses import Response
 
-from beets_ui.areas import AreaProblem, AreaUnavailableError
+from beets_ui.areas import AreaUnavailableError
 from beets_ui.library import (
     ImportAnswerRefusedError,
     ImportRefusedError,
@@ -25,63 +34,53 @@ from beets_ui.library import (
     LibraryCreationRefusedError,
     LibraryError,
 )
-from beets_ui.models.errors import (
-    AnswerRefusal,
-    AnswerRefused,
-    CreationRefusal,
-    ImportRefusal,
-    ImportRefused,
-    InvalidLibraryData,
-    LibraryCreationFailed,
-    LibraryCreationRefused,
-    LibraryProblem,
-    LibraryUnavailable,
-)
+from beets_ui.models.errors import ErrorCode
 
 logger = logging.getLogger(__name__)
 
+type _CodedError = (
+    LibraryError
+    | AreaUnavailableError
+    | ImportRefusedError
+    | ImportAnswerRefusedError
+    | LibraryCreationRefusedError
+)
 
-def add_error_handlers(app: FastAPI) -> None:
-    app.add_exception_handler(LibraryError, _handler(LibraryError, _library, log=True))
-    app.add_exception_handler(InvalidTrackError, _handler(InvalidTrackError, _invalid, log=True))
-    app.add_exception_handler(AreaUnavailableError, _handler(AreaUnavailableError, _area, log=True))
-    app.add_exception_handler(ImportRefusedError, _handler(ImportRefusedError, _refused, log=False))
-    app.add_exception_handler(
-        ImportAnswerRefusedError, _handler(ImportAnswerRefusedError, _answer_refused, log=False)
-    )
-    # The areas' contents, not the client's request, refuse a new library.
-    app.add_exception_handler(
-        LibraryCreationRefusedError,
-        _handler(LibraryCreationRefusedError, _creation_refused, log=True),
-    )
-    app.add_exception_handler(
-        LibraryCreationError, _handler(LibraryCreationError, _creation_failed, log=True)
-    )
+type _Body = tuple[ErrorCode, dict[str, object]]
+"""An error's code, and the fields of its response body."""
+
+_CODES = TypeAdapter(list[ErrorCode])
 
 
-def _handler[E: Exception](
-    kind: type[E], respond: Callable[[E], JSONResponse], *, log: bool
-) -> Callable[[Request, Exception], Response]:
-    def handle(request: Request, error: Exception) -> Response:
-        # Starlette calls it only for ``kind``, but types it for any exception.
-        if not isinstance(error, kind):
-            raise error
-        if log:
-            logger.warning("%s %s: %s", request.method, request.url.path, error)
-        return respond(error)
-
-    return handle
-
-
-def _library(error: LibraryError) -> JSONResponse:
-    body = LibraryUnavailable(error=error.code, message=error.message)
-    return JSONResponse(body.model_dump(), status_code=_library_status(error.code))
-
-
-def _library_status(code: LibraryProblem) -> int:
+def status_of(code: ErrorCode) -> int:
+    """The HTTP status of an error response with ``code``."""
     match code:
+        case "invalid_folder":
+            return status.HTTP_400_BAD_REQUEST
+        case "folder_not_found" | "candidate_not_found":
+            return status.HTTP_404_NOT_FOUND
         case (
-            "library_not_found"
+            "import_running"
+            | "cleanup_pending"
+            | "not_waiting"
+            | "album_not_current"
+            | "library_exists"
+            | "music_dir_not_empty"
+        ):
+            return status.HTTP_409_CONFLICT
+        case "invalid_library_data" | "library_creation_failed":
+            return status.HTTP_500_INTERNAL_SERVER_ERROR
+        case (
+            "config_dir_not_configured"
+            | "config_dir_not_found"
+            | "config_dir_not_writable"
+            | "music_dir_not_configured"
+            | "music_dir_not_found"
+            | "music_dir_not_writable"
+            | "inbox_dir_not_configured"
+            | "inbox_dir_not_found"
+            | "library_not_writable"
+            | "library_not_found"
             | "library_schema_mismatch"
             | "library_newer_than_beets"
             | "library_migration_unsupported"
@@ -94,86 +93,91 @@ def _library_status(code: LibraryProblem) -> int:
             assert_never(code)
 
 
-def _invalid(error: InvalidTrackError) -> JSONResponse:
-    body = InvalidLibraryData(
-        error="invalid_library_data",
-        message=error.message,
-        item_id=error.item_id,
-        field=error.field,
+def error_responses(*bodies: type[BaseModel]) -> dict[int | str, dict[str, object]]:
+    """A route's ``responses``: each of ``bodies`` under the status of each
+    code its ``error`` field can carry. Raises :class:`TypeError` if two
+    bodies would share a status.
+    """
+    responses: dict[int | str, dict[str, object]] = {}
+    for body in bodies:
+        for code in _codes(body):
+            declared = responses.setdefault(status_of(code), {"model": body})
+            if declared["model"] is not body:
+                msg = f"{body.__name__} and another body both have status {status_of(code)}"
+                raise TypeError(msg)
+    return responses
+
+
+def _codes(body: type[BaseModel]) -> list[ErrorCode]:
+    """The codes ``body``'s ``error`` field can carry."""
+    return _CODES.validate_python(_literal_values(body.model_fields["error"].annotation))
+
+
+def _literal_values(annotation: object) -> list[object]:
+    """The values of a ``Literal``, or of a union of them."""
+    args: tuple[object, ...] = get_args(annotation)
+    if get_origin(annotation) is Literal:
+        return list(args)
+    return [value for arg in args for value in _literal_values(arg)]
+
+
+def add_error_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(LibraryError, _handler(LibraryError, _coded, log=True))
+    app.add_exception_handler(InvalidTrackError, _handler(InvalidTrackError, _invalid, log=True))
+    app.add_exception_handler(
+        AreaUnavailableError, _handler(AreaUnavailableError, _coded, log=True)
     )
-    return JSONResponse(body.model_dump(), status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    app.add_exception_handler(ImportRefusedError, _handler(ImportRefusedError, _coded, log=False))
+    app.add_exception_handler(
+        ImportAnswerRefusedError, _handler(ImportAnswerRefusedError, _coded, log=False)
+    )
+    # The areas' contents, not the client's request, refuse a new library.
+    app.add_exception_handler(
+        LibraryCreationRefusedError, _handler(LibraryCreationRefusedError, _coded, log=True)
+    )
+    app.add_exception_handler(
+        LibraryCreationError, _handler(LibraryCreationError, _creation_failed, log=True)
+    )
 
 
-def _area(error: AreaUnavailableError) -> JSONResponse:
-    # ``ImportUnavailable``, ``InboxUnavailable`` or ``LibraryCreationUnavailable``, by the route:
-    # the same shape, each declaring the codes its route can return.
-    body = {"error": error.code, "message": error.message}
-    return JSONResponse(body, status_code=_area_status(error.code))
+def _handler[E: Exception](
+    kind: type[E], body: Callable[[E], _Body], *, log: bool
+) -> Callable[[Request, Exception], Response]:
+    def handle(request: Request, error: Exception) -> Response:
+        # Starlette calls it only for ``kind``, but types it for any exception.
+        if not isinstance(error, kind):
+            raise error
+        if log:
+            logger.warning("%s %s: %s", request.method, request.url.path, error)
+        code, fields = body(error)
+        status_code = status_of(code)
+        model = _declared_body(request, status_code)
+        return JSONResponse(model.model_validate(fields).model_dump(), status_code=status_code)
+
+    return handle
 
 
-def _area_status(code: AreaProblem) -> int:
-    match code:
-        case (
-            "config_dir_not_configured"
-            | "config_dir_not_found"
-            | "config_dir_not_writable"
-            | "music_dir_not_configured"
-            | "music_dir_not_found"
-            | "music_dir_not_writable"
-            | "inbox_dir_not_configured"
-            | "inbox_dir_not_found"
-            | "library_not_writable"
-        ):
-            return status.HTTP_503_SERVICE_UNAVAILABLE
-        case _:
-            assert_never(code)
+def _declared_body(request: Request, status_code: int) -> type[BaseModel]:
+    """The body the request's route declares for ``status_code``."""
+    route: object = request.scope.get("route")
+    if isinstance(route, APIRoute):
+        declared = route.responses.get(status_code, {}).get("model")
+        if isinstance(declared, type) and issubclass(declared, BaseModel):
+            return declared
+    msg = f"{request.method} {request.url.path} declares no error body for {status_code}"
+    raise TypeError(msg)
 
 
-def _refused(error: ImportRefusedError) -> JSONResponse:
-    body = ImportRefused(error=error.code, message=error.message)
-    return JSONResponse(body.model_dump(), status_code=_import_refusal_status(error.code))
+def _coded(error: _CodedError) -> _Body:
+    return error.code, {"error": error.code, "message": error.message}
 
 
-def _import_refusal_status(code: ImportRefusal) -> int:
-    match code:
-        case "invalid_folder":
-            return status.HTTP_400_BAD_REQUEST
-        case "folder_not_found":
-            return status.HTTP_404_NOT_FOUND
-        case "import_running" | "cleanup_pending":
-            return status.HTTP_409_CONFLICT
-        case _:
-            assert_never(code)
+def _invalid(error: InvalidTrackError) -> _Body:
+    code = "invalid_library_data"
+    fields = {"error": code, "message": error.message, "item_id": error.item_id}
+    return code, {**fields, "field": error.field}
 
 
-def _answer_refused(error: ImportAnswerRefusedError) -> JSONResponse:
-    body = AnswerRefused(error=error.code, message=error.message)
-    return JSONResponse(body.model_dump(), status_code=_answer_refusal_status(error.code))
-
-
-def _answer_refusal_status(code: AnswerRefusal) -> int:
-    match code:
-        case "candidate_not_found":
-            return status.HTTP_404_NOT_FOUND
-        case "not_waiting" | "album_not_current":
-            return status.HTTP_409_CONFLICT
-        case _:
-            assert_never(code)
-
-
-def _creation_refused(error: LibraryCreationRefusedError) -> JSONResponse:
-    body = LibraryCreationRefused(error=error.code, message=error.message)
-    return JSONResponse(body.model_dump(), status_code=_creation_refusal_status(error.code))
-
-
-def _creation_refusal_status(code: CreationRefusal) -> int:
-    match code:
-        case "library_exists" | "music_dir_not_empty":
-            return status.HTTP_409_CONFLICT
-        case _:
-            assert_never(code)
-
-
-def _creation_failed(error: LibraryCreationError) -> JSONResponse:
-    body = LibraryCreationFailed(error="library_creation_failed", message=error.message)
-    return JSONResponse(body.model_dump(), status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+def _creation_failed(error: LibraryCreationError) -> _Body:
+    code = "library_creation_failed"
+    return code, {"error": code, "message": error.message}

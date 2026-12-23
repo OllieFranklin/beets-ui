@@ -17,7 +17,7 @@ lazy from pathlib import Path
 lazy import pytest
 
 from beets_ui.library import saving
-from beets_ui.locations import IMPORT_RECORD
+from beets_ui.library.saving import RECORD_NAME
 from beets_ui.models.imports import (
     InterruptedAlbum,
 )
@@ -77,7 +77,7 @@ def test_an_album_a_restart_left_half_copied_is_cleaned_up_at_startup(
         "Nina Simone/Pastel Blues": "folder",
         PASTEL_BLUES_COPIES[1]: hashlib.sha256(b"ID3").hexdigest(),
     }
-    assert not (areas.config / IMPORT_RECORD).exists()
+    assert not (areas.config / RECORD_NAME).exists()
     [backup] = cleanup_backups(areas)
     assert album_count(backup) == 1
     assert files(areas.inbox) == inbox_before
@@ -158,7 +158,7 @@ def test_a_record_written_before_beets_added_the_album_removes_nothing(areas: Ar
     the record names no album, or one the library does not have.
     """
     library = tracks(areas.client())
-    recorder = saving.SavingRecorder(areas.config / IMPORT_RECORD, [PASTEL_BLUES])
+    recorder = saving.SavingRecorder(areas.config / RECORD_NAME, [PASTEL_BLUES])
     recorder.added(album_id=7, album_artist="Nina Simone", album="Pastel Blues")
 
     with areas.client() as client:
@@ -174,7 +174,7 @@ def test_a_record_written_before_beets_added_the_album_removes_nothing(areas: Ar
         leftover_folders=[],
     )
     assert tracks_read == library
-    assert not (areas.config / IMPORT_RECORD).exists()
+    assert not (areas.config / RECORD_NAME).exists()
 
 
 def test_cleanup_deletes_no_file_outside_the_music_area_or_that_another_album_uses(
@@ -186,7 +186,7 @@ def test_cleanup_deletes_no_file_outside_the_music_area_or_that_another_album_us
     inbox_before = files(areas.inbox)
     outside = tmp_path / "outside.mp3"
     outside.write_bytes(b"ID3")
-    recorder = saving.SavingRecorder(areas.config / IMPORT_RECORD, [DUMMY])
+    recorder = saving.SavingRecorder(areas.config / RECORD_NAME, [DUMMY])
     for path in (
         areas.music / PASTEL_BLUES_COPIES[0],
         areas.inbox / PASTEL_BLUES / "01 Be My Husband.flac",

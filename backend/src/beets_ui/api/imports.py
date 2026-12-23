@@ -2,10 +2,11 @@
 
 from fastapi import APIRouter, status
 
-from beets_ui.locations import IMPORT_RECORD
+from beets_ui.api.errors import error_responses
 from beets_ui.models.errors import AnswerRefused, ImportRefused, ImportUnavailable
 lazy from beets_ui.api.context import AppContext
-lazy from beets_ui.models.imports import Answer, ImportRequest, ImportRunning, ImportStatus
+lazy from beets_ui.models.import_requests import Answer, ImportRequest
+lazy from beets_ui.models.imports import ImportRunning, ImportStatus
 
 
 def router(context: AppContext) -> APIRouter:
@@ -14,26 +15,14 @@ def router(context: AppContext) -> APIRouter:
     @routes.post(
         "/api/import",
         status_code=status.HTTP_202_ACCEPTED,
-        responses={
-            status.HTTP_400_BAD_REQUEST: {"model": ImportRefused},
-            status.HTTP_404_NOT_FOUND: {"model": ImportRefused},
-            status.HTTP_409_CONFLICT: {"model": ImportRefused},
-            status.HTTP_503_SERVICE_UNAVAILABLE: {"model": ImportUnavailable},
-        },
+        responses=error_responses(ImportRefused, ImportUnavailable),
     )
     def start_import(request: ImportRequest) -> ImportRunning:
         """Start importing a folder of the inbox, as ``beet import`` would.
         Returns at once; ``GET /api/import`` follows it. Each album is looked
         up, and then waits for an answer: ``POST /api/import/answer``.
         """
-        areas = context.import_areas()
-        return context.importer.start(
-            library=areas.library,
-            record=areas.library.parent / IMPORT_RECORD,
-            music_dir=areas.music_dir,
-            inbox_dir=areas.inbox_dir,
-            folder=request.folder,
-        )
+        return context.importer.start(context.import_areas(), request.folder)
 
     @routes.get("/api/import")
     def import_status() -> ImportStatus | None:
@@ -46,10 +35,7 @@ def router(context: AppContext) -> APIRouter:
     @routes.post(
         "/api/import/answer",
         status_code=status.HTTP_202_ACCEPTED,
-        responses={
-            status.HTTP_404_NOT_FOUND: {"model": AnswerRefused},
-            status.HTTP_409_CONFLICT: {"model": AnswerRefused},
-        },
+        responses=error_responses(AnswerRefused),
     )
     def answer_import(answer: Answer) -> ImportRunning:
         """Answer the album the import waits on. Returns at once, as the import

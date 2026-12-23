@@ -13,7 +13,7 @@ lazy from pathlib import Path
 import pytest
 
 from beets_ui.library import backup, saving
-from beets_ui.locations import IMPORT_RECORD
+from beets_ui.library.saving import RECORD_NAME
 from beets_ui.models.imports import (
     ImportFailed,
     InterruptedAlbum,
@@ -64,7 +64,7 @@ def test_a_failed_cleanup_keeps_the_record_and_refuses_imports_until_a_restart_s
             failed = interrupted_album(client)
             refused = client.post("/api/import", json={"folder": DUMMY})
         writer.rollback()
-    record_kept = (areas.config / IMPORT_RECORD).exists()
+    record_kept = (areas.config / RECORD_NAME).exists()
     backups = cleanup_backups(areas)
 
     with areas.client() as client:
@@ -82,8 +82,8 @@ def test_a_failed_cleanup_keeps_the_record_and_refuses_imports_until_a_restart_s
         "error": "cleanup_pending",
         "message": (
             "An album an earlier import left half-imported could not be cleaned up, "
-            "so it would be found as a duplicate. GET /api/import says why. Restart beets-ui "
-            "to try again."
+            "so it would be found as a duplicate. The import's status says why. "
+            "Restart beets-ui to try again."
         ),
     }
     assert record_kept
@@ -138,7 +138,7 @@ def test_a_backup_that_cannot_be_written_removes_nothing_and_refuses_imports(
         refused = client.post("/api/import", json={"folder": DUMMY})
         albums = album_count(areas.library)
         copy_kept = copy.is_file()
-        record_kept = (areas.config / IMPORT_RECORD).exists()
+        record_kept = (areas.config / RECORD_NAME).exists()
     held.release()
     _ = settle(stopped)
 
@@ -182,7 +182,7 @@ def test_cleanups_in_the_same_second_each_take_their_own_backup(
 
 
 def test_an_unreadable_record_is_moved_aside_so_imports_go_on(areas: Areas) -> None:
-    (areas.config / IMPORT_RECORD).write_bytes(b'{"folders": ["Nina')
+    (areas.config / RECORD_NAME).write_bytes(b'{"folders": ["Nina')
 
     with areas.client() as client:
         failed = interrupted_album(client)
@@ -190,7 +190,7 @@ def test_an_unreadable_record_is_moved_aside_so_imports_go_on(areas: Areas) -> N
 
     assert failed.cleanup == "failed"
     assert failed.folders == []
-    [aside] = areas.config.glob(f"{IMPORT_RECORD}.*.invalid")
+    [aside] = areas.config.glob(f"{RECORD_NAME}.*.invalid")
     assert aside.read_bytes() == b'{"folders": ["Nina'
     assert failed.message == (
         "the record of the album could not be read, so the album was not cleaned up and "

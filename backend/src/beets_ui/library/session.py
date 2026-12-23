@@ -26,7 +26,8 @@ from beets_ui.library.fields import AlbumInfo, Distance
 from beets_ui.library.inbox import read_tasks
 from beets_ui.library.reasons import exception_reason
 from beets_ui.library.recovery import clean_up_interrupted
-from beets_ui.models.imports import ApplyAnswer, AsIsAnswer, Candidate, SkipAnswer, StopAnswer
+from beets_ui.models.import_requests import ApplyAnswer, AsIsAnswer, SkipAnswer, StopAnswer
+from beets_ui.models.imports import Candidate
 lazy from beets_ui.library.import_run import ImportRun
 
 logger = logging.getLogger(__name__)
@@ -46,11 +47,9 @@ def run_import(target: ImportTarget, source: Path, run: ImportRun) -> None:
         # reported; the server log has the full error.
         logger.exception("The import of %s failed", source)
         target.beets_library.close()
+        areas = target.areas
         interrupted = clean_up_interrupted(
-            record=target.record,
-            library=target.library,
-            music_dir=target.music_dir,
-            inbox_dir=target.inbox_dir,
+            library=areas.library, music_dir=areas.music_dir, inbox_dir=areas.inbox_dir
         )
         run.end(exception_reason(error), interrupted)
     else:
