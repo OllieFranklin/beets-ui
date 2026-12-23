@@ -10,7 +10,7 @@ defineSlots<{ default: () => unknown }>();
 <template>
   <button
     type="button"
-    class="self-start rounded-md bg-accent px-md py-sm text-md font-bold text-surface-raised shadow-raised hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
+    class="cursor-pointer self-start rounded-md bg-accent px-md py-sm text-md font-bold text-surface-raised shadow-raised hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
     :disabled="disabled"
     @click="emit('click')"
   >
