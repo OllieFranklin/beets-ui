@@ -42,10 +42,28 @@ Why:
 - Python on the backend gives direct access to Beets as a library.
 - The strictest available type checkers on both sides make agent-written code
   fail early. The rules are in [lint-rules.md](lint-rules.md).
-- Server state lives in TanStack Query; there is no store, and no component
-  library. Each library is added only when a feature needs it (constitution
-  §7); the ones planned are in
-  [docs/design/frontend.md](../docs/design/frontend.md).
+- Each library is added only when a feature needs it (constitution §7); the
+  ones planned are in [docs/design/frontend.md](../docs/design/frontend.md).
+
+Not used, and why:
+
+- **TanStack Router.** It has a Vue adapter, but Vue is a minor platform for
+  it. Vue Router 5 gives typed routes as Vue's own router.
+- **Pinia, or any store.** Server state lives in TanStack Query, and the rest
+  is local to a component or in the URL. A store would be a third place for
+  state. State that should survive a reload, such as a filter, goes in the
+  URL through the router's typed params.
+- **A component library, `tailwind-merge`, `class-variance-authority` and
+  `clsx`.** The kit is the component library
+  ([frontend.md](frontend.md#the-kit)). `tailwind-merge` exists so that a
+  caller can override a component's classes, which is exactly what the kit
+  forbids. Variants are typed props instead.
+- **shadcn-vue, installed.** Its components are built on Reka UI and
+  Tailwind and are useful to read, but they bring the three packages above.
+  Use it as reference code only.
+- **Storybook or Histoire.** The kit page with its Playwright screenshots
+  does the same job without another tool
+  ([frontend.md](frontend.md#the-kit-page)).
 
 Starlette's `TestClient` requires `httpx2`, not `httpx`, as a development
 dependency.
