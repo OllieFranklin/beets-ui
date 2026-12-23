@@ -38,86 +38,41 @@ Not selected:
 
 ## TypeScript
 
-The compiler settings in `tsconfig.base.json` are shared by frontend, e2e and
-root tooling:
+The compiler flags in `tsconfig.base.json` are shared by the frontend, e2e,
+`engineering/` and root tooling projects. Among them, `skipLibCheck: false`
+checks declaration files too, including our own hand-written ones. Exceptions:
 
-- `strict`;
-- `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`;
-- `noImplicitReturns`, `noFallthroughCasesInSwitch` and `noImplicitOverride`;
-- `noPropertyAccessFromIndexSignature`;
-- `noUnusedLocals` and `noUnusedParameters`;
-- `allowUnreachableCode: false`;
-- `skipLibCheck: false`, so declaration files are checked too, including our
-  own hand-written ones. Exceptions:
-  - `frontend/tsconfig.node.json`, for the reason its comment gives.
-  - The root `tsconfig.json`, whose only file is `eslint.config.ts`. The
-    declaration files of two ESLint packages it imports fail the shared
-    flags: `vue-eslint-parser` 10.5's name a `SyntaxKind` they never
-    import, and most of their other errors are under
-    `exactOptionalPropertyTypes`; and
-    `eslint-plugin-vuejs-accessibility`'s import `aria-query`, which ships
-    no types. `eslint.config.ts` is still checked against them. Remove the
-    exception when both pass.
-  - `frontend/tsconfig.app.json`. Vue Router 5's own declaration files fail
-    under `exactOptionalPropertyTypes` (a group record declares
-    `name?: undefined` over a base with `name?: RecordName`), in every 5.x
-    release checked up to 5.7.6. Our code is still checked against those
-    types, and `no-unsafe-*` still catches any `any` they leak into it. What
-    is lost is the compiler's check of our own `.d.ts` files there, today only
-    `vue-shim.d.ts`, which ESLint still lints. Remove the exception when Vue
-    Router's types pass.
+- `frontend/tsconfig.node.json`, for the reason its comment gives.
+- The root `tsconfig.json`, whose only file is `eslint.config.ts`. The
+  declaration files of two ESLint packages it imports fail the shared
+  flags: `vue-eslint-parser` 10.5's name a `SyntaxKind` they never
+  import, and most of their other errors are under
+  `exactOptionalPropertyTypes`; and
+  `eslint-plugin-vuejs-accessibility`'s import `aria-query`, which ships
+  no types. `eslint.config.ts` is still checked against them. Remove the
+  exception when both pass.
+- `frontend/tsconfig.app.json`. Vue Router 5's own declaration files fail
+  under `exactOptionalPropertyTypes` (a group record declares
+  `name?: undefined` over a base with `name?: RecordName`), in every 5.x
+  release checked up to 5.7.6. Our code is still checked against those
+  types, and `no-unsafe-*` still catches any `any` they leak into it. What
+  is lost is the compiler's check of our own `.d.ts` files there, today only
+  `vue-shim.d.ts`, which ESLint still lints. Remove the exception when Vue
+  Router's types pass.
 
 `noUncheckedSideEffectImports` is on by default in TypeScript 6.
 
 ESLint uses `typescript-eslint`'s `strictTypeChecked`. That covers `no-explicit-any`,
 the `no-unsafe-*` family, `no-floating-promises`, `no-misused-promises`,
 `no-non-null-assertion`, `no-unnecessary-condition` and `restrict-template-expressions`.
-We add:
-
-- `switch-exhaustiveness-check`: discriminated unions must be handled
-  exhaustively, and `default` does not count as exhaustive.
-- `consistent-type-assertions` with `objectLiteralTypeAssertions: never`, to
-  stop object literals being asserted into a type.
-- `strict-boolean-expressions`, to prevent truthiness bugs with `0`, `""` and
-  nullable values.
-- `consistent-type-imports`, which keeps imports correct under `verbatimModuleSyntax`.
-- `no-unsafe-type-assertion`: an `as` that narrows to a type the value is not
-  known to have (for example `JSON.parse(text) as Health`) is an error. Narrow
-  with a type guard or validate instead.
-- `method-signature-style: property`. TypeScript checks method shorthand
-  (`f(x: T): void`) bivariantly even under `strictFunctionTypes`, which lets an
-  unsound assignment through; property syntax (`f: (x: T) => void`) is
-  checked soundly.
-- `require-array-sort-compare` (string arrays exempt): `sort()` without a
-  comparator sorts numbers as strings.
-- `eqeqeq`: no coercing `==` comparisons.
-- `no-warning-comments` (TODO, FIXME, XXX, HACK, anywhere in a comment):
-  unfinished work goes in an issue and the PR description (§10).
-- `no-console`: stray debugging output, like Ruff's `T20`. Exception:
-  `engineering/**/*.ts`, command-line scripts that report on the console.
-
-In test files (`**/*.test.ts`, `e2e/tests/**`), `no-restricted-syntax` bans
-`.skip`, `.skipIf`, `.runIf`, `.only`, `.todo`, `.fails`, `.fail` and
-`.fixme` (Vitest and Playwright). Each hides a failing or unfinished test, or
-the rest of the suite, behind a passing run.
+`eslint-plugin-vue` adds its `flat/recommended`. The rules we add to both, and
+the bans on skipped or focused tests, are in `eslint.config.ts`, each with a
+comment naming the defect it catches.
 
 Prettier is the formatter. `eslint-config-prettier` turns off rules that
 conflict with it.
 
 ## Vue
-
-`eslint-plugin-vue` `flat/recommended`, plus these additions:
-
-| Rule                                                                        | Why                                                                  |
-| --------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `component-api-style: script-setup`, `block-lang: ts`                       | one component style: Composition API with `<script setup lang="ts">` |
-| `no-mutating-props`                                                         | one-way data flow                                                    |
-| `no-side-effects-in-computed-properties`, `no-async-in-computed-properties` | computed values stay pure and synchronous                            |
-| `no-ref-object-reactivity-loss`, `no-setup-props-reactivity-loss`           | common reactivity mistakes                                           |
-| `require-typed-ref`                                                         | no implicitly `any`-typed refs                                       |
-| `no-v-html`, `no-v-text-v-html-on-component`                                | no unsafe HTML rendering (XSS)                                       |
-| `no-import-compiler-macros`, `no-undef-components`                          | explicit imports, no hidden auto-imports                             |
-| `no-unused-refs`, `no-unused-properties`, `no-unused-emit-declarations`     | dead code                                                            |
 
 vue-tsc's strict template checks, and the only `data-*` attributes allowed,
 are set with their reasons in `frontend/tsconfig.app.json`.
