@@ -41,10 +41,17 @@ has failed, and shares one request between the components that need it.
 `queries/errors.ts` turns every failed request into the message the owner
 sees, so the same failure reads the same way on every screen.
 
-- A query throws an `ApiError`, which says why the request failed: no
-  response at all (`network`), a response with no error body the API
-  documents, such as a proxy's 502 (`http`), or a documented error (`api`).
-  The body is checked against the documented shapes, not trusted.
+- A query throws an `ApiError`, which says why the request failed:
+  - `network`: no response at all. Only the client's `fetch` reports this, by
+    throwing `FetchFailedError` (`api/client.ts`), so a response that did
+    arrive is never mistaken for a missing server;
+  - `unreadable`: a success whose body isn't JSON or is empty, such as a
+    proxy's login page in place of the API. openapi-fetch parses a
+    successful body itself and throws if it can't;
+  - `http`: a failure with no error body the API documents, such as a
+    proxy's 502;
+  - `api`: a documented error. The body is checked against the documented
+    shapes, not trusted.
 - `errorMessage(error)` gives the message. It switches over the documented
   error codes, so a code the backend adds fails the type check and
   `switch-exhaustiveness-check` until it has a message. A list of the

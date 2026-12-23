@@ -46,9 +46,12 @@ function rowTexts(wrapper: VueWrapper): string[][] {
     .map((row) => row.findAll("[role=cell]").map((cell) => spokenText(cell.element)));
 }
 
-async function showLibrary(tracks: Track[]): Promise<VueWrapper> {
+async function showLibrary(
+  tracks: Track[],
+  queryClient = createQueryClient(),
+): Promise<VueWrapper> {
   respondWith(json(tracks));
-  const wrapper = mountWithQueries(LibraryPage);
+  const wrapper = mountWithQueries(LibraryPage, queryClient);
   await flushPromises();
   return wrapper;
 }
@@ -185,10 +188,8 @@ describe("the library page", () => {
   });
 
   it("keeps the loaded tracks when a refetch fails, with the failure above them", async () => {
-    respondWith(json([track(1, { title: "Airbag" })]));
     const queryClient = createQueryClient();
-    const wrapper = mountWithQueries(LibraryPage, queryClient);
-    await flushPromises();
+    const wrapper = await showLibrary([track(1, { title: "Airbag" })], queryClient);
 
     failToConnect();
     await queryClient.refetchQueries();
@@ -202,7 +203,7 @@ describe("the library page", () => {
   });
 
   it("doesn't download the library again when the window regains focus", async () => {
-    respondWith(json([track(1)]));
+    const requests = respondWith(json([track(1)]));
     mountWithQueries(LibraryPage);
     await flushPromises();
 
@@ -211,8 +212,30 @@ describe("the library page", () => {
     await flushPromises();
     focusManager.setFocused(undefined);
 
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(requests).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ["an HTML page", () => new Response("<h1>Please log in</h1>", { status: 200 })],
+    [
+      "an HTML page labelled as JSON",
+      () =>
+        new Response("<h1>Please log in</h1>", {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    ],
+    ["an empty body", () => new Response(null, { status: 200 })],
+  ])(
+    "explains a successful response with %s, which isn't a missing server",
+    async (_case, response) => {
+      const message = await showError(response);
+
+      expect(message).toBe(
+        "The server answered, but not with anything beets-ui can read. If beets-ui is behind a proxy or a login page, check that /api reaches beets-ui itself.",
+      );
+    },
+  );
 
   it("explains a request that gets no response", async () => {
     failToConnect();

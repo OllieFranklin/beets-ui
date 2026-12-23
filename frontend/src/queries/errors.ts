@@ -1,3 +1,4 @@
+import { FetchFailedError } from "../api/client";
 import type { components } from "../api/schema";
 
 // How a failed API request becomes the message the owner sees. Every screen
@@ -14,8 +15,13 @@ export type ErrorBody = LibraryUnavailable | InvalidLibraryData;
 export type Failure =
   /** No response: the server is down or unreachable. */
   | { kind: "network" }
-  /** A response with no error body the API documents, such as a proxy's 502. */
+  /** A failure with no error body the API documents, such as a proxy's 502. */
   | { kind: "http"; status: number }
+  /**
+   * A response that says it succeeded, but whose body beets-ui can't read,
+   * such as a proxy's login page in place of the API.
+   */
+  | { kind: "unreadable" }
   /** A documented error. */
   | { kind: "api"; body: ErrorBody };
 
@@ -80,20 +86,33 @@ function documentedBody(body: unknown): ErrorBody | null {
   return null;
 }
 
-/** The error to throw for a response that failed with this status and body. */
+/**
+ * The error to throw for a response with this status and body that had no
+ * data: a failure, or a success with an empty body.
+ */
 export function responseError(status: number, body: unknown): ApiError {
+  if (status >= 200 && status < 300) {
+    return new ApiError({ kind: "unreadable" });
+  }
   const documented = documentedBody(body);
   return new ApiError(
     documented === null ? { kind: "http", status } : { kind: "api", body: documented },
   );
 }
 
-/** Sends a request, turning a failure to get any response into an ApiError. */
+/**
+ * Sends a request, turning what it throws into an ApiError: no response at
+ * all, or a response whose body couldn't be read (the client parses a
+ * successful body itself, and throws if it isn't JSON).
+ */
 export async function send<Result>(request: () => Promise<Result>): Promise<Result> {
   try {
     return await request();
   } catch (cause: unknown) {
-    throw new ApiError({ kind: "network" }, { cause });
+    throw new ApiError(
+      cause instanceof FetchFailedError ? { kind: "network" } : { kind: "unreadable" },
+      { cause },
+    );
   }
 }
 
@@ -157,6 +176,8 @@ export function errorMessage(error: Error): string {
       return "Couldn't reach the server. Check that beets-ui is running, then reload the page.";
     case "http":
       return `The server failed (HTTP ${String(failure.status)}) without saying why. The server's log has more.`;
+    case "unreadable":
+      return "The server answered, but not with anything beets-ui can read. If beets-ui is behind a proxy or a login page, check that /api reaches beets-ui itself.";
     case "api":
       return bodyMessage(failure.body);
   }

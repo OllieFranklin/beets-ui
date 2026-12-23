@@ -1,7 +1,7 @@
-import { type QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
+import { VueQueryPlugin } from "@tanstack/vue-query";
 import { mount } from "@vue/test-utils";
 import type { Component } from "vue";
-import { vi } from "vitest";
+import { type Mock, vi } from "vitest";
 
 import { createQueryClient } from "./queries/client";
 
@@ -18,12 +18,14 @@ export function mountWithQueries(component: Component, queryClient = createQuery
   });
 }
 
-/** Answers every request with this response, built afresh for each request. */
-export function respondWith(response: () => Response): void {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(() => Promise.resolve(response())),
-  );
+/**
+ * Answers every request with this response, built afresh for each request.
+ * Returns the stub, so a test can count the requests.
+ */
+export function respondWith(response: () => Response): Mock<() => Promise<Response>> {
+  const stub = vi.fn(() => Promise.resolve(response()));
+  vi.stubGlobal("fetch", stub);
+  return stub;
 }
 
 /** A JSON response. */
