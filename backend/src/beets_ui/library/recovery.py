@@ -20,7 +20,7 @@ from beets_ui.library.beets_db import ScopedBeetsLibrary
 from beets_ui.library.errors import LibraryError, LibraryNotFoundError
 from beets_ui.library.fields import AlbumArt, ItemAlbum, ItemPath
 from beets_ui.library.paths import relative_report
-from beets_ui.library.reasons import exception_reason
+from beets_ui.library.reasons import exception_reason, library_reason
 from beets_ui.library.saving import SavingRecord, new_record_path
 from beets_ui.library.schema import pending_changes
 from beets_ui.models.imports import InterruptedAlbum
@@ -79,7 +79,7 @@ def _failure_reason(error: Exception) -> str:
         case BackupFailedError():
             return f"the library could not be backed up: {error.reason}"
         case LibraryError():
-            return f"the library could not be opened: {type(error).__name__}"
+            return f"the library could not be opened: {library_reason(error)}"
         case sqlite3.Error():
             # SQLite's messages name no path.
             return f"the library could not be changed: {error}"

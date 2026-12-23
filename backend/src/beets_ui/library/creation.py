@@ -16,7 +16,7 @@ from beets_ui.library.errors import (
     LibraryError,
     LibraryExistsError,
 )
-from beets_ui.library.reasons import library_reason, os_reason
+from beets_ui.library.reasons import exception_reason, library_reason, os_reason
 from beets_ui.library.schema import pending_changes
 
 
@@ -64,10 +64,9 @@ def _build(path: Path, building: Path) -> None:
     except LibraryError as error:
         raise LibraryCreationError(path, library_reason(error)) from error
     except Exception as error:
-        # Beets' schema code is not beets-ui's, and may raise anything. Only
-        # the type is reported: the message may name a host path. The full
-        # exception is chained, for the server log.
-        raise LibraryCreationError(path, type(error).__name__) from error
+        # Beets' schema code is not beets-ui's, and may raise anything. The
+        # full exception is chained, for the server log.
+        raise LibraryCreationError(path, exception_reason(error)) from error
     if changes:
         raise LibraryCreationError(path, "Beets left " + "; ".join(changes))
 
