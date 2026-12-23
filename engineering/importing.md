@@ -68,17 +68,16 @@ that waits. One import runs at a time; a waiting import counts as running.
   reads each with `Item.from_path`, which only reads; the import's
   `read_tasks` turns each album into a Beets task, and the listing
   ([inbox-listing.md](inbox-listing.md)) describes it. Every file
-  not imported is reported against its album with a reason: `no_extension`,
-  `mp3_in_wav` (detected as Beets does, with mutagen), `not_audio`,
-  `unreadable`, or `outside_inbox` (a link out of the inbox). Files in a
+  not imported is reported against its album with a `LeftOutReason`
+  (`models/imports.py`); `mp3_in_wav` is detected as Beets does, with
+  mutagen. Files in a
   folder with no importable audio belong to no album, and are reported on
   the import itself. Reported paths are relative to the inbox; bytes of a
   name that is not valid UTF-8 are escaped (`caf\xe9.jpg`), so the status
   is always valid JSON.
 - **Results.** Each album reports its result when Beets finalizes it
-  (`AlbumTask.finalize`): `imported` (with its tags from the candidate or its
-  own, its album ID and track count), `skipped_duplicate`, `skipped` (the
-  answer), or `not_imported` (the import was stopped). An exception from Beets fails the import, with a
+  (`AlbumTask.finalize`), one of the result models in `models/imports.py`.
+  An exception from Beets fails the import, with a
   message that names its type (and an `OSError`'s reason) but no host path;
   the server log has it in full. The status lives in memory: after a restart
   there is no last import, unless the restart interrupted one.

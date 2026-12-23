@@ -11,27 +11,17 @@ import itself, are in [importing.md](importing.md).
 `inbox.py`, so the two can't disagree about which files make an album
 or which are left out. It needs no library, and writes nothing.
 
-- **Albums,** in the order the import asks about them: each one's folders
-  (relative to the inbox, as the import reports them; the first is where it
-  starts), its number of tracks, its formats (Beets' `format`, such as
-  `FLAC`), its number of discs (the different disc numbers its tags give,
-  or 1 if none do), its disc folders and the files it leaves out, with
-  their reasons. Disc folders are worked out next to Beets' grouping: either
-  the folders right below the album's first folder (`CD1`, `CD2`), or its
-  first folder and the folders beside it (`Set Disc 1`, `Set Disc 2`). Beets
-  also counts every folder below a disc (`CD1/Scans`) as the album's, and
-  those are not discs. The page names disc folders as the server gives them,
-  and works out nothing about Beets' folders itself.
-- **Files in no album:** those in folders with no audio that can be
-  imported, as the import reports them on itself.
-- **Folders,** as a tree under one top folder, the inbox itself (`.`):
-  every folder holding an album's files or a file left out, with the
-  folders above it. Each says which album starts in it, and whether it can
-  be imported and which albums that imports, or why it can't (below). An
-  album is one item, at the
-  first of its folders: its other folders (a multi-disc album's `CD1` and
-  `CD2`, or its second disc's sibling folder) and anything below them are
-  not in the tree. The page names them on the album's item instead.
+The response is `Inbox` in `models/inbox.py`: the albums in the order the
+import asks about them, the files in no album, and the folders as a tree,
+each field described there. Two parts are beets-ui's own, not Beets':
+
+- **Disc folders** are worked out next to Beets' grouping, because Beets also
+  counts every folder below a disc (`CD1/Scans`) as the album's, and those
+  are not discs. The page names disc folders as the server gives them, and
+  works out nothing about Beets' folders itself.
+- **The tree** has one item per album, at the first of its folders. Its other
+  folders, and anything below them, are not in the tree; the page names them
+  on the album's item.
 
 ## Which folders can be imported
 
@@ -49,14 +39,10 @@ albums importing it finds; `test_api_inbox.py` imports several folders and
 compares. The inbox itself is never offered, though the rule would allow
 it: importing all of it in one go is a later story.
 
-A folder that can't be imported says why, as a code the page turns into
-words: `whole_inbox`, `part_of_album` (one of two disc folders side by
-side), `part_of_album_at_top` (the same at the top of the inbox, so there
-is no folder above to choose), `no_album`, or `name_not_usable`. That last
-one is checked as the import checks it, with `resolve_folder`: the import
-can't find the folder by the name the listing reports, such as a name that
-is not valid UTF-8 (possible on Linux, reported with its bytes escaped), or
-a link to a folder outside the inbox.
+A folder that can't be imported says why, as a `NotImportableReason` code
+the page turns into words. `name_not_usable` is checked as the import checks
+it, with `resolve_folder`, so the listing never offers a folder the import
+can't find by the name the listing reports.
 
 The tree is built in one pass over the albums' folders (`_AlbumIndex`), so
 its cost grows with the number of folders and their depth. 3,000 albums of
