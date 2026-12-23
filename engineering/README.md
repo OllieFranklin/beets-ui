@@ -25,6 +25,7 @@ The [constitution](../CONSTITUTION.md) is the authoritative policy, and
 | [production-image.md](production-image.md)     | changing the `prod` or `prod-runtime` stages of `Dockerfile`, or how the image is distributed                                                         |
 | [toolchain.md](toolchain.md)                   | changing a tool version, a `just` recipe or CI                                                                                                        |
 | [dependency-policy.md](dependency-policy.md)   | adding or upgrading a dependency                                                                                                                      |
+| [lint-exceptions.md](lint-exceptions.md)       | adding an exception to a lint or type rule, or changing `check-suppressions`                                                                          |
 | [lint-rules.md](lint-rules.md)                 | a lint or type rule blocks you, or before changing lint or compiler settings                                                                          |
 | [protected-paths.md](protected-paths.md)       | before touching config, CI, policy or dependency files                                                                                                |
 | [agent-instructions.md](agent-instructions.md) | before changing `AGENTS.md`, any document here, or adding a document                                                                                  |

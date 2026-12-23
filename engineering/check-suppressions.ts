@@ -1,5 +1,5 @@
 // Rejects the suppression and override mechanisms that the tools themselves
-// cannot be configured to refuse. Rationale: engineering/lint-rules.md.
+// cannot be configured to refuse. Rationale: engineering/lint-exceptions.md.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
@@ -125,7 +125,7 @@ for (const path of files) {
 
 for (const problem of problems) console.error(problem);
 if (problems.length > 0) {
-  console.error("See engineering/lint-rules.md for where exceptions belong.");
+  console.error("See engineering/lint-exceptions.md for where exceptions belong.");
   process.exit(1);
 }
 console.log(`Suppressions OK: ${String(files.length)} files checked.`);

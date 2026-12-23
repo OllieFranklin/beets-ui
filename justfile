@@ -187,7 +187,7 @@ check-agent-docs:
     node engineering/agents/check-agent-docs.ts
 
 # Fail on suppressions and config overrides the tools cannot be set to refuse.
-# See engineering/lint-rules.md.
+# See engineering/lint-exceptions.md.
 check-suppressions:
     node engineering/check-suppressions.ts
 
