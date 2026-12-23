@@ -503,6 +503,11 @@ export interface components {
              */
             disc_count: number;
             /**
+             * Disc Folders
+             * @description Its discs' folders, when each disc is a folder: either folders right below its first folder (CD1, CD2), or its first folder and the folders beside it (Set Disc 1, Set Disc 2). Folders below a disc, such as CD1/Scans, are not discs. Empty if its discs are not folders.
+             */
+            disc_folders: string[];
+            /**
              * Folders
              * @description Its folders, relative to the inbox, with forward slashes, as the import reports them. The first is where it starts: the folder of a multi-disc album's discs, or its first disc.
              */
@@ -551,6 +556,11 @@ export interface components {
             importable: boolean;
             /** Name */
             name: string;
+            /**
+             * Not Importable
+             * @description Why it can't be imported on its own; null if it can.
+             */
+            not_importable: ("whole_inbox" | "part_of_album" | "part_of_album_at_top" | "no_album" | "name_not_usable") | null;
             /**
              * Path
              * @description Relative to the inbox, with forward slashes.

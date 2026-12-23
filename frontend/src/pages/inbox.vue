@@ -16,6 +16,7 @@ import {
   type InboxAlbum,
   type InboxFolder,
   type LeftOutFile,
+  type NotImportableReason,
   useInbox,
   useStartImport,
 } from "../queries/inbox";
@@ -78,12 +79,13 @@ const outcome = computed((): Outcome => {
 
 function describe(album: InboxAlbum): string {
   const discs = formatCount(album.disc_count, "disc");
-  const [first] = album.folders;
-  const discFolders = album.folders.filter((path) => path !== first && parentOf(path) === first);
+  // Disc folders below the album's row (CD1, CD2) are named here; disc
+  // folders beside each other name the row itself (rowName).
+  const below = discsBeside(album) ? [] : album.disc_folders;
   const parts = [
     formatCount(album.track_count, "track"),
     album.formats.join(", "),
-    discFolders.length === 0 ? discs : `${discs} (${discFolders.map(lastName).join(", ")})`,
+    below.length === 0 ? discs : `${discs} (${below.map(lastName).join(", ")})`,
   ];
   if (album.left_out.length > 0) {
     parts.push(`${formatCount(album.left_out.length, "file")} left out`);
@@ -95,35 +97,24 @@ function lastName(path: string): string {
   return path.split("/").at(-1) ?? path;
 }
 
-// The folder holding a path; the inbox, ".", holds its top folders.
-function parentOf(path: string): string {
-  const slash = path.lastIndexOf("/");
-  return slash === -1 ? "." : path.slice(0, slash);
-}
-
-// An album's disc folders are either the folders right below its first
-// folder (CD1, CD2), or its first folder and the folders beside it (Set Disc 1,
-// Set Disc 2). Beets also adds every folder below a disc folder, such as
-// CD1/Scans, to the album's folders; those are not discs.
-function siblingDiscs(album: InboxAlbum): string[] {
-  const [first] = album.folders;
-  if (first === undefined || first === ".") {
-    return [];
-  }
-  return album.folders.filter((path) => parentOf(path) === parentOf(first));
+// Whether the album's discs are folders side by side, the first of which is
+// the album's row. The server says which folders are discs.
+function discsBeside(album: InboxAlbum): boolean {
+  return album.folders[0] !== undefined && album.disc_folders.includes(album.folders[0]);
 }
 
 function albumAt(data: Inbox, folder: InboxFolder): InboxAlbum | undefined {
   return folder.album === null ? undefined : data.albums[folder.album];
 }
 
-// A folder's name in the tree. An album whose discs are sibling folders
+// A folder's name in the tree. An album whose discs are folders side by side
 // (Set Disc 1, Set Disc 2) is one row, named after all of them: the tree
 // leaves out every folder but the first (engineering/inbox-listing.md).
 function rowName(data: Inbox, folder: InboxFolder): string {
   const album = albumAt(data, folder);
-  const siblings = album === undefined ? [] : siblingDiscs(album);
-  return siblings.length > 1 ? siblings.map(lastName).join(", ") : folder.name;
+  return album !== undefined && discsBeside(album)
+    ? album.disc_folders.map(lastName).join(", ")
+    : folder.name;
 }
 
 // What the tree says about the album that starts at a folder, if one does.
@@ -132,21 +123,23 @@ function albumSummary(data: Inbox, folder: InboxFolder): string | null {
   return album === undefined ? null : `Album · ${describe(album)}`;
 }
 
-// Why a folder can't be chosen. Importing the whole inbox, ".", is a later
-// story, so an album that only the inbox holds can't be imported yet.
-function unchoosableReason(data: Inbox, folder: InboxFolder): string {
-  const album = albumAt(data, folder);
-  if (folder.path === ".") {
-    return album === undefined
-      ? "Importing the whole inbox isn't possible yet: choose a folder in it"
-      : "Importing the whole inbox isn't possible yet: put these tracks in a folder of their own to import them";
+const notImportableReasons = {
+  whole_inbox: "Importing the whole inbox isn't possible yet: choose a folder in it",
+  part_of_album: "Its discs are in separate folders: choose the folder above",
+  part_of_album_at_top:
+    "Its discs are in separate folders: put them in a folder of their own to import them",
+  no_album: "No album here",
+  name_not_usable:
+    "beets-ui can't import a folder with this name, such as one that isn't valid text: rename it",
+} as const satisfies Record<NotImportableReason, string>;
+
+// Why a folder can't be chosen, as the server gives it. Tracks loose in the
+// inbox are an album only importing the whole inbox would import.
+function unchoosableReason(data: Inbox, folder: InboxFolder): string | null {
+  if (folder.not_importable === "whole_inbox" && albumAt(data, folder) !== undefined) {
+    return "Importing the whole inbox isn't possible yet: put these tracks in a folder of their own to import them";
   }
-  if (album === undefined) {
-    return "No album here";
-  }
-  return folder.path.includes("/")
-    ? "Its discs are in separate folders: choose the folder above"
-    : "Its discs are in separate folders: put them in a folder of their own to import them";
+  return folder.not_importable === null ? null : notImportableReasons[folder.not_importable];
 }
 
 function leftOutLine(file: LeftOutFile): string {
@@ -188,7 +181,7 @@ function importChosen(): void {
           <Text v-if="albumSummary(view.inbox, item) !== null" size="sm" tone="muted">
             {{ albumSummary(view.inbox, item) }}
           </Text>
-          <Text v-if="!choosable" size="sm" tone="muted">
+          <Text v-if="unchoosableReason(view.inbox, item) !== null" size="sm" tone="muted">
             {{ unchoosableReason(view.inbox, item) }}
           </Text>
         </Stack>

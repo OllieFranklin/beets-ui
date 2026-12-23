@@ -15,12 +15,41 @@ enableAutoUnmount(afterEach);
 const PASTEL = "Nina Simone - Pastel Blues";
 const WHITE = "The Beatles - The Beatles";
 
+/** A folder that imports `albums`, or, with a reason, can't be imported. */
+function folder(
+  path: string,
+  { album = null, albums = [], folders = [], reason = null }: FolderFields = {},
+): InboxFolder {
+  return {
+    path,
+    name: path.split("/").at(-1) ?? path,
+    importable: reason === null,
+    not_importable: reason,
+    album,
+    albums,
+    folders,
+  };
+}
+
+type FolderFields = {
+  album?: number | null;
+  albums?: number[];
+  folders?: InboxFolder[];
+  reason?: InboxFolder["not_importable"];
+};
+
+/** The inbox itself, holding `folders`, and maybe an album of loose tracks. */
+function root(folders: InboxFolder[], album: number | null = null): InboxFolder {
+  return { ...folder(".", { album, folders, reason: "whole_inbox" }), name: "Inbox" };
+}
+
 // The seeded inbox, shortened: an album with cover art, a multi-disc album
 // whose discs are folders, and a folder of scans that is no album.
 const seeded: Inbox = {
   albums: [
     {
       folders: [PASTEL],
+      disc_folders: [],
       track_count: 2,
       formats: ["FLAC", "MP3"],
       disc_count: 1,
@@ -28,6 +57,7 @@ const seeded: Inbox = {
     },
     {
       folders: [WHITE, `${WHITE}/CD1`, `${WHITE}/CD2`],
+      disc_folders: [`${WHITE}/CD1`, `${WHITE}/CD2`],
       track_count: 3,
       formats: ["FLAC", "MP3"],
       disc_count: 2,
@@ -36,78 +66,44 @@ const seeded: Inbox = {
   ],
   left_out: [{ path: "Scans/front.jpg", reason: "not_audio" }],
   folders: [
-    {
-      path: ".",
-      name: "Inbox",
-      importable: false,
-      album: null,
-      albums: [],
-      folders: [
-        { path: PASTEL, name: PASTEL, importable: true, album: 0, albums: [0], folders: [] },
-        { path: "Scans", name: "Scans", importable: false, album: null, albums: [], folders: [] },
-        // The album's disc folders are not folders of their own.
-        { path: WHITE, name: WHITE, importable: true, album: 1, albums: [1], folders: [] },
-      ],
-    },
+    root([
+      folder(PASTEL, { album: 0, albums: [0] }),
+      folder("Scans", { reason: "no_album" }),
+      // The album's disc folders are not folders of their own.
+      folder(WHITE, { album: 1, albums: [1] }),
+    ]),
   ],
 };
-
-/** The inbox itself, holding `folders`, and maybe an album of loose tracks. */
-function root(folders: InboxFolder[], album: number | null = null): InboxFolder {
-  return { path: ".", name: "Inbox", importable: false, album, albums: [], folders };
-}
 
 /** The seeded inbox, with one folder above both albums, which imports them. */
 const withParent: Inbox = {
   ...seeded,
   folders: [
     root([
-      {
-        path: "Downloads",
-        name: "Downloads",
-        importable: true,
-        album: null,
+      folder("Downloads", {
         albums: [0, 1],
         folders: seeded.folders.flatMap((inbox) => inbox.folders),
-      },
+      }),
     ]),
   ],
 };
 
 const SET = { track_count: 2, formats: ["MP3"], disc_count: 2, left_out: [] };
 
-/** An album whose discs are sibling folders, in a folder or at the top. */
+/** An album whose discs are folders side by side, in a folder or at the top. */
 function siblingDiscs(parent: string): Inbox {
   const discs = ["Set Disc 1", "Set Disc 2"].map((disc) =>
     parent === "." ? disc : `${parent}/${disc}`,
   );
-  const first = {
-    path: discs[0] ?? "",
-    name: "Set Disc 1",
-    importable: false,
+  const first = folder(discs[0] ?? "", {
     album: 0,
-    albums: [],
-    folders: [],
-  };
+    reason: parent === "." ? "part_of_album_at_top" : "part_of_album",
+  });
   return {
-    albums: [{ ...SET, folders: discs }],
+    // Beets adds folders below a disc to the album; the server says which are discs.
+    albums: [{ ...SET, folders: [...discs, `${discs[0] ?? ""}/Scans`], disc_folders: discs }],
     left_out: [],
-    folders: [
-      root(
-        parent === "."
-          ? [first]
-          : [
-              {
-                path: parent,
-                name: parent,
-                importable: true,
-                album: null,
-                albums: [0],
-                folders: [first],
-              },
-            ],
-      ),
-    ],
+    folders: [root(parent === "." ? [first] : [folder(parent, { albums: [0], folders: [first] })])],
   };
 }
 
@@ -239,26 +235,31 @@ describe("the inbox page", () => {
     expect(toImport(wrapper)).toContain("Boxed: 1 album, 2 tracks");
   });
 
-  it("names only an album's disc folders, not the folders inside a disc", async () => {
-    const nested = await show({
+  it("names the disc folders the server gives below the album's row", async () => {
+    const wrapper = await show({
       ...seeded,
-      albums: [{ ...SET, folders: ["Album", "Album/CD1", "Album/CD1/Scans", "Album/CD2"] }],
-      folders: [
-        root([
-          { path: "Album", name: "Album", importable: true, album: 0, albums: [0], folders: [] },
-        ]),
-      ],
-    });
-    expect(item(nested, "Album").text()).toContain("2 discs (CD1, CD2)");
-    nested.unmount();
-
-    const beside = await show({
-      ...siblingDiscs("Boxed"),
       albums: [
-        { ...SET, folders: ["Boxed/Set Disc 1", "Boxed/Set Disc 2", "Boxed/Set Disc 2/Scans"] },
+        {
+          ...SET,
+          folders: ["Album", "Album/CD1", "Album/CD1/Scans", "Album/CD2"],
+          disc_folders: ["Album/CD1", "Album/CD2"],
+        },
       ],
+      folders: [root([folder("Album", { album: 0, albums: [0] })])],
     });
-    expect(item(beside, "Set Disc 1, Set Disc 2").text()).toContain("· 2 discs");
+
+    expect(item(wrapper, "Album").text()).toContain("2 discs (CD1, CD2)");
+  });
+
+  it("says when a folder's name can't be imported", async () => {
+    const wrapper = await show({
+      ...seeded,
+      folders: [root([folder("Caf\\xe9", { reason: "name_not_usable" })])],
+    });
+
+    expect(item(wrapper, "Caf\\xe9").text()).toContain(
+      "beets-ui can't import a folder with this name, such as one that isn't valid text: rename it",
+    );
   });
 
   it("says how to import sibling disc folders at the top of the inbox", async () => {
@@ -271,7 +272,7 @@ describe("the inbox page", () => {
 
   it("shows an album of tracks loose in the inbox on the inbox's row, and says how to import it", async () => {
     const wrapper = await show({
-      albums: [{ ...SET, folders: ["."] }],
+      albums: [{ ...SET, folders: ["."], disc_folders: [] }],
       left_out: [],
       folders: [root([], 0)],
     });

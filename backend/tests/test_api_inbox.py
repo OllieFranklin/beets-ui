@@ -9,8 +9,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from beets_ui.app import create_app
-from beets_ui.library import list_inbox
+from beets_ui.library import inbox_listing, list_inbox
 from beets_ui.library.inbox_listing import importable_albums
+from beets_ui.library.paths import relative_report
 from beets_ui.locations import Locations
 from beets_ui.models.imports import LeftOutFile
 from beets_ui.models.inbox import Inbox, InboxAlbum, InboxFolder
@@ -67,6 +68,7 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
     assert inbox.albums == [
         InboxAlbum(
             folders=[PASTEL_BLUES],
+            disc_folders=[],
             track_count=2,
             formats=["FLAC", "MP3"],
             disc_count=1,
@@ -74,6 +76,7 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
         ),
         InboxAlbum(
             folders=[DUMMY],
+            disc_folders=[],
             track_count=1,
             formats=["FLAC"],
             disc_count=1,
@@ -84,6 +87,7 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
         ),
         InboxAlbum(
             folders=[AGAETIS_BYRJUN],
+            disc_folders=[],
             track_count=2,
             formats=["FLAC", "MP3"],
             disc_count=1,
@@ -92,6 +96,7 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
         # One album with two discs, not two albums.
         InboxAlbum(
             folders=[WHITE_ALBUM, f"{WHITE_ALBUM}/CD1", f"{WHITE_ALBUM}/CD2"],
+            disc_folders=[f"{WHITE_ALBUM}/CD1", f"{WHITE_ALBUM}/CD2"],
             track_count=3,
             formats=["FLAC", "MP3"],
             disc_count=2,
@@ -105,6 +110,7 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
             name="Inbox",
             # Importing the whole inbox is a later story.
             importable=False,
+            not_importable="whole_inbox",
             album=None,
             albums=[],
             folders=[
@@ -112,17 +118,25 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
                     path=PASTEL_BLUES,
                     name=PASTEL_BLUES,
                     importable=True,
+                    not_importable=None,
                     album=0,
                     albums=[0],
                     folders=[],
                 ),
                 InboxFolder(
-                    path=DUMMY, name=DUMMY, importable=True, album=1, albums=[1], folders=[]
+                    path=DUMMY,
+                    name=DUMMY,
+                    importable=True,
+                    not_importable=None,
+                    album=1,
+                    albums=[1],
+                    folders=[],
                 ),
                 InboxFolder(
                     path=AGAETIS_BYRJUN,
                     name=AGAETIS_BYRJUN,
                     importable=True,
+                    not_importable=None,
                     album=2,
                     albums=[2],
                     folders=[],
@@ -131,6 +145,7 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
                     path=WHITE_ALBUM,
                     name=WHITE_ALBUM,
                     importable=True,
+                    not_importable=None,
                     album=3,
                     albums=[3],
                     # Its discs' folders are part of the album, not folders of their own.
@@ -225,6 +240,108 @@ def test_the_sibling_discs_are_one_album_marked_at_its_first_disc(extended: Area
     assert inbox.albums[first.album].disc_count == 2
 
 
+def _list(areas: Areas, name: str, layout: list[InboxFile]) -> Inbox:
+    """The listing of a new inbox holding only ``layout``."""
+    inbox = areas.inbox.parent / name
+    build_inbox(inbox, layout)
+    return _inbox(Areas(config=areas.config, music=areas.music, inbox=inbox).client())
+
+
+def _disc(path: str, disc: int) -> InboxFile:
+    return InboxFile(path, "mp3", title=path, artist="S", album="Set", disc=disc)
+
+
+_SCANS = "front.jpg"
+
+
+@pytest.mark.parametrize(
+    ("layout", "discs"),
+    [
+        # Below the album's first folder, with a folder of scans in a disc.
+        (
+            [
+                _disc("N/CD1/01.mp3", 1),
+                InboxFile(f"N/CD1/Scans/{_SCANS}", "not_audio"),
+                _disc("N/CD2/01.mp3", 2),
+            ],
+            ["N/CD1", "N/CD2"],
+        ),
+        # Beside each other, with scans in the first disc, then in the second.
+        (
+            [
+                _disc("B/Set Disc 1/01.mp3", 1),
+                InboxFile(f"B/Set Disc 1/Scans/{_SCANS}", "not_audio"),
+                _disc("B/Set Disc 2/01.mp3", 2),
+                _disc("B/Bonus/01.mp3", 1),
+            ],
+            ["B/Set Disc 1", "B/Set Disc 2"],
+        ),
+        (
+            [
+                _disc("B/Set Disc 1/01.mp3", 1),
+                _disc("B/Set Disc 2/01.mp3", 2),
+                InboxFile(f"B/Set Disc 2/Scans/{_SCANS}", "not_audio"),
+                _disc("B/Bonus/01.mp3", 1),
+            ],
+            ["B/Set Disc 1", "B/Set Disc 2"],
+        ),
+    ],
+)
+def test_an_album_names_its_disc_folders_and_not_the_folders_inside_a_disc(
+    areas: Areas, layout: list[InboxFile], discs: list[str]
+) -> None:
+    inbox = _list(areas, "discs", layout)
+
+    [album] = [album for album in inbox.albums if len(album.folders) > 1]
+    assert album.disc_folders == discs
+
+
+def test_an_album_whose_discs_are_not_folders_names_none(areas: Areas) -> None:
+    inbox = _list(areas, "plain", [_disc("A/01.mp3", 1), _disc("A/02.mp3", 2)])
+
+    assert [album.disc_folders for album in inbox.albums] == [[]]
+
+
+@pytest.mark.parametrize(
+    ("folder", "reason"),
+    [
+        (".", "whole_inbox"),
+        (f"{DISCS}/Set Disc 1", "part_of_album"),
+        (f"{VARIOUS}/Scans", "no_album"),
+        (VARIOUS, None),
+    ],
+)
+def test_a_folder_says_why_it_cannot_be_imported(
+    extended: Areas, folder: str, reason: str | None
+) -> None:
+    inbox = _inbox(extended.client())
+
+    found = _folders(inbox.folders)[folder]
+
+    assert (found.not_importable, found.importable) == (reason, reason is None)
+
+
+def test_a_folder_the_import_cannot_find_by_its_reported_name_cannot_be_imported(
+    areas: Areas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A name that is not valid UTF-8 is reported with its bytes escaped, and
+    # the import can't find the folder by that. Windows can't make such a
+    # name, so the report is changed as escaping would change it.
+    def escaped(path: bytes, root: Path) -> str:
+        return relative_report(path, root).replace(PASTEL_BLUES, f"{PASTEL_BLUES}\\xe9")
+
+    monkeypatch.setattr(inbox_listing, "relative_report", escaped)
+
+    inbox = _inbox(areas.client())
+
+    found = _folders(inbox.folders)[f"{PASTEL_BLUES}\\xe9"]
+    assert (found.importable, found.not_importable, found.albums) == (
+        False,
+        "name_not_usable",
+        [],
+    )
+
+
 def test_an_album_of_tracks_loose_in_the_inbox_is_marked_at_the_inbox(areas: Areas) -> None:
     empty = areas.inbox.parent / "loose"
     build_inbox(empty, [InboxFile("01 A.mp3", "mp3", title="A", artist="L", album="Loose")])
@@ -255,7 +372,7 @@ def test_sibling_discs_at_the_top_of_the_inbox_are_one_album_that_cannot_be_chos
     [root] = inbox.folders
     [_, first] = root.folders
     assert first.album is not None
-    assert (first.path, first.importable) == ("Set Disc 1", False)
+    assert (first.path, first.not_importable) == ("Set Disc 1", "part_of_album_at_top")
     assert inbox.albums[first.album].folders == ["Set Disc 1", "Set Disc 2"]
 
 

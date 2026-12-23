@@ -2,6 +2,8 @@
 folders as a tree. Served by ``GET /api/inbox`` (``api/inbox.py``).
 """
 
+from typing import Literal
+
 from pydantic import Field
 
 from beets_ui.models.base import StrictModel
@@ -18,12 +20,37 @@ class InboxAlbum(StrictModel):
             "multi-disc album's discs, or its first disc."
         )
     )
+    disc_folders: list[str] = Field(
+        description=(
+            "Its discs' folders, when each disc is a folder: either folders right "
+            "below its first folder (CD1, CD2), or its first folder and the folders "
+            "beside it (Set Disc 1, Set Disc 2). Folders below a disc, such as "
+            "CD1/Scans, are not discs. Empty if its discs are not folders."
+        )
+    )
     track_count: int = Field(description="The files it would import.")
     formats: list[str] = Field(description="Its files' formats, such as FLAC and MP3, sorted.")
     disc_count: int = Field(
         description="The different disc numbers its files' tags give; 1 if none do."
     )
     left_out: list[LeftOutFile] = Field(description="Files in its folders it would not import.")
+
+
+NotImportableReason = Literal[
+    "whole_inbox", "part_of_album", "part_of_album_at_top", "no_album", "name_not_usable"
+]
+"""Why a folder can't be imported on its own.
+
+- ``whole_inbox``: it is the inbox; importing all of it in one go is a later story.
+- ``part_of_album``: it holds part of an album, such as one of two disc
+  folders side by side; the folder above holds all of it.
+- ``part_of_album_at_top``: the same, at the top of the inbox, which can't
+  be imported.
+- ``no_album``: no album lies inside it.
+- ``name_not_usable``: ``POST /api/import`` can't find it by the name the
+  listing reports, such as a name that is not valid UTF-8 (possible on
+  Linux), or a link to a folder outside the inbox.
+"""
 
 
 class InboxFolder(StrictModel):
@@ -39,6 +66,9 @@ class InboxFolder(StrictModel):
             "The inbox itself, the tree's one top folder, never is: importing all of "
             "it in one go is a later story."
         )
+    )
+    not_importable: NotImportableReason | None = Field(
+        description="Why it can't be imported on its own; null if it can."
     )
     album: int | None = Field(
         description="The position in the inbox's albums of the album that starts here."

@@ -714,6 +714,14 @@
             "title": "Disc Count",
             "type": "integer"
           },
+          "disc_folders": {
+            "description": "Its discs' folders, when each disc is a folder: either folders right below its first folder (CD1, CD2), or its first folder and the folders beside it (Set Disc 1, Set Disc 2). Folders below a disc, such as CD1/Scans, are not discs. Empty if its discs are not folders.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Disc Folders",
+            "type": "array"
+          },
           "folders": {
             "description": "Its folders, relative to the inbox, with forward slashes, as the import reports them. The first is where it starts: the folder of a multi-disc album's discs, or its first disc.",
             "items": {
@@ -746,6 +754,7 @@
         },
         "required": [
           "folders",
+          "disc_folders",
           "track_count",
           "formats",
           "disc_count",
@@ -795,6 +804,25 @@
             "title": "Name",
             "type": "string"
           },
+          "not_importable": {
+            "anyOf": [
+              {
+                "enum": [
+                  "whole_inbox",
+                  "part_of_album",
+                  "part_of_album_at_top",
+                  "no_album",
+                  "name_not_usable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it can't be imported on its own; null if it can.",
+            "title": "Not Importable"
+          },
           "path": {
             "description": "Relative to the inbox, with forward slashes.",
             "title": "Path",
@@ -805,6 +833,7 @@
           "path",
           "name",
           "importable",
+          "not_importable",
           "album",
           "albums",
           "folders"
