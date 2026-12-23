@@ -1,4 +1,4 @@
-import { VueQueryPlugin } from "@tanstack/vue-query";
+import { type QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
 import { mount } from "@vue/test-utils";
 import type { Component } from "vue";
 import { vi } from "vitest";
@@ -8,10 +8,13 @@ import { createQueryClient } from "./queries/client";
 // Helpers for component tests that load data through src/queries/. Tests stub
 // the network at `fetch`, the boundary the API client calls.
 
-/** Mounts a component with its own query client, so no test sees another's data. */
-export function mountWithQueries(component: Component) {
+/**
+ * Mounts a component with its own query client, so no test sees another's
+ * data. Pass a client to act on its queries from the test, such as refetching.
+ */
+export function mountWithQueries(component: Component, queryClient = createQueryClient()) {
   return mount(component, {
-    global: { plugins: [[VueQueryPlugin, { queryClient: createQueryClient() }]] },
+    global: { plugins: [[VueQueryPlugin, { queryClient }]] },
   });
 }
 

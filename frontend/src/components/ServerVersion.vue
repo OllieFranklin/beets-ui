@@ -12,13 +12,14 @@ const health = useHealth();
 type View =
   { kind: "loading" } | { kind: "failed"; message: string } | { kind: "loaded"; version: string };
 
+// A version already loaded stays when a later request fails.
 const view = computed((): View => {
-  const error = health.error.value;
-  if (error !== null) {
-    return { kind: "failed", message: errorMessage(error) };
-  }
   const data = health.data.value;
-  return data === undefined ? { kind: "loading" } : { kind: "loaded", version: data.version };
+  if (data !== undefined) {
+    return { kind: "loaded", version: data.version };
+  }
+  const error = health.error.value;
+  return error === null ? { kind: "loading" } : { kind: "failed", message: errorMessage(error) };
 });
 </script>
 

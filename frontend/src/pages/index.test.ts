@@ -1,6 +1,8 @@
+import { focusManager } from "@tanstack/vue-query";
 import { enableAutoUnmount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createQueryClient } from "../queries/client";
 import type { Track } from "../queries/tracks";
 import { failToConnect, json, mountWithQueries, neverRespond, respondWith } from "../testing";
 import LibraryPage from "./index.vue";
@@ -180,6 +182,36 @@ describe("the library page", () => {
         String(response().status),
       ),
     );
+  });
+
+  it("keeps the loaded tracks when a refetch fails, with the failure above them", async () => {
+    respondWith(json([track(1, { title: "Airbag" })]));
+    const queryClient = createQueryClient();
+    const wrapper = mountWithQueries(LibraryPage, queryClient);
+    await flushPromises();
+
+    failToConnect();
+    await queryClient.refetchQueries();
+    await flushPromises();
+
+    expect(rowTexts(wrapper)).toStrictEqual([["Airbag", "Artist 1", "Album 1", "3:20"]]);
+    expect(wrapper.find("[role=alert]").exists()).toBe(false);
+    expect(wrapper.get("[role=status]").text()).toBe(
+      "Couldn't refresh the library, so the list below may be out of date. Couldn't reach the server. Check that beets-ui is running, then reload the page.",
+    );
+  });
+
+  it("doesn't download the library again when the window regains focus", async () => {
+    respondWith(json([track(1)]));
+    mountWithQueries(LibraryPage);
+    await flushPromises();
+
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await flushPromises();
+    focusManager.setFocused(undefined);
+
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("explains a request that gets no response", async () => {

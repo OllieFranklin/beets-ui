@@ -10,9 +10,10 @@ has failed, and shares one request between the components that need it.
 
 - **One composable per endpoint,** in `src/queries/`: `useTracks()` for
   `GET /api/tracks`, `useHealth()` for `GET /api/health`. Each owns its query
-  key, which nothing outside its file uses, and returns `useQuery`'s result.
-  A later endpoint that changes something gets a mutation there too, which
-  says which keys to refetch after it.
+  key, which nothing outside its file uses, and its polling interval, if it
+  polls, and returns `useQuery`'s result. A later endpoint that changes
+  something gets a mutation there too, which says which keys to refetch
+  after it.
 - **Nothing else calls the API.** Outside `src/queries/` and `src/api/` (the
   client itself), lint reports an import of the API client or of
   `openapi-fetch` (`no-restricted-imports`), and any use of `fetch`
@@ -22,9 +23,18 @@ has failed, and shares one request between the components that need it.
 - **No retries.** `queries/client.ts` creates the client with `retry: false`.
   The API's errors, such as a missing library, don't go away by asking again,
   and three retries would only delay the message by seconds.
+- **No refetch on focus.** The client also sets `refetchOnWindowFocus: false`.
+  The library can be thousands of tracks, and changes only through beets-ui,
+  whose mutations refetch what they affect. A query that must stay current,
+  such as the import's status, polls instead (`refetchInterval`).
 - **A component reads one state at a time.** A page turns the query's error
   and data into one `computed` union (loading, failed or loaded) and the
   template switches on it, so the type check sees that loaded data is there.
+- **Loaded data stays.** When a refetch fails, TanStack Query keeps the data
+  and sets the error. A page shows the data, with the failure above it in a
+  `warning` `Alert`, rather than replacing it with the error: the owner keeps
+  the list and their place in it. Only a query that never loaded shows its
+  failure alone, in a `danger` `Alert`.
 
 ## Errors
 

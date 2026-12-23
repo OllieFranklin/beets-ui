@@ -13,16 +13,21 @@ import { type Track, useTracks } from "../queries/tracks";
 // Every track in the library, in the API's order.
 const tracks = useTracks();
 
+// Tracks already loaded stay on screen when a later refetch fails, with the
+// failure above them, so the list and its scroll position aren't lost.
 type View =
-  { kind: "loading" } | { kind: "failed"; message: string } | { kind: "loaded"; tracks: Track[] };
+  | { kind: "loading" }
+  | { kind: "failed"; message: string }
+  | { kind: "loaded"; tracks: Track[]; refreshFailed: string | null };
 
 const view = computed((): View => {
-  const error = tracks.error.value;
-  if (error !== null) {
-    return { kind: "failed", message: errorMessage(error) };
-  }
   const data = tracks.data.value;
-  return data === undefined ? { kind: "loading" } : { kind: "loaded", tracks: data };
+  const error = tracks.error.value;
+  const message = error === null ? null : errorMessage(error);
+  if (data !== undefined) {
+    return { kind: "loaded", tracks: data, refreshFailed: message };
+  }
+  return message === null ? { kind: "loading" } : { kind: "failed", message };
 });
 
 const columns: Column<Track>[] = [
@@ -37,13 +42,19 @@ const columns: Column<Track>[] = [
   <Page title="Library">
     <Text v-if="view.kind === 'loading'" status>Loading the library…</Text>
     <Alert v-else-if="view.kind === 'failed'" tone="danger">{{ view.message }}</Alert>
-    <Text v-else-if="view.tracks.length === 0">The library is empty.</Text>
-    <Table
-      v-else
-      label="Tracks"
-      :columns="columns"
-      :rows="view.tracks"
-      :row-key="(track) => track.id"
-    />
+    <template v-else>
+      <Alert v-if="view.refreshFailed !== null" tone="warning">
+        Couldn't refresh the library, so the list below may be out of date.
+        {{ view.refreshFailed }}
+      </Alert>
+      <Text v-if="view.tracks.length === 0">The library is empty.</Text>
+      <Table
+        v-else
+        label="Tracks"
+        :columns="columns"
+        :rows="view.tracks"
+        :row-key="(track) => track.id"
+      />
+    </template>
   </Page>
 </template>
