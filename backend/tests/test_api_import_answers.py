@@ -12,8 +12,6 @@ import time
 lazy from fastapi.testclient import TestClient
 
 from beets_ui.models.imports import (
-    AlbumQuestion,
-    Candidate,
     ImportedAlbum,
     ImportFailed,
     ImportStatus,
@@ -26,13 +24,17 @@ from beets_ui.models.imports import (
 from tests.importing import (
     LIBRARY_AS_READ,
     Areas,
+    Asked,
+    Offered,
     albums_folder,
     answer,
     answer_settled,
+    asked,
     current,
     files,
     import_as_is,
     music_files,
+    offered,
     settle,
     start_waiting,
     tracks,
@@ -47,32 +49,11 @@ from tests.seed import (
     WHITE_ALBUM,
 )
 
-PASTEL_BLUES_CANDIDATES = [
-    Candidate(
-        artist="Nina Simone",
-        album="Pastel Blues",
-        year=1965,
-        track_count=2,
-        match=100.0,
-        data_source="FakeSource",
-    ),
+PASTEL_BLUES_OFFERED = [
+    Offered("Nina Simone", "Pastel Blues", 1965, 2, 100.0, "FakeSource", "Philips"),
     # The release has a track with no file.
-    Candidate(
-        artist="Nina Simone",
-        album="Pastel Blues",
-        year=2006,
-        track_count=3,
-        match=84.0,
-        data_source="FakeSource",
-    ),
-    Candidate(
-        artist="Nina Simone",
-        album="Little Girl Blue",
-        year=1959,
-        track_count=2,
-        match=49.3,
-        data_source="FakeSource",
-    ),
+    Offered("Nina Simone", "Pastel Blues", 2006, 3, 84.0, "FakeSource", "Verve"),
+    Offered("Nina Simone", "Little Girl Blue", 1959, 2, 49.3, "FakeSource", "Bethlehem"),
 ]
 
 
@@ -99,36 +80,21 @@ def test_an_import_waits_on_each_album_with_its_candidates_best_first(areas: Are
 
         second = answer_settled(client, {"action": "apply", "album": 1, "candidate": CLOSE_MATCH})
 
-        assert first == ImportWaiting(
-            status="waiting",
-            folder=two,
-            albums=[],
-            left_out=[],
-            question=AlbumQuestion(
-                album=1,
-                folders=[f"{two}/{PASTEL_BLUES}"],
-                left_out=[LeftOutFile(path=f"{two}/{PASTEL_BLUES}/cover.jpg", reason="not_audio")],
-                candidates=PASTEL_BLUES_CANDIDATES,
-                lookup_error=None,
-            ),
-        )
-        assert isinstance(second, ImportWaiting)
-        assert second.question == AlbumQuestion(
-            album=2,
-            folders=[f"{two}/{AGAETIS_BYRJUN}"],
-            left_out=[],
-            candidates=[
-                Candidate(
-                    artist="Sigur Rós",
-                    album="Ágætis byrjun",
-                    year=1999,
-                    track_count=2,
-                    match=100.0,
-                    data_source="FakeSource",
-                )
-            ],
+        assert (first.folder, first.albums, first.left_out) == (two, [], [])
+        assert asked(first.question) == Asked(
+            album=1,
+            folders=[f"{two}/{PASTEL_BLUES}"],
+            left_out=[LeftOutFile(path=f"{two}/{PASTEL_BLUES}/cover.jpg", reason="not_audio")],
             lookup_error=None,
         )
+        assert offered(first.question) == PASTEL_BLUES_OFFERED
+        assert isinstance(second, ImportWaiting)
+        assert asked(second.question) == Asked(
+            album=2, folders=[f"{two}/{AGAETIS_BYRJUN}"], left_out=[], lookup_error=None
+        )
+        assert offered(second.question) == [
+            Offered("Sigur Rós", "Ágætis byrjun", 1999, 2, 100.0, "FakeSource", "Smekkleysa")
+        ]
         # The pipeline runs on one thread: the first album has saved before
         # the second waits.
         assert second.albums == [

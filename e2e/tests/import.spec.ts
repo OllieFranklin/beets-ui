@@ -36,7 +36,7 @@ test("the import page loads directly, and is linked from the header", async ({ p
   await expect(page.getByRole("heading", { level: 1, name: "Import" })).toBeVisible();
 });
 
-test("an album imported from the inbox with its files' own tags joins the library", async ({
+test("an album imported from the inbox with its files' own tags, shown with nothing changed and without scrolling sideways, joins the library", async ({
   page,
 }, testInfo) => {
   const { folder, tracks } = albumFor(testInfo.project.name);
@@ -53,6 +53,20 @@ test("an album imported from the inbox with its files' own tags joins the librar
     await expect(page.getByText(/Looking the album up failed \(\w+\)/)).toBeVisible();
     // With no release offered, the files' own tags are the one option, chosen.
     await expect(page.getByRole("radio", { name: /The files' own tags/ })).toBeChecked();
+    // Its detail: the files' own tags, with nothing changed.
+    await expect(
+      page.getByText("Adding the album with its files' own tags changes nothing:"),
+    ).toBeVisible();
+    const files = page.getByRole("table", { name: "Files and the tracks they become" });
+    for (const title of tracks) {
+      await expect(files.getByRole("cell", { name: title, exact: true })).toBeVisible();
+    }
+    await expect(page.getByRole("table", { name: "The album's tags" })).toBeVisible();
+    await expect(page.getByText("changed", { exact: true })).toHaveCount(0);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, "the page scrolls sideways").toBe(0);
     await page.getByRole("button", { name: "Add to library" }).click();
 
     await expect(page.getByText(`The import of ${folder} has finished.`)).toBeVisible();

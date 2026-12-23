@@ -30,6 +30,7 @@ from beets_ui.models.imports import (
     InterruptedAlbum,
     LeftOutFile,
 )
+lazy from beets_ui.models.match_detail import MatchDetail
 
 
 @dataclass
@@ -93,6 +94,7 @@ class ImportRun:
         folders: list[str],
         left_out: list[LeftOutFile],
         candidates: list[Candidate],
+        own_tags: MatchDetail,
         lookup_error: str | None,
     ) -> Answer | None:
         """Wait for the answer about an album, on Beets' thread. None if the
@@ -108,6 +110,7 @@ class ImportRun:
                     folders=folders,
                     left_out=left_out,
                     candidates=candidates,
+                    own_tags=own_tags,
                     lookup_error=lookup_error,
                 )
             )

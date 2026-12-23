@@ -5,7 +5,7 @@ import sys
 import threading
 import time
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, NamedTuple
 lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
@@ -18,7 +18,14 @@ from beets_ui.app import create_app
 from beets_ui.library import saving
 from beets_ui.library.sqlite import read_only_connection
 from beets_ui.locations import Locations
-from beets_ui.models.imports import ImportInterrupted, ImportStatus, ImportWaiting, InterruptedAlbum
+from beets_ui.models.imports import (
+    AlbumQuestion,
+    ImportInterrupted,
+    ImportStatus,
+    ImportWaiting,
+    InterruptedAlbum,
+    LeftOutFile,
+)
 from tests.inbox_builder import build_inbox
 from tests.library_builder import TrackSpec, build_library
 from tests.seed import INBOX_FILES
@@ -235,3 +242,37 @@ def _waiting(client: TestClient) -> ImportWaiting:
 
 def music_files(areas: Areas) -> list[Path]:
     return sorted(path for path in areas.music.rglob("*") if path.is_file())
+
+
+class Asked(NamedTuple):
+    """What a question asks about, without its options."""
+
+    album: int
+    folders: list[str]
+    left_out: list[LeftOutFile]
+    lookup_error: str | None
+
+
+def asked(question: AlbumQuestion) -> Asked:
+    return Asked(question.album, question.folders, question.left_out, question.lookup_error)
+
+
+class Offered(NamedTuple):
+    """What tells a question's candidates apart. Their detail is tested in
+    test_api_import_match_detail.py.
+    """
+
+    artist: str | None
+    album: str | None
+    year: int | None
+    track_count: int
+    match: float
+    data_source: str | None
+    label: str | None
+
+
+def offered(question: AlbumQuestion) -> list[Offered]:
+    return [
+        Offered(c.artist, c.album, c.year, c.track_count, c.match, c.data_source, c.label)
+        for c in question.candidates
+    ]

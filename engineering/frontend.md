@@ -129,6 +129,14 @@ long the list.
 - A test renders 20,000 rows in jsdom, which has no layout. It gives each
   element a height and sets the window's scroll position itself. The
   end-to-end tests check the real layout at both widths.
+- **A short table** (`short`), of a few dozen rows at most, draws every row
+  in the page's flow instead, with the same columns and narrow-screen
+  blocks. Several virtual tables on one page would each place rows by the
+  window's scroll, so the import page's match detail, with a table for each
+  part, uses short ones.
+- **A changed value** (a column's `changed`) is bold and followed by the
+  word "changed", so colour is never the only sign. The import page marks
+  what an option would change with it.
 
 ## Trees
 
@@ -165,7 +173,8 @@ option is a card whose content the page gives through the default slot, and
 `v-model:chosen` holds the chosen option's key. Choosing does nothing else:
 a separate button acts on the choice, so looking through the options is
 safe. The import page uses it for the waiting album's releases and its
-files' own tags, with Add to library in an `ActionBar` below.
+files' own tags, with what the chosen option would store below them, and
+Add to library in an `ActionBar` below that.
 
 ## Routing
 

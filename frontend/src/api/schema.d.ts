@@ -169,8 +169,25 @@ export interface components {
              * @description Why looking the album up failed, such as ConnectionError, or null. Its candidates are then empty; trying again later may find some.
              */
             lookup_error: string | null;
+            /** @description What adding the album with its files' own tags would store: nothing changed. */
+            own_tags: components["schemas"]["MatchDetail"];
         };
         AlbumResult: components["schemas"]["ImportedAlbum"] | components["schemas"]["SkippedAlbum"] | components["schemas"]["SkippedByAnswer"] | components["schemas"]["NotImportedAlbum"];
+        /** @enum {string} */
+        AlbumTag: "albumartist" | "album" | "year" | "label" | "country" | "media" | "albumdisambig" | "catalognum";
+        /**
+         * AlbumTagChange
+         * @description One of the album's tags. A number, such as the year, is given as text.
+         */
+        AlbumTagChange: {
+            /** After */
+            after: string | null;
+            /** Before */
+            before: string | null;
+            /** Changed */
+            changed: boolean;
+            tag: components["schemas"]["AlbumTag"];
+        };
         /**
          * AnswerRefused
          * @description An answer was refused. The import is unchanged: whatever waited still waits.
@@ -224,16 +241,36 @@ export interface components {
             album: string | null;
             /** Artist */
             artist: string | null;
+            /** Catalog Number */
+            catalog_number: string | null;
+            /**
+             * Country
+             * @description Where it was released, such as GB or XW.
+             */
+            country: string | null;
             /**
              * Data Source
              * @description The metadata source, such as MusicBrainz.
              */
             data_source: string | null;
+            detail: components["schemas"]["MatchDetail"];
+            /** Label */
+            label: string | null;
             /**
              * Match
              * @description How well the album's files match the release, as a percentage, rounded to one decimal place, as beet shows it.
              */
             match: number;
+            /**
+             * Media
+             * @description Such as CD or Digital Media.
+             */
+            media: string | null;
+            /**
+             * Penalties
+             * @description Largest first. Empty for a perfect match.
+             */
+            penalties: components["schemas"]["Penalty"][];
             /**
              * Track Count
              * @description The release's tracks, whether or not a file matches.
@@ -247,6 +284,30 @@ export interface components {
          * @description Create a library: no options.
          */
         CreateLibraryRequest: Record<string, never>;
+        /**
+         * FileChange
+         * @description A file of the album, and the track it becomes.
+         */
+        FileChange: {
+            disc: components["schemas"]["NumberChange"];
+            /**
+             * Length
+             * @description The file's length, in seconds.
+             */
+            length: number;
+            /**
+             * Path
+             * @description Relative to the inbox, with forward slashes.
+             */
+            path: string;
+            title: components["schemas"]["TextChange"];
+            track: components["schemas"]["NumberChange"];
+            /**
+             * Track Length
+             * @description The release's track's length, in seconds, if the release gives one.
+             */
+            track_length: number | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -738,6 +799,30 @@ export interface components {
             message: string;
         };
         /**
+         * MatchDetail
+         * @description What adding the album with this option would store. Nothing is written
+         *     to work it out.
+         */
+        MatchDetail: {
+            /** Album Tags */
+            album_tags: components["schemas"]["AlbumTagChange"][];
+            /**
+             * Files
+             * @description The files that are imported, in the order of the tracks they become.
+             */
+            files: components["schemas"]["FileChange"][];
+            /**
+             * Files Without Track
+             * @description Files the release has no track for, relative to the inbox, with forward slashes. They are not imported. Always empty for own tags.
+             */
+            files_without_track: string[];
+            /**
+             * Tracks Without File
+             * @description The release's tracks that no file matches. Always empty for own tags.
+             */
+            tracks_without_file: components["schemas"]["ReleaseTrack"][];
+        };
+        /**
          * NotImportedAlbum
          * @description An album not imported because the import was stopped before it was
          *     added: the one waiting at the time, and every album after it.
@@ -758,6 +843,51 @@ export interface components {
              * @enum {string}
              */
             result: "not_imported";
+        };
+        /**
+         * NumberChange
+         * @description A number before (from the files) and after (as the option would store it).
+         */
+        NumberChange: {
+            /** After */
+            after: number | null;
+            /** Before */
+            before: number | null;
+            /** Changed */
+            changed: boolean;
+        };
+        /**
+         * Penalty
+         * @description Part of why a candidate's match is below 100%.
+         */
+        Penalty: {
+            /**
+             * Name
+             * @description Beets' name for it, such as album, tracks or missing_tracks. A plugin can add names of its own.
+             */
+            name: string;
+            /**
+             * Value
+             * @description Percentage points it takes off the match, rounded to one decimal place.
+             */
+            value: number;
+        };
+        /**
+         * ReleaseTrack
+         * @description A track of the release that no file matches.
+         */
+        ReleaseTrack: {
+            /** Disc */
+            disc: number | null;
+            /**
+             * Length
+             * @description In seconds, if the release gives one.
+             */
+            length: number | null;
+            /** Title */
+            title: string | null;
+            /** Track */
+            track: number | null;
         };
         /**
          * SkipAnswer
@@ -829,6 +959,18 @@ export interface components {
             action: "stop";
             /** Album */
             album: number;
+        };
+        /**
+         * TextChange
+         * @description A value before (from the files) and after (as the option would store it).
+         */
+        TextChange: {
+            /** After */
+            after: string | null;
+            /** Before */
+            before: string | null;
+            /** Changed */
+            changed: boolean;
         };
         /**
          * Track

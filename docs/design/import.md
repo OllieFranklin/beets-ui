@@ -155,21 +155,21 @@ for perfecting tags; that comes in the review.
 The import page shows the waiting album's folders and the files it leaves
 out, says nothing has been written yet, and offers its candidates best
 first as options, each with the match as a percentage, artist, album, year,
-track count and data source, and the files' own tags as the last option.
-The best is chosen to begin with. Add to library, the one forward action,
-adds the chosen option; Skip and Stop sit apart from it. A failed lookup is
+track count, label, country, media, catalogue number and data source, and
+the files' own tags as the last option. The best is chosen to begin with.
+Below the options, the chosen one's detail shows what it would store: the
+penalties behind a release's score, in words, the album's tags from → to,
+which file goes to which track with disc, number and title changes, the
+release's tracks with no file, and the files not on the release, with each
+changed value marked. Add to library, the one forward action, adds the
+chosen option; Skip and Stop sit apart from it. A failed lookup is
 explained. Still to come:
 
 - **You see:**
-  - For each candidate: the penalties behind the score, where it came from
-    when that isn't a plain MusicBrainz search (an audio fingerprint, your
-    search, a release ID), and its label, country and media.
+  - For each candidate, where it came from when that isn't a plain
+    MusicBrainz search (an audio fingerprint, your search, a release ID).
   - "Not the right release?": one field that takes either search terms or a
     MusicBrainz release link or ID.
-  - For the selected option, what it would set:
-    - the album's tags, from → to
-    - which file goes to which track, with title and number changes
-    - tracks on the release with no file, and files not on the release
 
   You can:
   - **Add to library**, the one forward action. Once the review can remove
@@ -193,8 +193,6 @@ explained. Still to come:
 - **Underneath:** the import waits in `choose_match`
   ([importing.md](../../engineering/importing.md#waiting-for-an-answer)).
   Still to come:
-  - The comparison is calculated by applying the candidate to in-memory
-    copies of the files' data. Nothing is written yet.
   - Search and release ID call the autotagger again with your terms, then
     update the candidate list.
   - Editing the files' own tags changes the fields you edited and answers

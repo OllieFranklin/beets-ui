@@ -7,6 +7,7 @@ import type {
   AlbumResult,
   ImportStatus,
   InterruptedAlbum,
+  MatchDetail,
 } from "../queries/imports";
 import { RUNNING_POLL_INTERVAL } from "../queries/imports";
 import {
@@ -39,6 +40,67 @@ const IMPORTED: Extract<AlbumResult, { result: "imported" }> = {
   left_out: [{ path: `${PASTEL}/cover.jpg`, reason: "not_audio" }],
 };
 
+const MYSTERONS = `${DUMMY}/01 Mysterons.flac`;
+
+function kept<Value>(value: Value | null) {
+  return { before: value, after: value, changed: false };
+}
+
+function changed<Value>(before: Value | null, after: Value | null) {
+  return { before, after, changed: true };
+}
+
+const OWN_TAGS: MatchDetail = {
+  album_tags: [
+    { tag: "albumartist", ...kept("Portishead") },
+    { tag: "album", ...kept("Dummy") },
+    { tag: "label", ...kept(null) },
+  ],
+  files: [
+    {
+      path: MYSTERONS,
+      disc: kept(null),
+      track: kept(1),
+      title: kept("Mysterons"),
+      length: 306,
+      track_length: null,
+    },
+  ],
+  tracks_without_file: [],
+  files_without_track: [],
+};
+
+const BEST: MatchDetail = {
+  album_tags: [
+    { tag: "albumartist", ...kept("Portishead") },
+    { tag: "album", ...kept("Dummy") },
+    { tag: "label", ...changed(null, "Go! Beat") },
+  ],
+  files: [
+    {
+      path: MYSTERONS,
+      disc: changed(null, 1),
+      track: kept(1),
+      title: kept("Mysterons"),
+      length: 306,
+      track_length: 305,
+    },
+  ],
+  tracks_without_file: [{ disc: 1, track: 2, title: "Sour Times", length: 254 }],
+  files_without_track: [],
+};
+
+const POOR: MatchDetail = {
+  album_tags: [
+    { tag: "albumartist", ...changed("Portishead", null) },
+    { tag: "album", ...changed("Dummy", "Roseland NYC Live") },
+    { tag: "label", ...kept(null) },
+  ],
+  files: [],
+  tracks_without_file: [],
+  files_without_track: [MYSTERONS],
+};
+
 const QUESTION: AlbumQuestion = {
   album: 3,
   folders: [DUMMY],
@@ -54,9 +116,33 @@ const QUESTION: AlbumQuestion = {
       track_count: 11,
       match: 92.5,
       data_source: "MusicBrainz",
+      label: "Go! Beat",
+      country: "GB",
+      media: "CD",
+      catalog_number: "828 522-2",
+      penalties: [
+        { name: "missing_tracks", value: 5.0 },
+        { name: "tracks", value: 2.5 },
+      ],
+      detail: BEST,
     },
-    { artist: null, album: null, year: null, track_count: 3, match: 40, data_source: null },
+    {
+      artist: null,
+      album: null,
+      year: null,
+      track_count: 3,
+      match: 40,
+      data_source: null,
+      label: null,
+      country: null,
+      media: null,
+      catalog_number: null,
+      // A penalty a plugin adds, which beets-ui has no words for.
+      penalties: [{ name: "plugin_mood", value: 60 }],
+      detail: POOR,
+    },
   ],
+  own_tags: OWN_TAGS,
   lookup_error: null,
 };
 
@@ -214,7 +300,7 @@ describe("the import page", () => {
       "Releases, best match first",
     );
     expect(options(wrapper).map((option) => option.text())).toEqual([
-      "92.5% matchPortishead – Dummy1994 · 11 tracks · MusicBrainz",
+      "92.5% matchPortishead – Dummy1994 · 11 tracks · Go! Beat · GB · CD · 828 522-2 · MusicBrainz",
       "40.0% matchUnknown artist – Unknown albumNo year · 3 tracks · Unknown source",
       "The files' own tags Don't use a release: add the album with the tags its files already have.",
     ]);
@@ -351,6 +437,99 @@ describe("the import page", () => {
 
     expect(wrapper.text()).toContain("The server failed (HTTP 502) without saying why.");
     expect(wrapper.get("h2").text()).toBe(DUMMY);
+  });
+});
+
+describe("what the chosen option would store", () => {
+  // Each row's cells as assistive technology reads them: without the column
+  // labels a narrow screen shows, and with a missing value as "none".
+  function table(wrapper: VueWrapper, label: string): string[] {
+    return wrapper
+      .get(`[role=table][aria-label="${label}"]`)
+      .findAll("[role=row]")
+      .slice(1)
+      .map((row) =>
+        row
+          .findAll("[role=cell]")
+          .map((cell) => {
+            const read = cell.element.cloneNode(true);
+            if (!(read instanceof Element)) {
+              throw new Error("A cell is not an element");
+            }
+            for (const hidden of read.querySelectorAll("[aria-hidden=true]")) {
+              hidden.remove();
+            }
+            return read.textContent.replace(/\s+/g, " ").trim();
+          })
+          .join(" | "),
+      );
+  }
+
+  function tables(wrapper: VueWrapper): (string | undefined)[] {
+    return wrapper.findAll("[role=table]").map((each) => each.attributes("aria-label"));
+  }
+
+  it("shows the best release's penalties in words, and its tags and files with changes marked", async () => {
+    const wrapper = await show(waiting());
+
+    expect(wrapper.text()).toContain("Adding the album with this release would store:");
+    expect(table(wrapper, "Penalties, largest first")).toEqual([
+      "tracks with no file | 5.0",
+      "the tracks' titles, numbers and lengths | 2.5",
+    ]);
+    expect(table(wrapper, "The album's tags")).toEqual([
+      "Album artist | Portishead",
+      "Album | Dummy",
+      "Label | none → Go! Beat changed",
+    ]);
+    expect(table(wrapper, "Files and the tracks they become")).toEqual([
+      `${MYSTERONS} | none → 1 changed | 1 | Mysterons | 5:06 | 5:05`,
+    ]);
+    expect(table(wrapper, "Tracks on the release with no file")).toEqual([
+      "1 | 2 | Sour Times | 4:14",
+    ]);
+    expect(wrapper.text()).not.toContain("Files the release has no track for");
+  });
+
+  it("shows another release's detail once it is chosen, with a penalty it has no words for as it is", async () => {
+    const wrapper = await show(waiting());
+
+    await choose(wrapper, 1);
+
+    expect(table(wrapper, "Penalties, largest first")).toEqual(["plugin_mood | 60.0"]);
+    expect(table(wrapper, "The album's tags")).toEqual([
+      "Album artist | Portishead → none changed",
+      "Album | Dummy → Roseland NYC Live changed",
+      "Label | none",
+    ]);
+    expect(wrapper.text()).toContain(
+      `Files the release has no track forThese aren't imported with this release.${MYSTERONS}`,
+    );
+    expect(tables(wrapper)).not.toContain("Tracks on the release with no file");
+  });
+
+  it("shows the files' own tags with nothing changed, and no penalties", async () => {
+    const wrapper = await show(waiting());
+
+    await choose(wrapper, 2);
+
+    expect(wrapper.text()).toContain("Adding the album with its files' own tags changes nothing:");
+    expect(tables(wrapper)).toEqual(["The album's tags", "Files and the tracks they become"]);
+    expect(table(wrapper, "Files and the tracks they become")).toEqual([
+      `${MYSTERONS} | none | 1 | Mysterons | 5:06`,
+    ]);
+    expect(wrapper.text()).not.toContain("changed");
+  });
+
+  it("says a perfect match has no penalties", async () => {
+    const [best] = QUESTION.candidates;
+    if (best === undefined) {
+      throw new Error("No candidate");
+    }
+    const wrapper = await show(waiting({ candidates: [{ ...best, match: 100, penalties: [] }] }));
+
+    expect(wrapper.text()).toContain("A perfect match: nothing counts against it.");
+    expect(tables(wrapper)).not.toContain("Penalties, largest first");
   });
 });
 

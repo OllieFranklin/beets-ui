@@ -4,6 +4,7 @@ import { computed, ref, watch } from "vue";
 import { formatCount } from "../format";
 import type { AlbumQuestion, Answer, Candidate } from "../queries/imports";
 import LeftOutFiles from "./LeftOutFiles.vue";
+import MatchDetail from "./MatchDetail.vue";
 import ActionBar from "./ui/ActionBar.vue";
 import Alert from "./ui/Alert.vue";
 import Button from "./ui/Button.vue";
@@ -13,8 +14,9 @@ import Stack from "./ui/Stack.vue";
 import Text from "./ui/Text.vue";
 
 // The album an import waits on, and the answers to it. Its releases and its
-// files' own tags are options, of which one is chosen, and Add to library is
-// the one forward action, on the chosen option. Skipping the album and
+// files' own tags are options, of which one is chosen, with what it would
+// store shown below them, and Add to library is the one forward action, on
+// the chosen option. Skipping the album and
 // stopping the import are the ways out, apart from it. While an answer is
 // being sent, `answering` stops another being given.
 const { question, answering } = defineProps<{ question: AlbumQuestion; answering: boolean }>();
@@ -48,16 +50,26 @@ function title(candidate: Candidate): string {
   return `${candidate.artist ?? "Unknown artist"} – ${candidate.album ?? "Unknown album"}`;
 }
 
+// What tells releases apart. Year, tracks and source are always given; the
+// rest only when the release has them.
 function details(candidate: Candidate): string {
   return [
     candidate.year === null ? "No year" : String(candidate.year),
     formatCount(candidate.track_count, "track"),
+    candidate.label,
+    candidate.country,
+    candidate.media,
+    candidate.catalog_number,
     candidate.data_source ?? "Unknown source",
-  ].join(" · ");
+  ]
+    .filter((detail) => detail !== null)
+    .join(" · ");
 }
 
+const chosenOption = computed(() => options.value.find(({ key }) => key === chosen.value));
+
 function addToLibrary(): void {
-  const option = options.value.find(({ key }) => key === chosen.value);
+  const option = chosenOption.value;
   if (option === undefined) {
     return;
   }
@@ -105,6 +117,19 @@ function addToLibrary(): void {
         </Text>
       </template>
     </ChoiceList>
+    <Stack v-if="chosenOption !== undefined" gap="sm">
+      <Text weight="bold">
+        {{
+          chosenOption.candidate === null
+            ? "Adding the album with its files' own tags changes nothing:"
+            : "Adding the album with this release would store:"
+        }}
+      </Text>
+      <MatchDetail
+        :detail="chosenOption.candidate?.detail ?? question.own_tags"
+        :penalties="chosenOption.candidate?.penalties ?? null"
+      />
+    </Stack>
     <ActionBar>
       <template #start>
         <Button
