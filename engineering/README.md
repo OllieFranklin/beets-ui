@@ -12,6 +12,7 @@ The [constitution](../CONSTITUTION.md) is the authoritative policy, and
 | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [agents/worker.md](agents/worker.md)           | you are the worker, before starting work                                                                                                              |
 | [agents/reviewer.md](agents/reviewer.md)       | you are the reviewer, before reviewing a PR                                                                                                           |
+| [agents/maintenance.md](agents/maintenance.md) | you are running a maintenance review, before starting it                                                                                              |
 | [agent-workflow.md](agent-workflow.md)         | changing the PR workflow, roles, tokens, local agent setup or the ruleset                                                                             |
 | [architecture.md](architecture.md)             | changing the stack, the API contract, the development environment, `compose.yaml`, instance isolation or the seeded libraries                         |
 | [data-locations.md](data-locations.md)         | changing where data lives: the data areas and their variables, their mounts, or host-folder checks                                                    |
