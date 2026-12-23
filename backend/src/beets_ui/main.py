@@ -536,10 +536,19 @@ def _creation_refused(error: CreationRefusal, message: str) -> JSONResponse:
     return JSONResponse(body.model_dump(), status_code=status.HTTP_409_CONFLICT)
 
 
-def _holds_files(directory: Path) -> bool:
+_DISK_ROOT_FOLDERS = frozenset({"lost+found", "$RECYCLE.BIN", "System Volume Information"})
+"""Folders a file system keeps at the root of a disk, which never hold music.
+A new disk mounted as the music folder has one, often one the app's user
+cannot list (``lost+found`` is root's, mode 0700).
+"""
+
+
+def _holds_files(directory: Path, *, top: bool = True) -> bool:
     """Whether ``directory`` holds a file at any depth, other than hidden files
     and folders (names starting with ``.``), such as ``.DS_Store`` or a NAS's
-    ``.snapshot``. Empty folders don't count.
+    ``.snapshot``, and, at the top level only, the folders of
+    :data:`_DISK_ROOT_FOLDERS`. Those are skipped by name, without listing
+    them. Empty folders don't count.
 
     Anything that is not a folder counts as a file, a link to a folder too. A
     folder that cannot be listed counts as holding files: what is in it is
@@ -548,9 +557,11 @@ def _holds_files(directory: Path) -> bool:
     try:
         with os.scandir(directory) as entries:
             for entry in entries:
-                if entry.name.startswith("."):
+                if entry.name.startswith(".") or (top and entry.name in _DISK_ROOT_FOLDERS):
                     continue
-                if not entry.is_dir(follow_symlinks=False) or _holds_files(Path(entry.path)):
+                if not entry.is_dir(follow_symlinks=False) or _holds_files(
+                    Path(entry.path), top=False
+                ):
                     return True
     except OSError:
         return True

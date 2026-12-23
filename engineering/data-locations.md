@@ -78,8 +78,13 @@ downloads folder shared with other tools.
   a later story), and an empty library would hide the real one while
   imports went into it. Hidden files are ignored, because a NAS or a
   desktop leaves them in empty folders (`.DS_Store`, `.snapshot`); empty
-  folders are ignored too. A folder inside the music area that can't be
-  listed counts as holding files. The other refusals are the codes above,
+  folders are ignored too. So are the folders a file system keeps at the
+  root of a disk (`lost+found`, `$RECYCLE.BIN`, `System Volume
+Information`), at the top of the music area only and without listing
+  them: a new disk mounted as `/music` has one, and `lost+found` is often
+  root's. NAS index folders such as `@eaDir` are not skipped: a NAS makes
+  them only once there is media to index. Any other folder inside the music
+  area that can't be listed counts as holding files. The other refusals are the codes above,
   plus 503 `config_dir_not_writable`; a failure while building is 500
   `library_creation_failed`. How the library is built:
   [beets.md](beets.md#creating-a-library).

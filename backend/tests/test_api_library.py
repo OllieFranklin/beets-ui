@@ -18,7 +18,7 @@ from beets_ui.main import create_app
 from tests.importing import Areas, files, import_as_is, tracks
 from tests.inbox_builder import build_inbox
 from tests.library_builder import TrackSpec, build_library
-from tests.permissions import read_only
+from tests.permissions import read_only, unreadable
 from tests.seed import INBOX_FILES, PASTEL_BLUES
 
 
@@ -124,6 +124,58 @@ def test_a_music_dir_holding_only_hidden_files_and_empty_folders_is_accepted(
 
     assert response.status_code == 201
     assert files(areas.music) == before
+
+
+@pytest.mark.parametrize("folder", ["$RECYCLE.BIN", "System Volume Information"])
+def test_a_new_disk_s_file_system_folders_at_the_top_are_ignored(areas: Areas, folder: str) -> None:
+    """They hold the file system's own files, never music."""
+    (areas.music / folder).mkdir()
+    (areas.music / folder / "desktop.ini").write_bytes(b"system")
+
+    response = _create(areas.client(), areas.config.parent)
+
+    assert response.status_code == 201
+
+
+def test_an_unlistable_lost_and_found_at_the_top_is_ignored(areas: Areas) -> None:
+    """A new ext4 disk's lost+found is root's, mode 0700: it is never listed."""
+    lost_and_found = areas.music / "lost+found"
+    lost_and_found.mkdir()
+
+    with unreadable(lost_and_found):
+        # Control: fails if permissions are not enforced, e.g. when run as root.
+        with pytest.raises(PermissionError):
+            _ = list(lost_and_found.iterdir())
+        response = _create(areas.client(), areas.config.parent)
+
+    assert response.status_code == 201
+
+
+@pytest.mark.parametrize(
+    "music_file", ["Artist/lost+found/01 Track.flac", "Artist/$RECYCLE.BIN/02 Track.flac"]
+)
+def test_file_system_folder_names_count_below_the_top(areas: Areas, music_file: str) -> None:
+    path = areas.music / music_file
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"music")
+
+    response = _create(areas.client(), areas.config.parent)
+
+    assert response.status_code == 409
+    assert response.json()["error"] == "music_dir_not_empty"
+
+
+def test_a_folder_that_cannot_be_listed_counts_as_holding_files(areas: Areas) -> None:
+    hidden_from_us = areas.music / "Artist"
+    hidden_from_us.mkdir()
+
+    with unreadable(hidden_from_us):
+        with pytest.raises(PermissionError):
+            _ = list(hidden_from_us.iterdir())
+        response = _create(areas.client(), areas.config.parent)
+
+    assert response.status_code == 409
+    assert response.json()["error"] == "music_dir_not_empty"
 
 
 @pytest.mark.parametrize(
