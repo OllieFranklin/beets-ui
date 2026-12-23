@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from beets_ui.app import APP_VERSION, create_app
@@ -62,6 +62,11 @@ def frontend_client() -> TestClient:
     return TestClient(create_app(static_dir=STATIC_FIXTURE, locations=NO_LOCATIONS))
 
 
+# No deadline: each example looks the path up in the file system, which takes
+# about 400 ms on Windows for a reserved device name (COM1, AUX, also with an
+# extension), against Hypothesis's 200 ms. The shrinker finds one whenever a
+# busy machine makes any example slow.
+@settings(deadline=None)
 @given(path=_page_path)
 def test_page_loads_outside_api_serve_the_frontend(frontend_client: TestClient, path: str) -> None:
     """The frontend's router owns every other path, so loading or reloading one works."""
