@@ -18,6 +18,7 @@ See engineering/architecture.md#seeded-libraries.
 
 import sys
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -282,8 +283,28 @@ def seed(config_dir: Path, *, replace: bool) -> bool:
     with tempfile.TemporaryDirectory(prefix=".seeding-", dir=config_dir) as staging_dir:
         staging = Path(staging_dir) / LIBRARY_DATABASE
         build_library(staging, DEMO_TRACKS)
-        staging.replace(database)
+        _replace(staging, database)
     return True
+
+
+def _replace(staging: Path, database: Path) -> None:
+    """Rename ``staging`` over ``database``.
+
+    Windows refuses a rename over a file that a concurrent seed is renaming
+    over at the same moment ("access denied"), so that is retried for up to a
+    second. A rename on Linux, where seeding runs in containers, never fails
+    that way; a real permission error still fails, a second later.
+    """
+    deadline = time.monotonic() + 1
+    while True:
+        try:
+            staging.replace(database)
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.01)
+        else:
+            return
 
 
 def seed_inbox(inbox_dir: Path) -> bool:
