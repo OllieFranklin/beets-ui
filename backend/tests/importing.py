@@ -1,17 +1,24 @@
-"""Data areas and API helpers shared by the import tests."""
+"""Data areas, API helpers and fault injection shared by the import tests."""
 
 import hashlib
+import sys
+import threading
 import time
 from dataclasses import dataclass
+from typing import Literal
+lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
+lazy import pytest
 lazy from httpx2 import Response
 
 from beets_ui.app import create_app
+from beets_ui.library import saving
+from beets_ui.library.sqlite import read_only_connection
 from beets_ui.locations import Locations
-from beets_ui.models.imports import ImportStatus
+from beets_ui.models.imports import ImportInterrupted, ImportStatus, ImportWaiting, InterruptedAlbum
 from tests.inbox_builder import build_inbox
 from tests.library_builder import TrackSpec, build_library
 from tests.seed import INBOX_FILES
@@ -20,6 +27,9 @@ type _MaybeStatus = ImportStatus | None
 _Status = TypeAdapter[_MaybeStatus](_MaybeStatus)
 
 LIBRARY_TRACKS = [TrackSpec(title="Hey Jude", artist="The Beatles", album="Single", length=431.0)]
+
+LIBRARY_AS_READ = [("Hey Jude", "The Beatles", "Single")]
+"""The library's tracks, as :func:`tracks` reads them."""
 
 
 @dataclass(frozen=True)
@@ -113,3 +123,115 @@ def tracks(client: TestClient) -> list[tuple[str, str, str]]:
     assert response.status_code == 200, response.text
     found = TypeAdapter(list[dict[str, str | int | float | None]]).validate_json(response.content)
     return [(str(t["title"]), str(t["artist"]), str(t["album"])) for t in found]
+
+
+def link_dir(link: Path, target: Path) -> None:
+    """A link to a folder. On Windows a junction: symlinks need a privilege there."""
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
+PASTEL_BLUES_COPIES = [
+    "Nina Simone/Pastel Blues/01 Be My Husband.flac",
+    "Nina Simone/Pastel Blues/02 Nobody Knows You When You're Down and Out.mp3",
+]
+
+
+class Held:
+    """Holds an import's thread in :class:`SavingRecorder`: just after Beets
+    reports the first copy, or just before the record is deleted. A second
+    app started on the same areas then sees what a restart at that point
+    would leave. Released, the held import fails, as one stopped would.
+    """
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, at: Literal["copied", "finished"]) -> None:
+        self.reached: threading.Event = threading.Event()
+        self._release: threading.Event = threading.Event()
+        copied = saving.SavingRecorder.copied
+
+        def held_copied(recorder: saving.SavingRecorder, source: bytes, destination: bytes) -> None:
+            copied(recorder, source, destination)
+            self._hold()
+
+        def held_finished(_recorder: saving.SavingRecorder) -> None:
+            self._hold()
+
+        if at == "copied":
+            monkeypatch.setattr(saving.SavingRecorder, "copied", held_copied)
+        else:
+            monkeypatch.setattr(saving.SavingRecorder, "finished", held_finished)
+
+    def _hold(self) -> None:
+        self.reached.set()
+        _ = self._release.wait(30)
+        msg = "stopped"
+        raise RuntimeError(msg)
+
+    def release(self) -> None:
+        self._release.set()
+
+
+def start_and_hold(areas: Areas, held: Held, folder: str) -> TestClient:
+    """Import ``folder``, answer its first album with its own tags, and return
+    once ``held`` holds the import.
+    """
+    client = areas.client()
+    response = client.post("/api/import", json={"folder": folder})
+    assert response.status_code == 202, response.text
+    # The album waits for an answer before it saves.
+    waiting = settle(client)
+    assert waiting.status == "waiting", waiting
+    accepted = answer(client, {"action": "as_is", "album": waiting.question.album})
+    assert accepted.status_code == 202, accepted.text
+    assert held.reached.wait(30), "The import did not reach the point to hold it at"
+    return client
+
+
+def cleanup_backups(areas: Areas) -> list[Path]:
+    return sorted(areas.config.glob("library.db.*.before-import-cleanup*.bak"))
+
+
+def album_count(database: Path) -> int:
+    with read_only_connection(database) as conn:
+        [(count,)] = TypeAdapter(list[tuple[int]]).validate_python(
+            conn.execute("SELECT count(*) FROM albums").fetchall()
+        )
+        return count
+
+
+def interrupted_album(client: TestClient) -> InterruptedAlbum:
+    status = current(client)
+    assert isinstance(status, ImportInterrupted), status
+    return status.interrupted
+
+
+def albums_folder(areas: Areas, name: str, albums: Sequence[str]) -> str:
+    """A folder in the inbox holding copies of the demo inbox's ``albums``, in
+    that order (Beets' order is by name). Returns its name.
+    """
+    build_inbox(
+        areas.inbox / name,
+        [file for file in INBOX_FILES if file.path.split("/")[0] in albums],
+    )
+    return name
+
+
+def start_waiting(client: TestClient, folder: str) -> ImportWaiting:
+    """Start importing ``folder``, and return its status once the first album waits."""
+    response = client.post("/api/import", json={"folder": folder})
+    assert response.status_code == 202, response.text
+    return _waiting(client)
+
+
+def _waiting(client: TestClient) -> ImportWaiting:
+    status = settle(client)
+    assert isinstance(status, ImportWaiting), status
+    return status
+
+
+def music_files(areas: Areas) -> list[Path]:
+    return sorted(path for path in areas.music.rglob("*") if path.is_file())
