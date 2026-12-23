@@ -36,35 +36,31 @@ release it is, then add it to the library, and then review every tag, fix
 anything, and keep or remove it. The flow, what happens underneath and the
 decisions are in [docs/design/import.md](docs/design/import.md).
 
-Roughly 16 stories, in this order. Each is a vertical slice, its API and its
+Roughly 15 stories, in this order. Each is a vertical slice, its API and its
 screen together, so it can be tried in the browser. Stories that bring the
 screens up to what the API already does
 ([importing.md](engineering/importing.md)) come first. The kit grows with
 them: each part planned in [docs/design/frontend.md](docs/design/frontend.md)
 comes with the first story that needs it.
 
-1. **The first screen (1):**
-   - #49: the import page at `/import`: follow an import and answer each
-     album with what the API already offers. Frontend only. Imports are
-     started from the inbox page.
-2. **Choosing the release (4).** The first three each add to the import page,
-   so they come after #49, and can run alongside each other:
+1. **Choosing the release (4).** The first three each add to the import page,
+   and can run alongside each other:
    - #50: match detail: what the release sets, the file-to-track mapping and
      the score explanation.
    - #51: search by artist and album, or by MusicBrainz link or ID, and
      rescan.
    - #52: duplicates, decided before adding: replace or keep both.
    - editing the files' own tags before adding them
-3. **Choosing several albums (1):**
+2. **Choosing several albums (1):**
    - importing several albums in one import, chosen one by one in the inbox,
      including dropping albums you didn't choose
-4. **Review and progress (5):**
+3. **Review and progress (5):**
    - review after saving, with keep and remove
    - editing any tag in the review, and looking up lyrics and art again
    - holding the next album until the review is finished
    - live progress while saving, and the position in a several-album import
    - the end of an import, with importing again
-5. **Plugins (5):**
+4. **Plugins (5):**
    - running plugins safely, plus `fromfilename`, `zero`, `scrub` and
      `titlecase`
    - `fetchart` and `embedart`

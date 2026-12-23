@@ -94,8 +94,7 @@ will find, and imports one folder at a time
 - **You see:** a folder of unrelated loose tracks, which is one album to
   Beets, with a warning (question 12). You can choose albums one by one, as
   well as folders, and see how many albums and tracks you have chosen. The
-  Import button says whether it imports one album or several. If an import
-  is already running, you are told so and can go to it.
+  Import button says whether it imports one album or several.
 - **Underneath:** the chosen albums become **one** Beets import session,
   like `beet import a b c`. beets-ui works out the folders to hand to Beets:
   - the highest folders whose albums are all chosen;
@@ -108,6 +107,12 @@ will find, and imports one folder at a time
   before Beets asks about them (question 4).
 
 ### 2. During the import: where you are, and the ways out
+
+The import page at `/import` follows the current or last import, says
+whether it is working (looking up or saving, without saying which) or
+waits, lists the albums finished so far, and offers Skip this album and
+Stop the import for every waiting album. How it loads and answers is in
+[server-state.md](../../engineering/server-state.md). Still to come:
 
 - **You see**, at all times:
   - Whether the current album is in your library yet. The two halves of each
@@ -129,6 +134,9 @@ will find, and imports one folder at a time
 
 ### 3. Loading
 
+The import page says only that the import is looking up or saving. Still
+to come:
+
 - **You see:** progress for the current album, such as "Reading 12 files…"
   and then "Looking for matches…".
 - **Underneath:** Beets reads the album's files and looks them up
@@ -144,13 +152,16 @@ will find, and imports one folder at a time
 This stage answers one question: which release are these files? It is not
 for perfecting tags; that comes in the review.
 
+The import page shows the waiting album's folders and the files it leaves
+out, and its candidates best first, each with artist, album, year, track
+count, the match as a percentage and the data source. A failed lookup is
+explained. Add to library adds a candidate, and Use the files' own tags
+adds the album without a match. Still to come:
+
 - **You see:**
-  - The candidates, best first. For each: how good the match is, the
-    penalties behind the score, where it came from when that isn't a plain
-    MusicBrainz search (an audio fingerprint, your search, a release ID), and
-    enough to tell releases apart: artist, title, year, label, country,
-    media and track count.
-  - As the last option, **the files' own tags**: import without a match.
+  - For each candidate: the penalties behind the score, where it came from
+    when that isn't a plain MusicBrainz search (an audio fingerprint, your
+    search, a release ID), and its label, country and media.
   - "Not the right release?": one field that takes either search terms or a
     MusicBrainz release link or ID.
   - For the selected option, what it would set:
@@ -159,8 +170,8 @@ for perfecting tags; that comes in the review.
     - tracks on the release with no file, and files not on the release
 
   You can:
-  - **Add to library**, the one forward action. It says you can undo
-    afterwards.
+  - **Add to library**, the one forward action. Once the review can remove
+    an album, it says you can undo afterwards.
   - **Edit tags**, only for the files' own tags. With no release to take tags
     from, the files' tags are the album's identity, and lyrics and art are
     looked up with them, so they need fixing before the album is added.
@@ -285,6 +296,12 @@ of you.
   album, as soon as it has been looked up.
 
 ### 8. The end
+
+The import page lists each album's result once an import has finished,
+stopped or failed: imported with the release's tags or its own, with its
+track count; skipped; skipped as already in the library; or not imported.
+It also lists the files the import left out, and, for a failed import, the
+cleanup of the album it was saving. Still to come:
 
 - **You see:**
   - **one album:** that it is in your library, with a link to it and a way

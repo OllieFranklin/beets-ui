@@ -1,31 +1,35 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { useRouter } from "vue-router";
 
 import Alert from "../components/ui/Alert.vue";
 import Button from "../components/ui/Button.vue";
-import Disclosure from "../components/ui/Disclosure.vue";
+import LeftOutFiles from "../components/LeftOutFiles.vue";
 import Heading from "../components/ui/Heading.vue";
+import Link from "../components/ui/Link.vue";
 import Page from "../components/ui/Page.vue";
 import Stack from "../components/ui/Stack.vue";
 import Text from "../components/ui/Text.vue";
 import Tree from "../components/ui/Tree.vue";
-import { formatCount, leftOutReasons } from "../format";
+import { formatCount } from "../format";
 import { errorMessage } from "../queries/errors";
+import { useImport, useStartImport } from "../queries/imports";
 import {
   type Inbox,
   type InboxAlbum,
   type InboxFolder,
-  type LeftOutFile,
   type NotImportableReason,
   useInbox,
-  useStartImport,
 } from "../queries/inbox";
 
 // The inbox as Beets will import it, album by album. Choosing a folder shows
-// the albums importing it would import, and Import starts that import. Which
-// folders can be imported is the server's to say (engineering/inbox-listing.md).
+// the albums importing it would import, and Import starts that import and
+// goes to the import's page. Which folders can be imported is the server's to
+// say (engineering/inbox-listing.md).
 const inbox = useInbox();
 const startImport = useStartImport();
+const current = useImport();
+const router = useRouter();
 const chosen = ref<InboxFolder | undefined>();
 
 type View =
@@ -59,22 +63,26 @@ const chosenTracks = computed(() =>
   chosenAlbums.value.reduce((total, album) => total + album.track_count, 0),
 );
 
-type Outcome =
-  | { kind: "none" }
-  | { kind: "starting" }
-  | { kind: "started"; folder: string }
-  | { kind: "refused"; message: string };
+type Outcome = { kind: "none" } | { kind: "starting" } | { kind: "refused"; message: string };
 
 const outcome = computed((): Outcome => {
   if (startImport.isPending.value) {
     return { kind: "starting" };
   }
-  const started = startImport.data.value;
-  if (started !== undefined) {
-    return { kind: "started", folder: started.folder };
-  }
   const error = startImport.error.value;
   return error === null ? { kind: "none" } : { kind: "refused", message: errorMessage(error) };
+});
+
+// What an import that is still going is doing, to say so above the inbox.
+const going = computed((): string | null => {
+  const data = current.data.value;
+  if (data?.status === "running") {
+    return `The import of ${data.folder} is running.`;
+  }
+  if (data?.status === "waiting") {
+    return `The import of ${data.folder} is waiting for an answer about an album.`;
+  }
+  return null;
 });
 
 function describe(album: InboxAlbum): string {
@@ -142,20 +150,23 @@ function unchoosableReason(data: Inbox, folder: InboxFolder): string | null {
   return folder.not_importable === null ? null : notImportableReasons[folder.not_importable];
 }
 
-function leftOutLine(file: LeftOutFile): string {
-  return `${file.path}: ${leftOutReasons[file.reason]}`;
-}
-
 function importChosen(): void {
   const folder = chosen.value;
   if (folder !== undefined) {
-    startImport.mutate(folder.path);
+    startImport.mutate(folder.path, {
+      onSuccess: () => {
+        void router.push("/import");
+      },
+    });
   }
 }
 </script>
 
 <template>
   <Page title="Inbox">
+    <Alert v-if="going !== null" tone="info">
+      {{ going }} <Link to="/import">Go to the import</Link>
+    </Alert>
     <Text v-if="view.kind === 'loading'" status>Loading the inbox…</Text>
     <Alert v-else-if="view.kind === 'failed'" tone="danger">{{ view.message }}</Alert>
     <Text v-else-if="view.kind === 'empty'">
@@ -186,14 +197,7 @@ function importChosen(): void {
           </Text>
         </Stack>
       </Tree>
-      <Disclosure
-        v-if="view.inbox.left_out.length > 0"
-        :summary="`${formatCount(view.inbox.left_out.length, 'file')} in no album`"
-      >
-        <Text v-for="file in view.inbox.left_out" :key="file.path" size="sm">
-          {{ leftOutLine(file) }}
-        </Text>
-      </Disclosure>
+      <LeftOutFiles :files="view.inbox.left_out" summary="in no album" />
 
       <Stack>
         <Heading :level="2">To import</Heading>
@@ -206,14 +210,7 @@ function importChosen(): void {
           <Stack v-for="album in chosenAlbums" :key="album.folders.join('/')" gap="xs">
             <Text weight="bold">{{ album.folders.join(", ") }}</Text>
             <Text size="sm" tone="muted">{{ describe(album) }}</Text>
-            <Disclosure
-              v-if="album.left_out.length > 0"
-              :summary="`${formatCount(album.left_out.length, 'file')} left out`"
-            >
-              <Text v-for="file in album.left_out" :key="file.path" size="sm">
-                {{ leftOutLine(file) }}
-              </Text>
-            </Disclosure>
+            <LeftOutFiles :files="album.left_out" />
           </Stack>
         </template>
         <Button
@@ -222,10 +219,7 @@ function importChosen(): void {
         >
           {{ outcome.kind === "starting" ? "Starting the import…" : "Import" }}
         </Button>
-        <Alert v-if="outcome.kind === 'started'" tone="success">
-          The import of {{ outcome.folder }} has started.
-        </Alert>
-        <Alert v-else-if="outcome.kind === 'refused'" tone="danger">{{ outcome.message }}</Alert>
+        <Alert v-if="outcome.kind === 'refused'" tone="danger">{{ outcome.message }}</Alert>
       </Stack>
     </template>
   </Page>

@@ -13,16 +13,27 @@ type LibraryCreationFailed = components["schemas"]["LibraryCreationFailed"];
 type InboxUnavailable = components["schemas"]["InboxUnavailable"];
 type ImportUnavailable = components["schemas"]["ImportUnavailable"];
 type ImportRefused = components["schemas"]["ImportRefused"];
+type AnswerRefused = components["schemas"]["AnswerRefused"];
 
-/** A documented error body with only a code and a message. */
-type MessageBody =
-  | LibraryUnavailable
-  | LibraryCreationUnavailable
-  | LibraryCreationRefused
-  | LibraryCreationFailed
-  | InboxUnavailable
-  | ImportUnavailable
-  | ImportRefused;
+/**
+ * A documented error body with only a code and a message. One object type
+ * whose code is a union, rather than a union of the bodies: a body is built
+ * from a code checked at run time, and TypeScript checks such an object
+ * against a union of objects only up to 25 codes.
+ */
+type MessageBody = {
+  error: (
+    | LibraryUnavailable
+    | LibraryCreationUnavailable
+    | LibraryCreationRefused
+    | LibraryCreationFailed
+    | InboxUnavailable
+    | ImportUnavailable
+    | ImportRefused
+    | AnswerRefused
+  )["error"];
+  message: string;
+};
 
 /** An error body the API documents, told apart by its `error` code. */
 export type ErrorBody = MessageBody | InvalidLibraryData;
@@ -81,6 +92,9 @@ const messageBodyCodes = {
   folder_not_found: true,
   import_running: true,
   cleanup_pending: true,
+  not_waiting: true,
+  album_not_current: true,
+  candidate_not_found: true,
 } satisfies Record<MessageBody["error"], true>;
 
 function isMessageBodyCode(code: string): code is MessageBody["error"] {
@@ -186,6 +200,12 @@ function bodyMessage(body: ErrorBody): string {
         "An album an earlier import left half-imported hasn't been cleaned up yet, so beets-ui won't start another import. Restarting beets-ui tries the cleanup again.",
         body.message,
       );
+    case "not_waiting":
+      return "Nothing waits for an answer any more: it may have been answered in another tab. The import is shown as it is now.";
+    case "album_not_current":
+      return "That album no longer waits for an answer: it may have been answered in another tab. The import is shown as it is now.";
+    case "candidate_not_found":
+      return "That release is no longer offered for the album. The import is shown as it is now: choose again.";
     case "library_not_found":
       return "There is no library in the config folder. Check that the folder holding your library.db is mounted as /config.";
     case "library_exists":

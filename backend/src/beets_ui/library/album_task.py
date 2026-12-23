@@ -133,6 +133,12 @@ class AlbumTask(ImportTask):
     def folders(self) -> list[str]:
         return [self._import_run.relative(path) for path in self.paths]
 
+    def left_out(self) -> list[LeftOutFile]:
+        """The files in its folders the reader left out. A candidate's answer
+        may leave out more: files its release has no track for.
+        """
+        return list(self._left_out)
+
     @override
     def add(self, lib: Library) -> None:
         """Beets adds the album to the library: saving starts. The record is

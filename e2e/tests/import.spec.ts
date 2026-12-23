@@ -1,0 +1,71 @@
+import { expect, test } from "@playwright/test";
+
+import { whileImporting } from "./shared-imports";
+
+// The demo inbox (backend/tests/seed.py). Each width imports an album no other
+// test imports (shared-imports.ts), and adds it to the library with its files'
+// own tags: e2e-app's MusicBrainz stub fails every lookup, so no release is
+// ever offered.
+const imported: Partial<Record<string, { folder: string; tracks: string[] }>> = {
+  narrow: { folder: "Massive Attack - Mezzanine", tracks: ["Angel", "Teardrop"] },
+  wide: {
+    folder: "The Beatles - The Beatles",
+    tracks: ["Back in the U.S.S.R.", "Dear Prudence", "Birthday"],
+  },
+};
+
+function albumFor(project: string): { folder: string; tracks: string[] } {
+  const album = imported[project];
+  if (album === undefined) {
+    throw new Error(`No album to import for the ${project} project`);
+  }
+  return album;
+}
+
+test("the import page loads directly, and is linked from the header", async ({ page }) => {
+  await page.goto("/");
+
+  await page
+    .getByRole("navigation", { name: "Pages" })
+    .getByRole("link", { name: "Import" })
+    .click();
+
+  await expect(page).toHaveURL(/\/import$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Import" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Import" })).toBeVisible();
+});
+
+test("an album imported from the inbox with its files' own tags joins the library", async ({
+  page,
+}, testInfo) => {
+  const { folder, tracks } = albumFor(testInfo.project.name);
+  await whileImporting(async () => {
+    await page.goto("/inbox");
+    await page.getByRole("treeitem").filter({ hasText: folder }).first().click();
+
+    await page.getByRole("button", { name: "Import" }).click();
+    await expect(page).toHaveURL(/\/import$/);
+
+    // The stub fails the lookup at once, so the import is running only for a
+    // moment: the component tests show the running state.
+    await expect(page.getByRole("heading", { level: 2, name: folder })).toBeVisible();
+    await expect(page.getByText(/Looking the album up failed \(\w+\)/)).toBeVisible();
+    await page.getByRole("button", { name: "Use the files' own tags" }).click();
+
+    await expect(page.getByText(`The import of ${folder} has finished.`)).toBeVisible();
+    await expect(
+      page.getByText(`Imported with its files' own tags · ${String(tracks.length)} tracks`),
+    ).toBeVisible();
+  });
+
+  await page
+    .getByRole("navigation", { name: "Pages" })
+    .getByRole("link", { name: "Library" })
+    .click();
+  const table = page.getByRole("table", { name: "Tracks" });
+  for (const title of tracks) {
+    await expect(table.getByRole("cell", { name: title, exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+});

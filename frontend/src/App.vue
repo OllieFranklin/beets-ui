@@ -11,6 +11,7 @@ import SiteHeader from "./components/ui/SiteHeader.vue";
     <template #links>
       <Link to="/">Library</Link>
       <Link to="/inbox">Inbox</Link>
+      <Link to="/import">Import</Link>
     </template>
     <ServerVersion />
   </SiteHeader>

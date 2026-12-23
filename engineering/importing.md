@@ -100,8 +100,10 @@ Beets object or `Any`), publishes the question, and blocks on a
 `threading.Event` until an answer arrives. The album before it has finished
 saving by then, and the album after it is not looked up yet.
 
-Each question carries `album`, the album's number, from 1, counted across
-every import since the app started. An answer names it, so an answer meant
+Each question carries the album's folders, the files in them the reader
+left out (a candidate's answer may leave out more: files its release has no
+track for), its candidates and any `lookup_error`, and `album`, the album's
+number, from 1, counted across every import since the app started. An answer names it, so an answer meant
 for an album that no longer waits, in this import or an earlier one, is
 refused rather than applied to another album. `apply` with a candidate's
 index returns that `AlbumMatch` (Beets' `APPLY`), `as_is` returns `ASIS`,

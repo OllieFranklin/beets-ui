@@ -26,6 +26,14 @@
             "title": "Folders",
             "type": "array"
           },
+          "left_out": {
+            "description": "Files in its folders that will not be imported, whatever the answer.",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutFile"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
           "lookup_error": {
             "anyOf": [
               {
@@ -42,6 +50,7 @@
         "required": [
           "album",
           "folders",
+          "left_out",
           "candidates",
           "lookup_error"
         ],

@@ -1,11 +1,16 @@
 import { expect, test } from "@playwright/test";
 
-import { waitingAlbum } from "./shared-imports";
+import { whileImporting } from "./shared-imports";
 
 // The demo inbox (backend/tests/seed.py), read-only. The api project imports
-// Pastel Blues, so each width imports an album of its own, and stops its
-// import once it waits, so the library stays as seeded (shared-imports.ts).
-const ALBUMS = ["Nina Simone - Pastel Blues", "Portishead - Dummy", "Sigur Rós - Ágætis byrjun"];
+// Pastel Blues and import.spec.ts two more, so each width imports an album of
+// its own here, and stops its import once it waits (shared-imports.ts).
+const ALBUMS = [
+  "Massive Attack - Mezzanine",
+  "Nina Simone - Pastel Blues",
+  "Portishead - Dummy",
+  "Sigur Rós - Ágætis byrjun",
+];
 const WHITE_ALBUM = "The Beatles - The Beatles";
 const imported: Partial<Record<string, string>> = {
   narrow: "Portishead - Dummy",
@@ -69,37 +74,33 @@ test("a multi-disc album is one row, and the inbox itself can't be chosen", asyn
   await expect(page.getByRole("button", { name: "Import" })).toBeDisabled();
 });
 
-test("choosing an album with the keyboard and pressing Import starts its import", async ({
+test("choosing an album with the keyboard and pressing Import starts its import, which can be stopped", async ({
   page,
-  request,
 }, testInfo) => {
   const album = albumFor(testInfo.project.name);
-  await page.goto("/inbox");
-  const item = page.getByRole("treeitem").filter({ hasText: album });
+  await whileImporting(async () => {
+    await page.goto("/inbox");
+    const item = page.getByRole("treeitem").filter({ hasText: album });
 
-  await item.focus();
-  await page.keyboard.press("Enter");
-  await expect(item).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByText(`${album}: 1 album`)).toBeVisible();
+    await item.focus();
+    await page.keyboard.press("Enter");
+    await expect(item).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByText(`${album}: 1 album`)).toBeVisible();
 
-  // Another project's import may still run: Import is refused until it ends.
-  await expect(async () => {
     await page.getByRole("button", { name: "Import" }).click();
-    await expect(page.getByText(`The import of ${album} has started.`)).toBeVisible();
-  }).toPass();
+    await expect(page).toHaveURL(/\/import$/);
 
-  const status: unknown = await (await request.get("/api/import")).json();
-  expect(status).toMatchObject({ folder: album });
+    // The album waits once its lookup has failed (the MusicBrainz stub).
+    await expect(page.getByRole("heading", { level: 2, name: album })).toBeVisible();
+    await page.getByRole("button", { name: "Stop the import" }).click();
 
-  const number = await waitingAlbum(request, album);
-  const stopped = await request.post("/api/import/answer", {
-    data: { action: "stop", album: number },
+    await expect(
+      page.getByText(
+        `The import of ${album} was stopped. Albums imported before it stay in the library.`,
+      ),
+    ).toBeVisible();
   });
-  expect(stopped.status()).toBe(202);
-  await expect
-    .poll(async () => {
-      const ended: unknown = await (await request.get("/api/import")).json();
-      return ended;
-    })
-    .toMatchObject({ status: "stopped", folder: album, albums: [{ result: "not_imported" }] });
+
+  // The page stops polling once the import has ended, so it keeps showing it.
+  await expect(page.getByText("Not imported: the import was stopped")).toBeVisible();
 });

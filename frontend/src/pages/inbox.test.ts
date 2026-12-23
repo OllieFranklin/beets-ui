@@ -5,9 +5,18 @@ import {
   type VueWrapper,
 } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
+import type { Router } from "vue-router";
 
 import type { Inbox, InboxFolder } from "../queries/inbox";
-import { failToConnect, json, mountWithQueries, neverRespond, respondTo } from "../testing";
+import type { ImportStatus } from "../queries/imports";
+import {
+  failToConnect,
+  json,
+  mountWithQueries,
+  neverRespond,
+  respondTo,
+  routerAt,
+} from "../testing";
 import InboxPage from "./inbox.vue";
 
 enableAutoUnmount(afterEach);
@@ -109,13 +118,23 @@ function siblingDiscs(parent: string): Inbox {
 
 type Requests = { body: unknown; path: string }[];
 
-/** Answers GET /api/inbox with `inbox`, and POST /api/import with `started`. */
-function serve(inbox: () => Response, started: () => Response = json({})): Requests {
+/**
+ * Answers GET /api/inbox with `inbox`, POST /api/import with `started`, and
+ * GET /api/import with `current`: no import, unless a test gives one.
+ */
+function serve(
+  inbox: () => Response,
+  started: () => Response = json({}),
+  current: () => Response = json(null),
+): Requests {
   const requests: Requests = [];
   respondTo(async (request) => {
     const { pathname } = new URL(request.url);
     if (request.method === "GET" && pathname === "/api/inbox") {
       return inbox();
+    }
+    if (request.method === "GET" && pathname === "/api/import") {
+      return current();
     }
     if (request.method === "POST" && pathname === "/api/import") {
       requests.push({ path: pathname, body: await request.json() });
@@ -126,9 +145,9 @@ function serve(inbox: () => Response, started: () => Response = json({})): Reque
   return requests;
 }
 
-/** The page, once its requests have been answered. */
-async function mountPage(): Promise<VueWrapper> {
-  const wrapper = mountWithQueries(InboxPage);
+/** The page at /inbox, once its requests have been answered. */
+async function mountPage(router?: Router): Promise<VueWrapper> {
+  const wrapper = mountWithQueries(InboxPage, { router: router ?? (await routerAt("/inbox")) });
   await flushPromises();
   return wrapper;
 }
@@ -168,10 +187,10 @@ function toImport(wrapper: VueWrapper): string {
 }
 
 describe("the inbox page", () => {
-  it("says it is loading until the server responds", () => {
+  it("says it is loading until the server responds", async () => {
     neverRespond();
 
-    const wrapper = mountWithQueries(InboxPage);
+    const wrapper = mountWithQueries(InboxPage, { router: await routerAt("/inbox") });
 
     expect(wrapper.get("[role=status]").text()).toBe("Loading the inbox…");
   });
@@ -349,26 +368,73 @@ describe("the inbox page", () => {
     expect(toImport(wrapper)).toContain(`${PASTEL}: 1 album`);
   });
 
-  it("starts importing the chosen folder, and says it has started", async () => {
+  it("starts importing the chosen folder, and goes to the import's page", async () => {
     const requests = serve(
       json(seeded),
       json({ status: "running", folder: WHITE, albums: [], left_out: [] }, 202),
     );
-    const wrapper = await mountPage();
+    const router = await routerAt("/inbox");
+    const wrapper = await mountPage(router);
     await choose(wrapper, WHITE);
 
     await importButton(wrapper).trigger("click");
     await flushPromises();
 
     expect(requests).toEqual([{ path: "/api/import", body: { folder: WHITE } }]);
-    expect(wrapper.get("[role=status]").text()).toBe(`The import of ${WHITE} has started.`);
+    expect(router.currentRoute.value.path).toBe("/import");
+  });
+
+  it.each([
+    [
+      "running",
+      { status: "running", folder: WHITE, albums: [], left_out: [] },
+      `The import of ${WHITE} is running.`,
+    ],
+    [
+      "waiting",
+      {
+        status: "waiting",
+        folder: WHITE,
+        albums: [],
+        left_out: [],
+        question: { album: 1, folders: [WHITE], left_out: [], candidates: [], lookup_error: null },
+      },
+      `The import of ${WHITE} is waiting for an answer about an album.`,
+    ],
+  ] satisfies [string, ImportStatus, string][])(
+    "says when an import is %s, with a link to it",
+    async (_, current, message) => {
+      serve(json(seeded), json({}), json(current));
+
+      const wrapper = await mountPage();
+
+      const notice = wrapper.get("[role=status]");
+      expect(notice.text()).toBe(`${message} Go to the import`);
+      expect(notice.get("a").attributes("href")).toBe("/import");
+    },
+  );
+
+  it("says nothing about an import that has ended", async () => {
+    serve(
+      json(seeded),
+      json({}),
+      json({ status: "finished", folder: WHITE, albums: [], left_out: [] }),
+    );
+
+    const wrapper = await mountPage();
+
+    expect(wrapper.find("[role=status]").exists()).toBe(false);
   });
 
   it("can't start a second import while the first is starting", async () => {
     let imports = 0;
     respondTo((request) => {
-      if (new URL(request.url).pathname === "/api/inbox") {
+      const { pathname } = new URL(request.url);
+      if (pathname === "/api/inbox") {
         return Promise.resolve(json(seeded)());
+      }
+      if (request.method === "GET" && pathname === "/api/import") {
+        return Promise.resolve(json(null)());
       }
       imports += 1;
       return new Promise<never>(() => undefined);

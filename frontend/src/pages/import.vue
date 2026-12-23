@@ -1,0 +1,124 @@
+<script setup lang="ts">
+import { computed } from "vue";
+
+import AlbumResults from "../components/AlbumResults.vue";
+import ImportQuestion from "../components/ImportQuestion.vue";
+import InterruptedReport from "../components/InterruptedReport.vue";
+import LeftOutFiles from "../components/LeftOutFiles.vue";
+import Alert from "../components/ui/Alert.vue";
+import Heading from "../components/ui/Heading.vue";
+import Link from "../components/ui/Link.vue";
+import Page from "../components/ui/Page.vue";
+import Stack from "../components/ui/Stack.vue";
+import Text from "../components/ui/Text.vue";
+import { errorMessage } from "../queries/errors";
+import { type Answer, type ImportStatus, useAnswerImport, useImport } from "../queries/imports";
+
+// The current or last import, as the server reports it, and the answers to
+// the album it waits on. The status is polled while the import runs
+// (queries/imports.ts), and fetched again after each answer.
+const status = useImport();
+const answer = useAnswerImport();
+
+type View =
+  | { kind: "loading" }
+  | { kind: "failed"; message: string }
+  | { kind: "none" }
+  | { kind: "loaded"; status: ImportStatus };
+
+const view = computed((): View => {
+  const data = status.data.value;
+  const error = status.error.value;
+  if (data === null) {
+    return { kind: "none" };
+  }
+  if (data !== undefined) {
+    return { kind: "loaded", status: data };
+  }
+  return error === null ? { kind: "loading" } : { kind: "failed", message: errorMessage(error) };
+});
+
+// Why the status couldn't be loaded again, while the last one is shown.
+const refetchFailure = computed((): string | null => {
+  const error = status.error.value;
+  return error === null || status.data.value === undefined ? null : errorMessage(error);
+});
+
+const refusal = computed((): string | null => {
+  const error = answer.error.value;
+  return error === null ? null : errorMessage(error);
+});
+
+function send(given: Answer): void {
+  answer.mutate(given);
+}
+</script>
+
+<template>
+  <Page title="Import">
+    <Text v-if="view.kind === 'loading'" status>Loading the import…</Text>
+    <Alert v-else-if="view.kind === 'failed'" tone="danger">{{ view.message }}</Alert>
+    <template v-else-if="view.kind === 'none'">
+      <Text>No import has run since beets-ui started.</Text>
+      <Text>Choose a folder to import in the <Link to="/inbox">inbox</Link>.</Text>
+    </template>
+    <template v-else>
+      <Alert v-if="refetchFailure !== null" tone="warning">{{ refetchFailure }}</Alert>
+      <Alert v-if="refusal !== null" tone="danger">{{ refusal }}</Alert>
+
+      <template v-if="view.status.status === 'interrupted'">
+        <Alert tone="warning">
+          beets-ui restarted while an import was saving this album, so it was cleaned up.
+        </Alert>
+        <InterruptedReport :album="view.status.interrupted" />
+      </template>
+
+      <template v-else>
+        <Text v-if="view.status.status === 'running'" status>
+          Importing {{ view.status.folder }}: looking up or saving an album…
+        </Text>
+        <template v-else-if="view.status.status === 'waiting'">
+          <Text>Importing {{ view.status.folder }}: this album waits for an answer.</Text>
+          <ImportQuestion
+            :question="view.status.question"
+            :answering="answer.isPending.value"
+            @answer="send"
+          />
+        </template>
+        <Alert v-else-if="view.status.status === 'finished'" tone="success">
+          The import of {{ view.status.folder }} has finished.
+        </Alert>
+        <Alert v-else-if="view.status.status === 'stopped'" tone="info">
+          The import of {{ view.status.folder }} was stopped. Albums imported before it stay in the
+          library.
+        </Alert>
+        <template v-else>
+          <Alert tone="danger">
+            The import of {{ view.status.folder }} failed. Details: {{ view.status.message }}
+          </Alert>
+          <Stack v-if="view.status.interrupted !== null" gap="sm">
+            <Heading :level="2">The album being saved</Heading>
+            <InterruptedReport :album="view.status.interrupted" />
+          </Stack>
+        </template>
+
+        <Stack>
+          <Heading :level="2">
+            {{
+              view.status.status === "running" || view.status.status === "waiting"
+                ? "Finished so far"
+                : "Albums"
+            }}
+          </Heading>
+          <Text v-if="view.status.albums.length === 0" tone="muted">No album has finished.</Text>
+          <AlbumResults :albums="view.status.albums" />
+          <LeftOutFiles :files="view.status.left_out" summary="in no album" />
+        </Stack>
+      </template>
+
+      <Text v-if="view.status.status !== 'running' && view.status.status !== 'waiting'">
+        To import more, choose a folder in the <Link to="/inbox">inbox</Link>.
+      </Text>
+    </template>
+  </Page>
+</template>
