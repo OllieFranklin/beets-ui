@@ -6,10 +6,11 @@ host path.
 
 from typing import ClassVar, Literal, final
 
+from beets_ui.library.errors import CodedError
 lazy from beets_ui.models.errors import AnswerRefusal, ImportRefusal
 
 
-class ImportRefusedError(Exception):
+class ImportRefusedError(CodedError, abstract=True):
     """An import was not started. Nothing was written. The message names no
     host path.
     """
@@ -78,7 +79,7 @@ class ImportFolderNotFoundError(ImportRefusedError):
         super().__init__(f"The inbox has no folder {folder!r}.")
 
 
-class ImportAnswerRefusedError(Exception):
+class ImportAnswerRefusedError(CodedError, abstract=True):
     """An answer to an import's question was refused. The import is unchanged:
     whatever was waiting still waits.
     """

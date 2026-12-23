@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 lazy from starlette.requests import Request
 lazy from starlette.responses import Response
 
-from beets_ui.areas import AreaUnavailableError
+from beets_ui.areas import AreaProblem, AreaUnavailableError
 from beets_ui.library import (
     ImportAnswerRefusedError,
     ImportRefusedError,
@@ -34,6 +34,7 @@ from beets_ui.models.errors import (
     InvalidLibraryData,
     LibraryCreationFailed,
     LibraryCreationRefused,
+    LibraryProblem,
     LibraryUnavailable,
 )
 
@@ -74,7 +75,23 @@ def _handler[E: Exception](
 
 def _library(error: LibraryError) -> JSONResponse:
     body = LibraryUnavailable(error=error.code, message=error.message)
-    return JSONResponse(body.model_dump(), status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
+    return JSONResponse(body.model_dump(), status_code=_library_status(error.code))
+
+
+def _library_status(code: LibraryProblem) -> int:
+    match code:
+        case (
+            "library_not_found"
+            | "library_schema_mismatch"
+            | "library_newer_than_beets"
+            | "library_migration_unsupported"
+            | "library_backup_failed"
+            | "library_migration_failed"
+            | "library_unreadable"
+        ):
+            return status.HTTP_503_SERVICE_UNAVAILABLE
+        case _:
+            assert_never(code)
 
 
 def _invalid(error: InvalidTrackError) -> JSONResponse:
@@ -91,7 +108,25 @@ def _area(error: AreaUnavailableError) -> JSONResponse:
     # ``ImportUnavailable`` or ``LibraryCreationUnavailable``, by the route:
     # the same shape, each declaring the codes its route can return.
     body = {"error": error.code, "message": error.message}
-    return JSONResponse(body, status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
+    return JSONResponse(body, status_code=_area_status(error.code))
+
+
+def _area_status(code: AreaProblem) -> int:
+    match code:
+        case (
+            "config_dir_not_configured"
+            | "config_dir_not_found"
+            | "config_dir_not_writable"
+            | "music_dir_not_configured"
+            | "music_dir_not_found"
+            | "music_dir_not_writable"
+            | "inbox_dir_not_configured"
+            | "inbox_dir_not_found"
+            | "library_not_writable"
+        ):
+            return status.HTTP_503_SERVICE_UNAVAILABLE
+        case _:
+            assert_never(code)
 
 
 def _refused(error: ImportRefusedError) -> JSONResponse:

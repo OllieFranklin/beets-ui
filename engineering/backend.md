@@ -47,7 +47,9 @@ Two rules keep the layers apart:
 - A route does not catch the adapter's errors. It lets them propagate to the
   handlers in `api/errors.py`, where each error code's status is an exhaustive
   `match` ending in `assert_never`, so a new code without a status is a type
-  error.
+  error. An error reported by its code subclasses `CodedError`
+  (`library/errors.py`), so a class that sets no code fails as the app
+  starts, not as a bare 500.
 
 Tests follow the subject they test: `test_api_<area>.py` for an endpoint,
 split by subject when one grows (for example `test_api_import_answers.py`

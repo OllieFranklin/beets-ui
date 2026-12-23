@@ -7,14 +7,31 @@ message, which names no host path, for the API client. ``str()`` of a
 library error adds the library's path, for the server log.
 """
 
-from typing import ClassVar, final
+from typing import ClassVar, final, override
 lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 lazy from beets_ui.models.errors import CreationRefusal, LibraryProblem
 
 
-class LibraryError(Exception):
+class CodedError(Exception):
+    """An error the API reports by its error code, which each concrete
+    subclass sets as ``code``. A base class that leaves it to its subclasses
+    says so with ``abstract=True``.
+
+    Checked when a subclass is defined, so one without a code fails as the app
+    starts, not as a bare 500 when it is first raised.
+    """
+
+    @override
+    def __init_subclass__(cls, *, abstract: bool = False) -> None:
+        super().__init_subclass__()
+        if not abstract and not hasattr(cls, "code"):
+            msg = f"{cls.__name__} sets no error code"
+            raise TypeError(msg)
+
+
+class LibraryError(CodedError, abstract=True):
     """A Beets library could not be read or migrated."""
 
     code: ClassVar[LibraryProblem]
@@ -133,7 +150,7 @@ class LibraryCreationError(Exception):
         super().__init__(f"{self.message} Library: {path}")
 
 
-class LibraryCreationRefusedError(Exception):
+class LibraryCreationRefusedError(CodedError, abstract=True):
     """A library was not created, to avoid one in the wrong place. Nothing was
     written. ``str()`` adds the path, for the server log.
     """
