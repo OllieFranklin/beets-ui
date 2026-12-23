@@ -10,18 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from beets_ui.library.beets_db import ScopedBeetsLibrary
 from beets_ui.library.errors import InvalidTrackError, LibrarySchemaMismatchError
 from beets_ui.library.schema import pending_changes
-
-
-class Track(BaseModel):
-    """A track in the library."""
-
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, extra="forbid", frozen=True)
-
-    id: int
-    title: str | None = Field(description="None when the track has no title.")
-    artist: str | None = Field(description="None when the track has no artist.")
-    album: str | None = Field(description="None when the track has no album.")
-    length: float = Field(ge=0, allow_inf_nan=False, description="Duration in seconds.")
+from beets_ui.models.tracks import Track
 
 
 class _ItemId(BaseModel):

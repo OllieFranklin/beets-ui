@@ -5,8 +5,8 @@ from fastapi.testclient import TestClient
 from hypothesis import given
 from hypothesis import strategies as st
 
+from beets_ui.app import APP_VERSION, create_app
 from beets_ui.locations import Locations
-from beets_ui.main import APP_VERSION, create_app
 
 STATIC_FIXTURE = Path(__file__).parent / "fixtures" / "static"
 NO_LOCATIONS = Locations(config_dir=None, music_dir=None, inbox_dir=None)

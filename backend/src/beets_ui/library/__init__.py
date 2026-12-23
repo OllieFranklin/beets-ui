@@ -34,7 +34,7 @@ from beets_ui.library.errors import (
 from beets_ui.library.importer import Importer
 from beets_ui.library.migration import Migrated, migrate_library
 from beets_ui.library.paths import relative_report
-from beets_ui.library.reader import Library, Track, open_library
+from beets_ui.library.reader import Library, open_library
 from beets_ui.library.recovery import clean_up_interrupted
 
 __all__ = [
@@ -64,7 +64,6 @@ __all__ = [
     "Migrated",
     "MusicDirNotEmptyError",
     "NotWaitingError",
-    "Track",
     "clean_up_interrupted",
     "create_library",
     "migrate_library",

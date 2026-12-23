@@ -12,9 +12,9 @@ import pytest
 from fastapi.testclient import TestClient
 lazy from httpx2 import Response
 
+from beets_ui.app import create_app
 from beets_ui.library import creation
 from beets_ui.locations import Locations
-from beets_ui.main import create_app
 from tests.importing import Areas, files, import_as_is, tracks
 from tests.inbox_builder import build_inbox
 from tests.library_builder import TrackSpec, build_library

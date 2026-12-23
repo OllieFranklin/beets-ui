@@ -9,8 +9,8 @@ import json
 import sys
 from pathlib import Path
 
+from beets_ui.app import create_app
 from beets_ui.locations import Locations
-from beets_ui.main import create_app
 
 _NO_LOCATIONS = Locations(config_dir=None, music_dir=None, inbox_dir=None)
 

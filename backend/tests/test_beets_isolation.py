@@ -127,7 +127,7 @@ import json, sys, time
 from pathlib import Path
 from beets_ui.library.config import configure
 from beets_ui.locations import Locations
-from beets_ui.main import create_app
+from beets_ui.app import create_app
 from fastapi.testclient import TestClient
 from tests.fake_source import use_fake_source
 config_file, config, music, inbox, folder = sys.argv[1:]

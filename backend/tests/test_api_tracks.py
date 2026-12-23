@@ -9,8 +9,8 @@ lazy from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from beets_ui.app import create_app
 from beets_ui.locations import Locations
-from beets_ui.main import create_app
 from beets_ui.models.errors import LibraryUnavailable
 from tests.library_builder import TrackSpec, build_library
 from tests.permissions import read_only, unreadable

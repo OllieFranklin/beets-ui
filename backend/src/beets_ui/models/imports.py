@@ -2,9 +2,9 @@
 the answers. Served by ``/api/import`` (``api/imports.py``).
 """
 
-from typing import Annotated, Literal
+from typing import Annotated, ClassVar, Literal
 
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from beets_ui.models.base import StrictModel
 
@@ -242,3 +242,12 @@ class StopAnswer(StrictModel):
 type Answer = Annotated[
     ApplyAnswer | AsIsAnswer | SkipAnswer | StopAnswer, Field(discriminator="action")
 ]
+
+
+class ImportRequest(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, extra="forbid")
+
+    folder: str = Field(
+        description="The folder to import, relative to the inbox. Every album Beets finds "
+        + "in it, and in the folders below it, is imported."
+    )

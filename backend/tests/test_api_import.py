@@ -17,9 +17,9 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
 
+from beets_ui.app import create_app
 from beets_ui.library import backup, importer, relative_report, saving
 from beets_ui.locations import IMPORT_RECORD, Locations
-from beets_ui.main import create_app
 from beets_ui.models.imports import (
     ImportedAlbum,
     ImportFailed,
