@@ -155,6 +155,18 @@ looks.
 - The page decides what an item shows, through the default slot, which gets
   the item and whether it is chosen and choosable.
 
+## Choices
+
+The kit's `ChoiceList` is Reka UI's radio group (`RadioGroupRoot`,
+`RadioGroupItem`), the WAI-ARIA radio group pattern: `role="radiogroup"`
+with a name, and `radio`s that carry whether they are chosen. Tab reaches the
+chosen option, the arrow keys move and choose, and a click chooses. Each
+option is a card whose content the page gives through the default slot, and
+`v-model:chosen` holds the chosen option's key. Choosing does nothing else:
+a separate button acts on the choice, so looking through the options is
+safe. The import page uses it for the waiting album's releases and its
+files' own tags, with Add to library in an `ActionBar` below.
+
 ## Routing
 
 Vue Router with typed, file-based routes: each file in `src/pages/` is a route

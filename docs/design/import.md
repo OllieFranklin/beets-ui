@@ -153,10 +153,12 @@ This stage answers one question: which release are these files? It is not
 for perfecting tags; that comes in the review.
 
 The import page shows the waiting album's folders and the files it leaves
-out, and its candidates best first, each with artist, album, year, track
-count, the match as a percentage and the data source. A failed lookup is
-explained. Add to library adds a candidate, and Use the files' own tags
-adds the album without a match. Still to come:
+out, says nothing has been written yet, and offers its candidates best
+first as options, each with the match as a percentage, artist, album, year,
+track count and data source, and the files' own tags as the last option.
+The best is chosen to begin with. Add to library, the one forward action,
+adds the chosen option; Skip and Stop sit apart from it. A failed lookup is
+explained. Still to come:
 
 - **You see:**
   - For each candidate: the penalties behind the score, where it came from

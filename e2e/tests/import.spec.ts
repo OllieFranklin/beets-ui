@@ -51,11 +51,13 @@ test("an album imported from the inbox with its files' own tags joins the librar
     // moment: the component tests show the running state.
     await expect(page.getByRole("heading", { level: 2, name: folder })).toBeVisible();
     await expect(page.getByText(/Looking the album up failed \(\w+\)/)).toBeVisible();
-    await page.getByRole("button", { name: "Use the files' own tags" }).click();
+    // With no release offered, the files' own tags are the one option, chosen.
+    await expect(page.getByRole("radio", { name: /The files' own tags/ })).toBeChecked();
+    await page.getByRole("button", { name: "Add to library" }).click();
 
     await expect(page.getByText(`The import of ${folder} has finished.`)).toBeVisible();
     await expect(
-      page.getByText(`Imported with its files' own tags · ${String(tracks.length)} tracks`),
+      page.getByText(`With its files' own tags · ${String(tracks.length)} tracks`),
     ).toBeVisible();
   });
 

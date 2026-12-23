@@ -102,5 +102,5 @@ test("choosing an album with the keyboard and pressing Import starts its import,
   });
 
   // The page stops polling once the import has ended, so it keeps showing it.
-  await expect(page.getByText("Not imported: the import was stopped")).toBeVisible();
+  await expect(page.getByText("The import was stopped", { exact: true })).toBeVisible();
 });

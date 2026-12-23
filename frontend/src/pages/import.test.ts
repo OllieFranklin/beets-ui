@@ -137,17 +137,31 @@ async function show(status: ImportStatus | null): Promise<VueWrapper> {
   return mountPage();
 }
 
+/** The buttons that act, leaving out the options (Reka UI's radios are buttons). */
+function buttons(wrapper: VueWrapper) {
+  return wrapper.findAll("button:not([role=radio])");
+}
+
 function button(wrapper: VueWrapper, name: string) {
-  const found = wrapper.findAll("button").filter((each) => each.text() === name);
-  const [first] = found;
+  const [first] = buttons(wrapper).filter((each) => each.text() === name);
   if (first === undefined) {
     throw new Error(`No button ${name}`);
   }
   return first;
 }
 
-function buttons(wrapper: VueWrapper) {
-  return wrapper.findAll("button");
+function options(wrapper: VueWrapper) {
+  return wrapper.findAll("[role=radio]");
+}
+
+/** Chooses the option at `index`: a release, or last, the files' own tags. */
+async function choose(wrapper: VueWrapper, index: number): Promise<void> {
+  await options(wrapper)[index]?.trigger("click");
+  await flushPromises();
+}
+
+function statuses(wrapper: VueWrapper): string[] {
+  return wrapper.findAll("[role=status]").map((each) => each.text());
 }
 
 describe("the import page", () => {
@@ -181,11 +195,11 @@ describe("the import page", () => {
       `Importing ${FOLDER}: looking up or saving an album…`,
     );
     expect(wrapper.text()).toContain("Finished so far");
-    expect(wrapper.text()).toContain(`${PASTEL}Imported with the release's tags · 2 tracks`);
+    expect(wrapper.text()).toContain(`Imported${PASTEL}With the release's tags · 2 tracks`);
     expect(buttons(wrapper)).toHaveLength(0);
   });
 
-  it("shows a waiting album's folders, its files left out, collapsed, and its releases best first", async () => {
+  it("shows a waiting album's folders, its files left out, collapsed, and its releases best first as options", async () => {
     const wrapper = await show(waiting());
 
     expect(wrapper.get("h2").text()).toBe(DUMMY);
@@ -193,39 +207,44 @@ describe("the import page", () => {
     expect(leftOut.get("summary").text()).toBe("2 files left out");
     expect(leftOut.attributes("open")).toBeUndefined();
     expect(leftOut.text()).toContain(`${DUMMY}/03 Strangers.wav: MP3 audio in a WAV file`);
-    expect(wrapper.findAll("h3").map((h3) => h3.text())).toEqual([
-      "Portishead – Dummy",
-      "Unknown artist – Unknown album",
+    expect(statuses(wrapper)).toContain(
+      "Nothing has been written yet. Choose the release these files are, or their own tags, then add the album to the library.",
+    );
+    expect(wrapper.get("[role=radiogroup]").attributes("aria-label")).toBe(
+      "Releases, best match first",
+    );
+    expect(options(wrapper).map((option) => option.text())).toEqual([
+      "92.5% matchPortishead – Dummy1994 · 11 tracks · MusicBrainz",
+      "40.0% matchUnknown artist – Unknown albumNo year · 3 tracks · Unknown source",
+      "The files' own tags Don't use a release: add the album with the tags its files already have.",
     ]);
-    expect(wrapper.text()).toContain("1994 · 11 tracks · 92.5% match · MusicBrainz");
-    expect(wrapper.text()).toContain("No year · 3 tracks · 40.0% match · Unknown source");
+    expect(options(wrapper).map((option) => option.attributes("aria-checked"))).toEqual([
+      "true",
+      "false",
+      "false",
+    ]);
     expect(buttons(wrapper).map((each) => each.text())).toEqual([
-      "Add to library",
-      "Add to library",
-      "Use the files' own tags",
       "Skip this album",
       "Stop the import",
+      "Add to library",
     ]);
     expect(wrapper.text()).toContain("Finished so far");
     expect(wrapper.text()).toContain(PASTEL);
   });
 
-  it("says when no release was found for a waiting album", async () => {
+  it("says when no release was found, and offers the files' own tags, chosen", async () => {
     const wrapper = await show(waiting({ candidates: [] }));
 
     expect(wrapper.text()).toContain("No release was found for this album.");
-    expect(wrapper.find("h3").exists()).toBe(false);
-    expect(buttons(wrapper).map((each) => each.text())).toEqual([
-      "Use the files' own tags",
-      "Skip this album",
-      "Stop the import",
-    ]);
+    expect(options(wrapper)).toHaveLength(1);
+    expect(options(wrapper)[0]?.text()).toContain("The files' own tags");
+    expect(options(wrapper)[0]?.attributes("aria-checked")).toBe("true");
   });
 
   it("explains a failed lookup, and that the files' own tags can still be used", async () => {
     const wrapper = await show(waiting({ candidates: [], lookup_error: "ConnectionError" }));
 
-    expect(wrapper.get("[role=status]").text()).toBe(
+    expect(statuses(wrapper)).toContain(
       "Looking the album up failed (ConnectionError), so no releases are offered. Its files' own tags can still be used, or skip it and import it again later.",
     );
     expect(wrapper.text()).not.toContain("No release was found");
@@ -237,11 +256,11 @@ describe("the import page", () => {
     expect(wrapper.get("[role=status]").text()).toBe(`The import of ${FOLDER} has finished.`);
     const text = wrapper.text();
     for (const expected of [
-      `${PASTEL}Imported with the release's tags · 2 tracks1 file left out`,
-      `${DUMMY}Imported with its files' own tags · 1 track`,
-      `${WHITE}Skipped: the library already has an album by this artist with this title`,
-      `${AGAETIS}Skipped`,
-      `${FOLDER}/UnreadNot imported: the import was stopped`,
+      `Imported${PASTEL}With the release's tags · 2 tracks1 file left out`,
+      `Imported${DUMMY}With its files' own tags · 1 track`,
+      `Already in the library${WHITE}Skipped: the library has an album by this artist with this title`,
+      `Skipped${AGAETIS}Skipped by your answer`,
+      `Not imported${FOLDER}/UnreadThe import was stopped`,
       "1 file in no album",
     ]) {
       expect(text).toContain(expected);
@@ -256,7 +275,7 @@ describe("the import page", () => {
     expect(wrapper.get("[role=status]").text()).toBe(
       `The import of ${FOLDER} was stopped. Albums imported before it stay in the library.`,
     );
-    expect(wrapper.text()).toContain(`${FOLDER}/UnreadNot imported`);
+    expect(wrapper.text()).toContain(`Not imported${FOLDER}/Unread`);
   });
 
   it("shows why an import failed, with the albums finished before it", async () => {
@@ -270,7 +289,7 @@ describe("the import page", () => {
     expect(wrapper.get("[role=alert]").text()).toBe(
       `The import of ${FOLDER} failed. Details: OSError: No space left on device`,
     );
-    expect(wrapper.text()).toContain(`${PASTEL}Imported with the release's tags`);
+    expect(wrapper.text()).toContain(`Imported${PASTEL}With the release's tags`);
     expect(wrapper.text()).not.toContain("The album being saved");
   });
 
@@ -337,7 +356,6 @@ describe("the import page", () => {
 
 describe("answering the album an import waits on", () => {
   it.each([
-    ["Use the files' own tags", { action: "as_is", album: 3 }],
     ["Skip this album", { action: "skip", album: 3 }],
     ["Stop the import", { action: "stop", album: 3 }],
   ])("%s sends that answer, then shows the import as it is now", async (name, expected) => {
@@ -354,15 +372,26 @@ describe("answering the album an import waits on", () => {
     );
   });
 
-  it("adds a release by its index in the question", async () => {
-    const { sent } = serve([json(waiting()), json(running)]);
+  it.each([
+    ["the best release, chosen to begin with", null, { action: "apply", album: 3, candidate: 0 }],
+    [
+      "another release, by its index in the question",
+      1,
+      { action: "apply", album: 3, candidate: 1 },
+    ],
+    ["the files' own tags", 2, { action: "as_is", album: 3 }],
+  ])("Add to library adds %s", async (_, option, expected) => {
+    const { sent, fetches } = serve([json(waiting()), json(running)]);
     const wrapper = await mountPage();
+    if (option !== null) {
+      await choose(wrapper, option);
+    }
 
-    const second = buttons(wrapper)[1];
-    await second?.trigger("click");
+    await button(wrapper, "Add to library").trigger("click");
     await flushPromises();
 
-    expect(sent).toEqual([{ action: "apply", album: 3, candidate: 1 }]);
+    expect(sent).toEqual([expected]);
+    expect(fetches()).toBe(2);
   });
 
   it("can't give another answer while one is being sent", async () => {
@@ -370,14 +399,14 @@ describe("answering the album an import waits on", () => {
     const wrapper = await mountPage();
 
     await button(wrapper, "Skip this album").trigger("click");
-    await button(wrapper, "Stop the import").trigger("click");
+    await button(wrapper, "Add to library").trigger("click");
     await flushPromises();
 
     expect(sent).toEqual([{ action: "skip", album: 3 }]);
-    for (const each of buttons(wrapper)) {
+    for (const each of [...buttons(wrapper), ...options(wrapper)]) {
       expect(each.attributes("disabled")).toBeDefined();
     }
-    expect(wrapper.get("[role=status]").text()).toBe("Sending the answer…");
+    expect(statuses(wrapper)).toContain("Sending the answer…");
   });
 
   it.each([
@@ -404,7 +433,7 @@ describe("answering the album an import waits on", () => {
       );
       const wrapper = await mountPage();
 
-      await button(wrapper, "Use the files' own tags").trigger("click");
+      await button(wrapper, "Add to library").trigger("click");
       await flushPromises();
 
       expect(fetches()).toBe(2);
