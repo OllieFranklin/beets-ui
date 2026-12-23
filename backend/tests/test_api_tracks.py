@@ -149,7 +149,7 @@ def test_config_dir_without_a_library_is_503_and_creates_nothing(tmp_path: Path)
 
 
 def test_library_locked_by_another_process_is_503(tmp_path: Path) -> None:
-    """As during a long write by another process. Waits out SQLite's 5 s timeout."""
+    """As during a long write by another process. Waits out the lock timeout."""
     config_dir = _config_dir(tmp_path)
 
     with closing(sqlite3.connect(config_dir / "library.db")) as conn:
@@ -314,7 +314,7 @@ def test_a_failed_migration_is_503_and_keeps_the_backup(tmp_path: Path) -> None:
     original = _dump(database)
 
     # Another connection holds the write lock, so Beets cannot migrate (it
-    # gives up after SQLite's 5 s timeout). Reading, and so the backup, works.
+    # gives up after the lock timeout). Reading, and so the backup, works.
     with closing(sqlite3.connect(database, isolation_level=None)) as writer:
         _ = writer.execute("BEGIN IMMEDIATE")
         with _client(config_dir) as client:

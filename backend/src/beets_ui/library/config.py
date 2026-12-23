@@ -157,6 +157,17 @@ def configure(
         beets.config.set({"musicbrainz": {"host": musicbrainz.host, "https": musicbrainz.https}})
 
 
+def lock_timeout() -> float:
+    """How long, in seconds, a connection to a library waits for another
+    connection's lock before it fails with "database is locked".
+
+    Beets' own ``timeout`` setting, which beets-ui leaves at Beets' default
+    (5 s). Beets passes it to its own connections, and so does beets-ui, to
+    the ones it opens itself (``beets_db.py``, ``sqlite.py``).
+    """
+    return beets.config["timeout"].as_number()
+
+
 _plugins_lock = Lock()
 
 

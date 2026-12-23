@@ -2,7 +2,8 @@
 through Beets.
 
 Each opens the file by URI, in one of SQLite's open modes, so that SQLite
-itself refuses to create or change a file the mode does not allow.
+itself refuses to create or change a file the mode does not allow. Each
+waits for a lock as long as Beets' own connections do (``lock_timeout``).
 """
 
 import sqlite3
@@ -10,6 +11,8 @@ from contextlib import closing, contextmanager
 from typing import Literal
 lazy from collections.abc import Generator
 lazy from pathlib import Path
+
+from beets_ui.library.config import lock_timeout
 
 type FileMode = Literal["ro", "rw", "rwc"]
 """Read-only, read-write, and read-write creating a missing file."""
@@ -26,5 +29,7 @@ def read_only_connection(path: Path) -> Generator[sqlite3.Connection]:
 
     A missing file is not created: connecting fails with ``SQLITE_CANTOPEN``.
     """
-    with closing(sqlite3.connect(database_uri(path, "ro"), uri=True)) as conn:
+    with closing(
+        sqlite3.connect(database_uri(path, "ro"), uri=True, timeout=lock_timeout())
+    ) as conn:
         yield conn
