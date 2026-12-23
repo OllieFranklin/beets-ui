@@ -84,8 +84,6 @@ to come:
 
 - **Underneath:** beets-ui will block reading from the terminal, so a plugin
   that tries to ask a question fails loudly instead of hanging the server.
-  Plugins are loaded once per process, at the first import, so changing them
-  means restarting.
 
 ### 1. Choose what to import
 
@@ -222,9 +220,8 @@ for perfecting tags; that comes in the review.
   - `embedart` embeds a resized copy of the art in each file
 
   Only the copies are changed. To show each plugin step separately, beets-ui
-  builds the list of steps itself rather than letting Beets do it, so it can
-  report before and after each one. That is a small copy of Beets code
-  (beets-flask does the same). Plugin messages are captured and shown
+  will report before and after each one, in the list of steps it already
+  builds itself ([importing.md](../../engineering/importing.md)). Plugin messages are captured and shown
   against the album.
 
   The cleanup of an album stopped while it saves
