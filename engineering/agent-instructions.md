@@ -153,6 +153,32 @@ Limitations, which review has to cover:
 - It cannot tell whether a document is duplicated, contradicts the
   implementation or is obsolete.
 
+### The drift check
+
+`just check` also runs `node engineering/agents/check-doc-drift.ts`, for
+drift a machine can see. It fails when
+
+- a path in backticks in `AGENTS.md`, `README.md`, `ROADMAP.md` or any
+  Markdown file under `engineering/` or `docs/` does not exist. A code span
+  counts as a path when it has no spaces or pattern characters and its first
+  segment is a top-level file or folder of the repository. So
+  `backend/src/beets_ui/` and `justfile` are checked, and a path elsewhere,
+  such as Beets' `autotag/match.py` or the backend's `tests/conftest.py`,
+  is not. A line number (`justfile:12`) or anchor is ignored, and so is a
+  path git ignores, such as `.env`, which exists only on a developer's
+  machine;
+- `.github/CODEOWNERS` and the table in
+  [protected-paths.md](protected-paths.md) do not list the same paths;
+- the Node and pnpm versions in `package.json`'s `engines` differ from
+  those in `mise.toml` ([toolchain.md](toolchain.md#version-pinning)); or
+- the module table in [backend.md](backend.md#module-layout) does not name
+  every module in `backend/src/beets_ui/` other than an `__init__.py`, or
+  names one that does not exist.
+
+It does not see a path written outside backticks, a path relative to a
+subfolder, a path with a pattern in it, or whether a path that exists is
+still the right one.
+
 ### Leads, not a check
 
 A document goes stale when a change removes or renames what it mentions,

@@ -13,7 +13,10 @@ each tool separately (`.nvmrc`, `packageManager`, setup actions with version
 inputs, Dockerfile `ARG`s) would copy each version into several files, and
 the copies would drift.
 
-- `mise.toml` is the only place that pins node, pnpm, uv and just.
+- `mise.toml` pins node, pnpm, uv and just. `package.json`'s `engines`
+  repeats the Node and pnpm versions, because pnpm enforces them from there
+  (below); `just check` fails until both name the same versions
+  ([the drift check](agent-instructions.md#the-drift-check)).
 - `backend/.python-version` pins Python, which uv installs.
 - Developers run `mise install`. CI uses `jdx/mise-action`. Docker build
   stages copy the mise binary from a digest-pinned `jdxcode/mise` image and
@@ -24,10 +27,11 @@ the copies would drift.
 
 Consequences and limitations:
 
-- Changing a tool version touches one file. mise itself is the exception: it
-  is pinned in two places, the `jdxcode/mise` image in `Dockerfile` and the
-  mise-action `version` in `.github/workflows/ci.yml`. Locally, any mise at or
-  above `min_version` in `mise.toml` works.
+- Changing a tool version touches `mise.toml`, and `package.json` too for
+  Node or pnpm. mise itself is pinned in two places, the `jdxcode/mise`
+  image in `Dockerfile` and the mise-action `version` in
+  `.github/workflows/ci.yml`. Locally, any mise at or above `min_version` in
+  `mise.toml` works.
 - mise is part of the trust chain. It verifies the checksums of the tools it
   downloads.
 - uv's `required-version` is a minor-version range, not the exact version.

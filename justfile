@@ -186,6 +186,12 @@ update-screenshots:
 check-agent-docs:
     node engineering/agents/check-agent-docs.ts
 
+# Fail when a document names a repository path that does not exist, or no
+# longer matches a file it mirrors: CODEOWNERS, package.json's engines, or
+# backend/src's modules. See engineering/agent-instructions.md#the-checks.
+check-doc-drift:
+    node engineering/agents/check-doc-drift.ts
+
 # Fail on suppressions and config overrides the tools cannot be set to refuse.
 # See engineering/lint-exceptions.md.
 check-suppressions:
@@ -197,7 +203,7 @@ check-file-length:
     node engineering/check-file-length.ts
 
 # Fast checks for frequent use while implementing.
-check: lint check-suppressions check-file-length typecheck test check-api check-agent-docs
+check: lint check-suppressions check-file-length typecheck test check-api check-agent-docs check-doc-drift
 
 # Everything CI runs. Run before submitting changes.
 verify: format-check check audit build test-image test-e2e

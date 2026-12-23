@@ -13,7 +13,8 @@ and reviewed by a code owner.
 | Toolchain and build      | `mise.toml`, `backend/.python-version`, `Dockerfile`, `compose.yaml`, `.dockerignore`                                                                                                                                                                                                                                 |
 | Dependency manifests     | `package.json`, `frontend/package.json`, `e2e/package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `backend/pyproject.toml`, `backend/uv.lock`                                                                                                                                                                     |
 
-`.github/CODEOWNERS` lists the same paths.
+`.github/CODEOWNERS` lists the same paths, and `just check` fails until both
+list the same ([the drift check](agent-instructions.md#the-drift-check)).
 
 ## What is and is not enforced
 
