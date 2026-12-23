@@ -4,6 +4,11 @@
 #
 #   just check    fast feedback while implementing
 #   just verify   everything CI runs, before submitting changes
+#
+# `[parallel]` runs a recipe's dependencies at the same time. A failed one
+# exits non-zero and is named ("recipe `lint` failed"), once every other one
+# has finished, so each still cleans up after itself. Their output
+# interleaves. See engineering/toolchain.md#the-gate.
 
 set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
@@ -84,11 +89,24 @@ lint:
     uv run --directory backend --locked ruff check --no-fix --ignore-noqa
     pnpm exec eslint --flag unstable_native_nodejs_ts_config --max-warnings 0 .
 
-typecheck:
+# Every type checker, at the same time.
+[parallel]
+typecheck: typecheck-backend typecheck-frontend typecheck-e2e typecheck-tooling typecheck-engineering
+
+typecheck-backend:
     uv run --directory backend --locked basedpyright
+
+typecheck-frontend:
     pnpm --dir frontend exec vue-tsc --build
+
+typecheck-e2e:
     pnpm --dir e2e exec tsc --project .
+
+# The root project: eslint.config.ts.
+typecheck-tooling:
     pnpm exec tsc --project .
+
+typecheck-engineering:
     pnpm exec tsc --project engineering
 
 # Backend and frontend unit/component/property tests.
@@ -202,7 +220,9 @@ check-file-length:
     node engineering/check-file-length.ts
 
 # Fast checks for frequent use while implementing.
+[parallel]
 check: lint check-suppressions check-file-length typecheck test check-api check-agent-docs check-doc-drift
 
 # Everything CI runs. Run before submitting changes.
+[parallel]
 verify: format-check check audit build test-image test-e2e
