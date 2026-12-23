@@ -50,6 +50,14 @@ root tooling:
 - `skipLibCheck: false`, so declaration files are checked too, including our
   own hand-written ones. Exceptions:
   - `frontend/tsconfig.node.json`, for the reason its comment gives.
+  - The root `tsconfig.json`, whose only file is `eslint.config.ts`. The
+    declaration files of two ESLint packages it imports fail the shared
+    flags: `vue-eslint-parser` 10.5's name a `SyntaxKind` they never
+    import, and most of their other errors are under
+    `exactOptionalPropertyTypes`; and
+    `eslint-plugin-vuejs-accessibility`'s import `aria-query`, which ships
+    no types. `eslint.config.ts` is still checked against them. Remove the
+    exception when both pass.
   - `frontend/tsconfig.app.json`. Vue Router 5's own declaration files fail
     under `exactOptionalPropertyTypes` (a group record declares
     `name?: undefined` over a base with `name?: RecordName`), in every 5.x
@@ -139,8 +147,7 @@ off: rules that impose one test structure (`require-top-level-describe`,
 
 ## Considered and rejected
 
-Candidates from the review for issue #7, with the reason each was not
-adopted.
+Candidates considered, with the reason each was not adopted.
 
 | Candidate                                                                    | Reason                                                                                                                                            |
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -179,9 +186,5 @@ path, like any other generated code.
   verified with a deliberate prop-type mismatch.
 - ESLint loads `eslint.config.ts` through Node's built-in type stripping
   (`--flag unstable_native_nodejs_ts_config`) rather than adding `jiti`.
-- The root `tsconfig.json` and `engineering/tsconfig.json` still set
-  `skipLibCheck: true`, overriding the shared setting. Issue #7 did not
-  authorise changes to them; removing the line from each makes them follow
-  `tsconfig.base.json`.
 - TypeScript is held at 6.0.x for the lint toolchain; see
   [dependency-policy.md](dependency-policy.md#exceptions).

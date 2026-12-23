@@ -9,7 +9,6 @@
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
     "noEmit": true,
-    "skipLibCheck": true,
     "types": ["node"]
   },
   "include": ["**/*.ts"]
