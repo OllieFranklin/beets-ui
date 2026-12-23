@@ -47,18 +47,16 @@ release it is, then add it to the library, and then review every tag, fix
 anything, and keep or remove it. The flow, what happens underneath and the
 decisions are in [docs/design/import.md](docs/design/import.md).
 
-Roughly 17 stories, in this order. Each is a vertical slice, its API and its
+Roughly 16 stories, in this order. Each is a vertical slice, its API and its
 screen together, so it can be tried in the browser. Stories that bring the
 screens up to what the API already does
 ([importing.md](engineering/importing.md)) come first. Every screen builds on
 the [frontend foundation](#frontend-foundation), so these wait for #39.
 
-1. **The first screens (2),** one after the other:
-   - #48: the inbox as albums, using Beets' own grouping, at `/inbox`, and
-     importing a folder from it. Comes after #39.
+1. **The first screen (1):**
    - #49: the import page at `/import`: follow an import and answer each
-     album with what the API already offers. Frontend only. Comes after #48,
-     so an import can be started from the browser.
+     album with what the API already offers. Frontend only. Imports are
+     started from the inbox page.
 2. **Choosing the release (4).** The first three each add to the import page,
    so they come after #49, and can run alongside each other:
    - #50: match detail: what the release sets, the file-to-track mapping and

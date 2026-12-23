@@ -82,6 +82,21 @@ const renderFunctionImports = {
 // Components never call the API: each endpoint has one composable in
 // src/queries/, which owns its query key (engineering/server-state.md).
 const apiMessage = "Call the API only from a composable in src/queries/.";
+const apiImports = {
+  paths: [renderFunctionImports, { name: "openapi-fetch", message: apiMessage }],
+  patterns: [{ group: ["**/api/client"], message: apiMessage }],
+};
+
+// Only the kit builds on Reka UI's parts and the router's link, so pages get
+// the kit's styling and accessibility with them.
+const kitOnlyImports = [
+  { name: "reka-ui", message: "Only the kit uses Reka UI. Use or add a kit component." },
+  {
+    name: "vue-router",
+    importNames: ["RouterLink"],
+    message: "Use the kit's Link.",
+  },
+];
 
 export default defineConfig(
   {
@@ -206,7 +221,7 @@ export default defineConfig(
   {
     // The frontend is styled only through the tokens in theme.css, and only
     // the kit in components/ui/ may style anything. Rationale and the defects
-    // each rule prevents: engineering/frontend.md and engineering/lint-rules.md.
+    // each rule prevents: engineering/kit-rules.md and engineering/lint-rules.md.
     files: ["frontend/src/**/*.ts", "frontend/src/**/*.vue"],
     plugins: { "better-tailwindcss": betterTailwindcss },
     settings: {
@@ -311,7 +326,7 @@ export default defineConfig(
     // that the virtualizer computes while the page scrolls, which no token can
     // express. So it alone may bind `style`. A static style attribute, and a
     // style bound anywhere else, stay banned. Review checks that it binds only
-    // the virtualizer's numbers (engineering/frontend.md#rules).
+    // the virtualizer's numbers (engineering/kit-rules.md#limits).
     files: ["frontend/src/components/ui/Table.vue"],
     rules: { "vue/no-restricted-v-bind": ["error", ...objectBinding] },
   },
@@ -322,13 +337,7 @@ export default defineConfig(
     files: ["frontend/src/**/*.ts", "frontend/src/**/*.vue"],
     ignores: ["frontend/src/queries/**", "frontend/src/api/**"],
     rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: [renderFunctionImports, { name: "openapi-fetch", message: apiMessage }],
-          patterns: [{ group: ["**/api/client"], message: apiMessage }],
-        },
-      ],
+      "no-restricted-imports": ["error", apiImports],
       "no-restricted-globals": ["error", { name: "fetch", message: apiMessage }],
       "no-restricted-properties": [
         "error",
@@ -382,6 +391,8 @@ export default defineConfig(
         { element: ["main"], message: "Use the kit's Page." },
         { element: ["header"], message: "Use the kit's SiteHeader." },
         { element: ["button"], message: "Use the kit's Button." },
+        { element: ["a"], message: "Use the kit's Link." },
+        { element: ["details", "summary"], message: "Use the kit's Disclosure." },
         {
           element: ["table", "caption", "thead", "tbody", "tfoot", "tr", "th", "td"],
           message: "Use the kit's Table.",
@@ -390,6 +401,19 @@ export default defineConfig(
           element: ["component"],
           message: "A dynamic component can render any raw element. Use the kit.",
         },
+      ],
+    },
+  },
+  {
+    // Pages and the app's own components can't import Reka UI or the router's
+    // link either. This block narrows the API block above, so it repeats the
+    // API bans: a later block's options replace an earlier one's.
+    files: ["frontend/src/**/*.ts", "frontend/src/**/*.vue"],
+    ignores: ["frontend/src/components/ui/**", "frontend/src/queries/**", "frontend/src/api/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { ...apiImports, paths: [...apiImports.paths, ...kitOnlyImports] },
       ],
     },
   },

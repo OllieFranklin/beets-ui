@@ -9,16 +9,20 @@ Everything that comes from the API goes through TanStack Query
 has failed, and shares one request between the components that need it.
 
 - **One composable per endpoint,** in `src/queries/`: `useTracks()` for
-  `GET /api/tracks`, `useHealth()` for `GET /api/health`. Each owns its query
+  `GET /api/tracks`, `useHealth()` for `GET /api/health`, `useInbox()` for
+  `GET /api/inbox`. Each owns its query
   key, which nothing outside its file uses, and its polling interval, if it
   polls, and returns `useQuery`'s result.
 - **One mutation per endpoint that changes something,** also in
-  `src/queries/`: `useCreateLibrary()` for `POST /api/library`. It returns
+  `src/queries/`: `useCreateLibrary()` for `POST /api/library`,
+  `useStartImport()` for `POST /api/import`. It returns
   `useMutation`'s result, and refetches what the change affects through a
   function the query's own file exports (`refetchTracks`), so the key stays
   private to that file. Its `onSuccess` returns that refetch, so the
   mutation stays pending until the new data has loaded: the page never shows
-  the old state with the action done.
+  the old state with the action done. A mutation that changes nothing
+  loaded refetches nothing: starting an import changes the library only
+  once an album is saved.
 - **Nothing else calls the API.** Outside `src/queries/` and `src/api/` (the
   client itself), lint reports an import of the API client or of
   `openapi-fetch` (`no-restricted-imports`), and any use of `fetch`

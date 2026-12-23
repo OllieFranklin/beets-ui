@@ -34,6 +34,7 @@ from beets_ui.library.import_errors import (
     NotWaitingError,
 )
 from beets_ui.library.importer import Importer
+from beets_ui.library.inbox_listing import list_inbox
 from beets_ui.library.migration import Migrated, migrate_library
 from beets_ui.library.paths import relative_report
 from beets_ui.library.reader import Library, open_library
@@ -68,6 +69,7 @@ __all__ = [
     "NotWaitingError",
     "clean_up_interrupted",
     "create_library",
+    "list_inbox",
     "migrate_library",
     "open_library",
     "relative_report",

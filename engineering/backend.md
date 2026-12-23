@@ -32,7 +32,8 @@ Paths are relative to `backend/src/beets_ui/`.
 | Starting an import, one at a time                                        | `library/importer.py`                            |
 | One import's progress and question: the state machine, with no Beets     | `library/import_run.py`                          |
 | The Beets import session, and the album task with its copy listener      | `library/session.py`, `album_task.py`            |
-| Reading the folder an import names in the inbox                          | `library/inbox.py`                               |
+| Reading a folder of the inbox as Beets would: one reader for both uses   | `library/inbox.py`                               |
+| Listing the inbox as albums, and which folders can be imported           | `library/inbox_listing.py`                       |
 | The saving record, and cleaning up after an interrupted import           | `library/saving.py`, `recovery.py`               |
 | Strict models of the attributes read from Beets' objects                 | `library/fields.py`                              |
 | A read-only connection to a library database                             | `library/sqlite.py`                              |

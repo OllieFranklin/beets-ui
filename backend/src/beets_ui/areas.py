@@ -97,6 +97,11 @@ def import_areas(locations: Locations) -> ImportAreas:
     return ImportAreas(library=library, music_dir=music_dir, inbox_dir=inbox_dir)
 
 
+def inbox_dir(locations: Locations) -> Path:
+    """The inbox, configured and accessible. Raises :class:`AreaUnavailableError`."""
+    return _accessible(locations.inbox_dir, _INBOX)
+
+
 def creation_target(locations: Locations) -> Path:
     """Where to create a library on a new install: in a configured, accessible
     and writable config area, with a configured, accessible and writable

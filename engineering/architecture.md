@@ -21,8 +21,9 @@ defects mechanically and stay small.
 - **Frontend:** Vue 3 (Composition API, `<script setup>`) with TypeScript and
   Vite, Vue Router with typed file-based routes, Tailwind CSS with a closed
   set of design tokens, TanStack Query for everything that comes from the
-  API ([server-state.md](server-state.md)), and TanStack Virtual for long
-  lists ([frontend.md](frontend.md)). pnpm manages
+  API ([server-state.md](server-state.md)), TanStack Virtual for long
+  lists, and Reka UI for accessible parts inside the kit, such as the tree
+  ([frontend.md](frontend.md)). pnpm manages
   dependencies. ESLint (typescript-eslint
   `strictTypeChecked` plus eslint-plugin-vue) lints, vue-tsc type-checks,
   Prettier formats, and tests use Vitest with @vue/test-utils, jsdom and

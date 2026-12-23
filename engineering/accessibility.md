@@ -21,6 +21,9 @@ common mistakes before review (constitution §4, §8).
   `eslint.config.ts` takes its `recommended` rules and the plugin alone.
 - **Tested.** `kit-rules.test.ts` checks that the rules report, in the kit
   and outside it, and that the kit's `Button` passes.
+- **Parts with keyboard behaviour come from Reka UI,** inside the kit, such
+  as the tree ([frontend.md](frontend.md#trees)), rather than being written
+  by hand.
 - **Component tests find elements by role** (`[role=alert]`, `button`), and
   the end-to-end tests by role and accessible name, so a role or name that
   changes fails a test.

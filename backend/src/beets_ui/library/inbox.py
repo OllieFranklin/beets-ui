@@ -1,12 +1,14 @@
-"""Read the folder an import names in the inbox, without writing to it.
+"""Read a folder of the inbox as Beets' read stage would, without writing to it.
 
-Beets' own reader (``ImportTaskFactory.read_item``) would also write into
-the inbox for two kinds of file. beets-ui's leaves those out instead, with
-every other file that is not imported, and reports them. See
-engineering/importing.md.
+One reader, :func:`read_albums`, for the import (:func:`read_tasks`) and for
+listing the inbox, so the two find the same albums. Beets' own reader
+(``ImportTaskFactory.read_item``) would also write into the inbox for two
+kinds of file. beets-ui's leaves those out instead, with every other file
+that is not imported, and reports them. See engineering/importing.md.
 """
 
 import os
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import override
 lazy from collections.abc import Iterator, Mapping
@@ -20,6 +22,7 @@ from beets.library import Item, ReadError
 from beets_ui.library.album_task import AlbumTask, ImportTarget
 from beets_ui.library.fields import WaveInfo
 from beets_ui.library.import_errors import ImportFolderNotFoundError, InvalidImportFolderError
+from beets_ui.library.paths import relative_report
 from beets_ui.models.imports import LeftOutFile, LeftOutReason
 lazy from beets_ui.library.import_run import ImportRun
 
@@ -49,34 +52,64 @@ def resolve_folder(inbox_dir: Path, folder: str) -> Path:
     return resolved
 
 
-def read_tasks(
-    session: ImportSession, run: ImportRun, target: ImportTarget
-) -> Iterator[ImportTask]:
-    """The albums in the session's folder, as Beets' ``read_tasks`` finds them.
+@dataclass(frozen=True)
+class ReadAlbum:
+    """An album as Beets' read stage finds it: its folders, the files it
+    imports, read as Beets items, and the files in its folders it leaves out.
+    """
+
+    folders: list[bytes]
+    items: list[Item]
+    left_out: list[LeftOutFile]
+
+
+@dataclass(frozen=True)
+class NoAudio:
+    """Files in folders that Beets groups as an album, none of which can be
+    imported, such as a ``Scans`` folder of artwork. They belong to no album.
+    """
+
+    left_out: list[LeftOutFile]
+
+
+def read_albums(top: bytes, inbox: Path, item_type: type[Item]) -> Iterator[ReadAlbum | NoAudio]:
+    """The albums under ``top``, a folder of the resolved ``inbox``, in the
+    order Beets' read stage finds them, each file read as ``item_type``.
 
     Files are grouped into albums by Beets' own ``albums_in_dir``, and each is
-    read with ``Item.from_path``, which only reads it. Files in a folder with
-    no importable audio belong to no album, and are reported on the import.
+    read with ``Item.from_path``, which only reads it.
     """
-    [toppath] = session.paths
-    for dirs, paths in albums_in_dir(toppath):
+    for folders, paths in albums_in_dir(top):
         items: list[Item] = []
         left_out: list[LeftOutFile] = []
         for path in paths:
-            item = _read_item(path, run.inbox)
+            item = _read_item(path, inbox, item_type)
             if isinstance(item, Item):
                 items.append(item)
             else:
-                left_out.append(LeftOutFile(path=run.relative(path), reason=item))
-        if items:
-            task = AlbumTask(toppath, dirs, items, left_out, run, target)
-            yield from task.handle_created(session)
-        else:
-            run.add_left_out(left_out)
+                left_out.append(LeftOutFile(path=relative_report(path, inbox), reason=item))
+        yield ReadAlbum(folders, items, left_out) if items else NoAudio(left_out)
+
+
+def read_tasks(
+    session: ImportSession, run: ImportRun, target: ImportTarget
+) -> Iterator[ImportTask]:
+    """The albums in the session's folder, as Beets' ``read_tasks`` finds them,
+    read by :func:`read_albums`. Files in a folder with no importable audio
+    belong to no album, and are reported on the import.
+    """
+    [toppath] = session.paths
+    for found in read_albums(toppath, run.inbox, _ImportedItem):
+        match found:
+            case ReadAlbum():
+                task = AlbumTask(toppath, found.folders, found.items, found.left_out, run, target)
+                yield from task.handle_created(session)
+            case NoAudio():
+                run.add_left_out(found.left_out)
     yield SentinelImportTask(toppath, None)
 
 
-def _read_item(path: bytes, inbox: Path) -> Item | LeftOutReason:
+def _read_item(path: bytes, inbox: Path, item_type: type[Item]) -> Item | LeftOutReason:
     """The file at ``path`` as a Beets item, or why it is left out."""
     file = Path(os.fsdecode(path))
     if not file.resolve().is_relative_to(inbox):
@@ -86,7 +119,7 @@ def _read_item(path: bytes, inbox: Path) -> Item | LeftOutReason:
     if _is_mp3_in_wav(file):
         return "mp3_in_wav"
     try:
-        return _ImportedItem.from_path(path)
+        return item_type.from_path(path)
     except ReadError as error:
         return "not_audio" if _is_unsupported_type(error) else "unreadable"
 

@@ -117,43 +117,21 @@ Your choices map onto Beets' answers:
 
 ### 1. Choose what to import
 
-- **You see:** the inbox as a tree of folders, with the albums in it marked
-  as albums. Each album shows its track count and format. Beets' grouping is
-  made visible:
-  - A multi-disc album is one album, whether its discs are subfolders
-    (`CD1`, `CD2`) or sibling folders (`Album Disc 1`, `Album Disc 2`). It
-    says how many discs it has.
-  - A folder with its own tracks and subfolders gives separate albums: one
-    for its own tracks and one for each subfolder.
-  - A folder of unrelated loose tracks is one album to Beets. It is shown
-    with a warning (see the open questions).
-  - A folder with no audio in it, such as `Scans` with the artwork, is not
-    an album and is not offered.
+The inbox page at `/inbox` lists the inbox as a tree of folders with the
+albums Beets will find, and imports one folder at a time: every album in
+it. How the listing works, and which folders can be imported, is in
+[inbox-listing.md](../../engineering/inbox-listing.md). Still to
+come:
 
-  You choose a folder to take every album under it, or choose albums one by
-  one. You see how many albums and tracks you have chosen, and they are
-  listed in the order the import will ask about them. The Import button says
-  whether it imports one album or several. If an import is already running,
-  you are told so and can go to it.
+- **You see:** a folder of unrelated loose tracks, which is one album to
+  Beets, with a warning (see the open questions). You can choose albums one
+  by one, as well as folders, and see how many albums and tracks you have
+  chosen. The Import button says whether it imports one album or several.
+  If an import is already running, you are told so and can go to it.
 
-- **Underneath:** beets-ui finds the albums in the same two steps as
-  `beet import`'s read stage:
-  1. `albums_in_dir` groups the files into candidate albums by folder. It
-     looks only at folder and file names, and it does not filter by file
-     type, so on its own it would also list folders such as `Scans`.
-  2. Each file is then opened as Beets would open it (`Item.from_path`).
-     Files Beets can't read as audio are left out, and so is any folder left
-     with none, as Beets' own task factory does.
-
-  The track counts and formats shown come from the second step, not from
-  names. Because both steps are Beets' own, the albums listed are the albums
-  the import will find. The second step opens every file in the inbox, so
-  for a large inbox it is slower than a folder listing (see the open
-  questions).
-
-  The chosen albums become **one** Beets import session, like
-  `beet import a b c`, so the pipeline can look ahead across all of them.
-  beets-ui works out the folders to hand to Beets:
+- **Underneath:** the chosen albums become **one** Beets import session,
+  like `beet import a b c`, so the pipeline can look ahead across all of
+  them. beets-ui works out the folders to hand to Beets:
   - the highest folders whose albums are all chosen;
   - the parent folder, when a chosen album needs it. Sibling disc folders
     must be passed through their parent, or Beets would make two
@@ -161,8 +139,7 @@ Your choices map onto Beets' answers:
     with it.
 
   Albums found under those folders that you did not choose are dropped
-  before Beets asks about them (see the open questions). The API refuses the
-  import if another one is running.
+  before Beets asks about them (see the open questions).
 
 ### 2. During the import: where you are, and the ways out
 
@@ -562,9 +539,12 @@ There is no `paths:` section, so Beets' default path formats apply.
     for other reasons are not touched. How it works is in
     [importing.md](../../engineering/importing.md#interrupted-imports). The
     number is kept so that references from issues stay valid.
-15. Listing the inbox opens every file in it (stage 1). Measure how long that
-    takes for a large inbox, and decide whether the list needs caching, for
-    example refreshed when the inbox's folders change.
+15. Listing the inbox opens every file in it (stage 1). **Measured (#48):**
+    2,000 files take about 2.7 s in the development container, about 1.3 ms
+    a file ([inbox-listing.md](../../engineering/inbox-listing.md)).
+    No cache for now. Decide whether one is needed, for example refreshed
+    when the inbox's folders change, once a real inbox is listed: 20,000
+    files would take about half a minute.
 16. **Answered (#30):** Beets' own read step writes into the inbox for files
     without an extension (an `ffprobe` probe and a renamed copy) and WAV
     files holding MP3 audio (a new `.mp3`, and the WAV deleted). beets-ui

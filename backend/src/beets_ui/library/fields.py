@@ -82,3 +82,12 @@ class WaveInfo(_Fields):
     """A WAV file's format, as mutagen reads it."""
 
     audio_format: int
+
+
+class ItemFormat(_Fields):
+    """What listing the inbox reads of a Beets ``Item``: its file's format,
+    such as ``FLAC``, and its disc number (0 when its tags give none).
+    """
+
+    format: str
+    disc: int

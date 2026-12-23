@@ -105,7 +105,7 @@ def _invalid(error: InvalidTrackError) -> JSONResponse:
 
 
 def _area(error: AreaUnavailableError) -> JSONResponse:
-    # ``ImportUnavailable`` or ``LibraryCreationUnavailable``, by the route:
+    # ``ImportUnavailable``, ``InboxUnavailable`` or ``LibraryCreationUnavailable``, by the route:
     # the same shape, each declaring the codes its route can return.
     body = {"error": error.code, "message": error.message}
     return JSONResponse(body, status_code=_area_status(error.code))
