@@ -89,6 +89,8 @@ Ruff rule families and what they catch:
 | ERA                                                  | commented-out code                                                                 |
 | FIX                                                  | TODO/FIXME/XXX/HACK comments: unfinished work goes in an issue (§10)               |
 | TID251                                               | banned APIs (below)                                                                |
+| ISC001, ISC003, ISC004                               | a missing comma joining two strings; `+` between string literals                   |
+| C901, PLR0911, PLR0912, PLR0915                      | functions too complex to follow, in `src/` ([backend.md](backend.md#file-length))  |
 | PGH, RUF100                                          | blanket or unused suppressions (moot under `--ignore-noqa`, kept for editors)      |
 | ANN                                                  | missing annotations                                                                |
 | S                                                    | common security issues (bandit)                                                    |
@@ -124,19 +126,20 @@ Intentional exclusions:
   class we observe. Where a write's return value is discarded on purpose, we
   assign it to `_`.
 - `S101` (assert) is allowed in `tests/` only, because it is the pytest idiom.
-- `S603` (subprocess) is allowed in `tests/test_beets_isolation.py` only. It
-  runs fixed scripts in a fresh interpreter with a controlled environment,
-  the only way to show that Beets' lazily read global configuration ignores
-  the environment. No untrusted input reaches the command.
-- `S603` is also allowed in `tests/permissions.py`, the test helper that
-  denies access to a folder. On Windows, which ignores POSIX modes, it runs
-  `icacls` by absolute path with fixed arguments to make a temporary folder
-  unreadable or read-only, the only standard-library way to test such a
-  folder there. No untrusted input reaches the command.
-- Pylint conventions and refactoring families (`PLC`, `PLR`), docstring rules
-  (`D`) and complexity limits are not enabled. They are style or architecture
-  preferences, not correctness checks. Reconsider them when real code shows a
-  need.
+- `S603` (subprocess) is allowed in two test files, whose fixed commands no
+  untrusted input reaches. `tests/test_beets_isolation.py` runs scripts in a
+  fresh interpreter, the only way to show that Beets' lazily read global
+  configuration ignores the environment. `tests/permissions.py` runs `icacls`
+  by absolute path to make a folder unreadable or read-only on Windows, which
+  ignores POSIX modes.
+- `reportImplicitStringConcatenation` (basedpyright) flags the idiom for a
+  long string: literals side by side in parentheses. `ISC001` and `ISC004`
+  catch what it was for, a missing comma between strings.
+- The complexity rules are off in `tests/`, which have a file-length limit
+  instead ([backend.md](backend.md#file-length)).
+- `PLC`, the rest of `PLR`, and `D` are style, not correctness. `PLR0913`
+  would flag a helper that mirrors `socket.getaddrinfo`'s arguments, and
+  `PLR2004` every HTTP status code in the tests.
 
 ## TypeScript
 
@@ -250,8 +253,7 @@ off: rules that impose one test structure (`require-top-level-describe`,
 
 ## Considered and rejected
 
-Candidates from the review for issue #7, with the reason each was not
-adopted.
+Candidates from the review for issue #7 that were not adopted, and why.
 
 | Candidate                                                                    | Reason                                                                                                                                                  |
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -266,7 +268,6 @@ adopted.
 | An ESLint rule for TODO in Vue template comments                             | None exists without a new dependency (`no-warning-comments` reads script comments only). `check-suppressions` covers template comments.                 |
 | Ruff `TD`                                                                    | Enforces the format of TODO comments; `FIX` bans them outright.                                                                                         |
 | Ruff `TID252`, `TID253`                                                      | Import style and module-level import bans; not escape hatches. Only `TID251` is selected.                                                               |
-| Ruff `ISC`                                                                   | basedpyright's `reportImplicitStringConcatenation` (in `all` mode) already covers implicit concatenation.                                               |
 | Banning `# type: ignore` in `check-suppressions`                             | It already has no effect (`enableTypeIgnoreComments = false`), so a finding under it still fails.                                                       |
 | Formatter escapes (`// prettier-ignore`, `.prettierignore`, `# fmt: off`)    | They affect formatting only, not correctness. Style rules are out of scope (§7).                                                                        |
 

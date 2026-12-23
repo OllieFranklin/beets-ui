@@ -78,6 +78,13 @@ select = [
     "TC",    # type-checking import hygiene
     "FIX",   # TODO/FIXME/XXX/HACK comments: unfinished work goes in an issue
     "TID251", # banned APIs (see banned-api below)
+    "ISC001", # implicit concatenation on one line: usually a missing comma
+    "ISC003", # + between string literals that implicit concatenation can join
+    "ISC004", # implicit concatenation unparenthesized in a list, tuple or set
+    "C901",   # cyclomatic complexity (max-complexity below)
+    "PLR0911", # too many return statements
+    "PLR0912", # too many branches
+    "PLR0915", # too many statements
 ]
 
 # Inline suppressions have no effect: `just lint` runs Ruff with --ignore-noqa,
@@ -85,7 +92,15 @@ select = [
 # file, each with a comment giving the reason.
 [tool.ruff.lint.per-file-ignores]
 # assert is the pytest idiom.
-"tests/**" = ["S101"]
+"tests/**" = [
+    "S101",
+    # A test's length and branching follow the behaviour it checks, and tests
+    # are kept small by file length instead (engineering/backend.md).
+    "C901",
+    "PLR0911",
+    "PLR0912",
+    "PLR0915",
+]
 # Runs fixed scripts in a fresh interpreter with a controlled environment, the
 # only way to show Beets' lazily read global config ignores the environment.
 # No untrusted input reaches the command.
@@ -121,6 +136,11 @@ select = [
 # defined. Test code has no reason to import it.
 "_pytest".msg = "Use pytest's public API. _pytest is private, and importing from it gets round the bans above."
 
+# Above this, split the function. Ruff's default, stated so it is not raised
+# to make a change pass (engineering/backend.md).
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
 
@@ -140,6 +160,10 @@ reportUnnecessaryTypeIgnoreComment = "error"
 # reportUnusedCallResult flags every discarded return value, including
 # idiomatic fluent calls; it is noise, not a defect class we observe.
 reportUnusedCallResult = "none"
+# reportImplicitStringConcatenation flags string literals joined by placing
+# them side by side, the idiom for a long string. Ruff's ISC001 and ISC004
+# catch the defect it was for, a missing comma, instead.
+reportImplicitStringConcatenation = "none"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
