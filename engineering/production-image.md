@@ -85,7 +85,7 @@ Consequences and limitations:
 ## Image size
 
 The image is 249 MB uncompressed and 80 MB compressed (measured 2026-12-21,
-x86-64). It was 336 MB and 105 MB before the removals below. The main
+x86-64). The main
 contributors are the virtualenv (95 MB, of which numpy and `numpy.libs` are
 52 MB), Debian `trixie-slim` (88 MB) and the standalone Python runtime
 (67 MB).
@@ -131,5 +131,5 @@ docker run --rm --entrypoint du beets-ui:size -s --si /opt/python /opt/venv /opt
 `docker image inspect` reports the compressed size only with Docker's
 containerd image store, the default in Docker Desktop. With the classic store
 it reports the uncompressed size. With the containerd store, the SIZE that
-`docker image ls` shows is the unpacked layers plus the compressed blobs
-(441 MB before these removals), so do not compare it with either figure.
+`docker image ls` shows is the unpacked layers plus the compressed blobs, so
+do not compare it with either figure.
