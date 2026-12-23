@@ -10,12 +10,20 @@ import { describe, expect, it } from "vitest";
 // The samples never exist on disk, so `just lint` doesn't see them. Type-aware
 // rules are turned off, because the TypeScript project only knows files on
 // disk; none of the rules tested here need types.
+//
+// Under CI=true, typescript-eslint infers a "single run" and builds a program
+// anyway. Rules that use types when a program exists (vue/no-ref-as-operand)
+// then crash inside TypeScript on a sample that imports a real module. So the
+// inference is turned off here, as it is outside CI.
 
 const root = resolve(import.meta.dirname, "../..");
 const eslint = new ESLint({
   cwd: root,
   flags: ["unstable_native_nodejs_ts_config"],
-  overrideConfig: tseslint.configs.disableTypeChecked,
+  overrideConfig: [
+    tseslint.configs.disableTypeChecked,
+    { languageOptions: { parserOptions: { disallowAutomaticSingleRunInference: true } } },
+  ],
 });
 
 const kitFile = "frontend/src/components/ui/Sample.vue";
