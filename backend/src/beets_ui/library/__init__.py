@@ -8,14 +8,6 @@ value read from a library is validated. See ``engineering/beets.md``.
 from beets_ui.library.beets_db import BEETS_VERSION
 from beets_ui.library.creation import create_library
 from beets_ui.library.errors import (
-    AlbumNotCurrentError,
-    CandidateNotFoundError,
-    ImportAnswerRefusedError,
-    ImportCleanupPendingError,
-    ImportFolderNotFoundError,
-    ImportRefusedError,
-    ImportRunningError,
-    InvalidImportFolderError,
     InvalidTrackError,
     LibraryBackupError,
     LibraryCreationError,
@@ -29,6 +21,16 @@ from beets_ui.library.errors import (
     LibrarySchemaMismatchError,
     LibraryUnreadableError,
     MusicDirNotEmptyError,
+)
+from beets_ui.library.import_errors import (
+    AlbumNotCurrentError,
+    CandidateNotFoundError,
+    ImportAnswerRefusedError,
+    ImportCleanupPendingError,
+    ImportFolderNotFoundError,
+    ImportRefusedError,
+    ImportRunningError,
+    InvalidImportFolderError,
     NotWaitingError,
 )
 from beets_ui.library.importer import Importer

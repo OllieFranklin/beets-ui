@@ -14,7 +14,7 @@ lazy from pathlib import Path
 from beets_ui.library.album_task import ImportTarget
 from beets_ui.library.beets_db import ScopedBeetsLibrary
 from beets_ui.library.config import load_plugins
-from beets_ui.library.errors import (
+from beets_ui.library.import_errors import (
     ImportCleanupPendingError,
     ImportRunningError,
     NotWaitingError,

@@ -10,7 +10,11 @@ from threading import Event, Lock
 lazy from collections.abc import Iterator, Sequence
 lazy from pathlib import Path
 
-from beets_ui.library.errors import AlbumNotCurrentError, CandidateNotFoundError, NotWaitingError
+from beets_ui.library.import_errors import (
+    AlbumNotCurrentError,
+    CandidateNotFoundError,
+    NotWaitingError,
+)
 from beets_ui.library.paths import relative_report
 from beets_ui.models.imports import (
     AlbumQuestion,

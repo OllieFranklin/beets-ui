@@ -18,8 +18,8 @@ from beets.importer.tasks import albums_in_dir
 from beets.library import Item, ReadError
 
 from beets_ui.library.album_task import AlbumTask, ImportTarget
-from beets_ui.library.errors import ImportFolderNotFoundError, InvalidImportFolderError
 from beets_ui.library.fields import WaveInfo
+from beets_ui.library.import_errors import ImportFolderNotFoundError, InvalidImportFolderError
 from beets_ui.models.imports import LeftOutFile, LeftOutReason
 lazy from beets_ui.library.import_run import ImportRun
 
