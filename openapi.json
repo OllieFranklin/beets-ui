@@ -668,6 +668,173 @@
         "title": "ImportedAlbum",
         "type": "object"
       },
+      "Inbox": {
+        "additionalProperties": false,
+        "description": "The inbox as an import of all of it would find it.",
+        "properties": {
+          "albums": {
+            "description": "In the order an import would ask about them.",
+            "items": {
+              "$ref": "#/components/schemas/InboxAlbum"
+            },
+            "title": "Albums",
+            "type": "array"
+          },
+          "folders": {
+            "description": "Its top folders, sorted by name.",
+            "items": {
+              "$ref": "#/components/schemas/InboxFolder"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "left_out": {
+            "description": "Files in folders with no audio that can be imported. They belong to no album.",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutFile"
+            },
+            "title": "Left Out",
+            "type": "array"
+          }
+        },
+        "required": [
+          "albums",
+          "left_out",
+          "folders"
+        ],
+        "title": "Inbox",
+        "type": "object"
+      },
+      "InboxAlbum": {
+        "additionalProperties": false,
+        "description": "An album the import would find, and ask about.",
+        "properties": {
+          "disc_count": {
+            "description": "The different disc numbers its files' tags give; 1 if none do.",
+            "title": "Disc Count",
+            "type": "integer"
+          },
+          "folders": {
+            "description": "Its folders, relative to the inbox, with forward slashes, as the import reports them. The first is where it starts: the folder of a multi-disc album's discs, or its first disc.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "formats": {
+            "description": "Its files' formats, such as FLAC and MP3, sorted.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Formats",
+            "type": "array"
+          },
+          "left_out": {
+            "description": "Files in its folders it would not import.",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutFile"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "track_count": {
+            "description": "The files it would import.",
+            "title": "Track Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "folders",
+          "track_count",
+          "formats",
+          "disc_count",
+          "left_out"
+        ],
+        "title": "InboxAlbum",
+        "type": "object"
+      },
+      "InboxFolder": {
+        "additionalProperties": false,
+        "description": "A folder of the inbox that holds an album, or files left out.",
+        "properties": {
+          "album": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The position in the inbox's albums of the album that starts here.",
+            "title": "Album"
+          },
+          "albums": {
+            "description": "The positions in the inbox's albums of the albums importing it would import, in import order. Empty if it cannot be imported.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Albums",
+            "type": "array"
+          },
+          "folders": {
+            "description": "Its folders, sorted by name.",
+            "items": {
+              "$ref": "#/components/schemas/InboxFolder"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "importable": {
+            "description": "Whether importing it (POST /api/import) imports only whole albums: at least one album lies inside it, and none lies partly outside it.",
+            "title": "Importable",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "description": "Relative to the inbox, with forward slashes.",
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "name",
+          "importable",
+          "album",
+          "albums",
+          "folders"
+        ],
+        "title": "InboxFolder",
+        "type": "object"
+      },
+      "InboxUnavailable": {
+        "description": "The inbox cannot be listed: it is not configured, or not an accessible\nfolder.\n\nMessages never include a host path; it is logged on the server.",
+        "properties": {
+          "error": {
+            "enum": [
+              "inbox_dir_not_configured",
+              "inbox_dir_not_found"
+            ],
+            "title": "Error",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ],
+        "title": "InboxUnavailable",
+        "type": "object"
+      },
       "InterruptedAlbum": {
         "additionalProperties": false,
         "description": "An album that an import left half-imported, and its cleanup.\n\nIt was removed from the library with the copies Beets reported, unless\nthe cleanup failed. Then nothing is imported until a restart cleans it up.",
@@ -1388,6 +1555,35 @@
           }
         },
         "summary": "Answer Import"
+      }
+    },
+    "/api/inbox": {
+      "get": {
+        "description": "The inbox as an import of all of it would find it: its albums in\nimport order, the files each leaves out, and its folders as a tree,\neach saying whether it can be imported. Every file is opened, as the\nimport opens it. Needs no library.",
+        "operationId": "inbox_api_inbox_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Inbox"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxUnavailable"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Inbox"
       }
     },
     "/api/library": {

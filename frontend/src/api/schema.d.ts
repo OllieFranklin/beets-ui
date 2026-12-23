@@ -70,6 +70,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inbox
+         * @description The inbox as an import of all of it would find it: its albums in
+         *     import order, the files each leaves out, and its folders as a tree,
+         *     each saying whether it can be imported. Every file is opened, as the
+         *     import opens it. Needs no library.
+         */
+        get: operations["inbox_api_inbox_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library": {
         parameters: {
             query?: never;
@@ -447,6 +470,107 @@ export interface components {
             tags: "candidate" | "own";
             /** Track Count */
             track_count: number;
+        };
+        /**
+         * Inbox
+         * @description The inbox as an import of all of it would find it.
+         */
+        Inbox: {
+            /**
+             * Albums
+             * @description In the order an import would ask about them.
+             */
+            albums: components["schemas"]["InboxAlbum"][];
+            /**
+             * Folders
+             * @description Its top folders, sorted by name.
+             */
+            folders: components["schemas"]["InboxFolder"][];
+            /**
+             * Left Out
+             * @description Files in folders with no audio that can be imported. They belong to no album.
+             */
+            left_out: components["schemas"]["LeftOutFile"][];
+        };
+        /**
+         * InboxAlbum
+         * @description An album the import would find, and ask about.
+         */
+        InboxAlbum: {
+            /**
+             * Disc Count
+             * @description The different disc numbers its files' tags give; 1 if none do.
+             */
+            disc_count: number;
+            /**
+             * Folders
+             * @description Its folders, relative to the inbox, with forward slashes, as the import reports them. The first is where it starts: the folder of a multi-disc album's discs, or its first disc.
+             */
+            folders: string[];
+            /**
+             * Formats
+             * @description Its files' formats, such as FLAC and MP3, sorted.
+             */
+            formats: string[];
+            /**
+             * Left Out
+             * @description Files in its folders it would not import.
+             */
+            left_out: components["schemas"]["LeftOutFile"][];
+            /**
+             * Track Count
+             * @description The files it would import.
+             */
+            track_count: number;
+        };
+        /**
+         * InboxFolder
+         * @description A folder of the inbox that holds an album, or files left out.
+         */
+        InboxFolder: {
+            /**
+             * Album
+             * @description The position in the inbox's albums of the album that starts here.
+             */
+            album: number | null;
+            /**
+             * Albums
+             * @description The positions in the inbox's albums of the albums importing it would import, in import order. Empty if it cannot be imported.
+             */
+            albums: number[];
+            /**
+             * Folders
+             * @description Its folders, sorted by name.
+             */
+            folders: components["schemas"]["InboxFolder"][];
+            /**
+             * Importable
+             * @description Whether importing it (POST /api/import) imports only whole albums: at least one album lies inside it, and none lies partly outside it.
+             */
+            importable: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Path
+             * @description Relative to the inbox, with forward slashes.
+             */
+            path: string;
+        };
+        /**
+         * InboxUnavailable
+         * @description The inbox cannot be listed: it is not configured, or not an accessible
+         *     folder.
+         *
+         *     Messages never include a host path; it is logged on the server.
+         */
+        InboxUnavailable: {
+            /**
+             * Error
+             * @enum {string}
+             */
+            error: "inbox_dir_not_configured" | "inbox_dir_not_found";
+            /** Message */
+            message: string;
         };
         /**
          * InterruptedAlbum
@@ -896,6 +1020,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inbox_api_inbox_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inbox"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxUnavailable"];
                 };
             };
         };

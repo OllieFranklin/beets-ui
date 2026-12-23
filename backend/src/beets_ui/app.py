@@ -8,7 +8,7 @@ lazy from pathlib import Path
 
 from fastapi import FastAPI
 
-from beets_ui.api import health, imports, library, tracks
+from beets_ui.api import health, imports, inbox, library, tracks
 from beets_ui.api.context import AppContext
 from beets_ui.api.errors import add_error_handlers
 from beets_ui.api.frontend import FrontendFiles
@@ -54,6 +54,7 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
     add_error_handlers(app)
     app.include_router(health.router(APP_VERSION))
     app.include_router(tracks.router(context))
+    app.include_router(inbox.router(context))
     app.include_router(imports.router(context))
     app.include_router(library.router(context))
     if static_dir is not None:

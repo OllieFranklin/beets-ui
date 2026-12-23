@@ -32,6 +32,8 @@ AreaUnavailableReason = Literal[
     "library_not_writable",
 ]
 
+InboxUnavailableReason = Literal["inbox_dir_not_configured", "inbox_dir_not_found"]
+
 ImportRefusal = Literal["invalid_folder", "folder_not_found", "import_running", "cleanup_pending"]
 
 CreationUnavailableReason = Literal[
@@ -79,6 +81,17 @@ class ImportUnavailable(BaseModel):
     """
 
     error: UnavailableReason | AreaUnavailableReason
+    message: str
+
+
+class InboxUnavailable(BaseModel):
+    """The inbox cannot be listed: it is not configured, or not an accessible
+    folder.
+
+    Messages never include a host path; it is logged on the server.
+    """
+
+    error: InboxUnavailableReason
     message: str
 
 
