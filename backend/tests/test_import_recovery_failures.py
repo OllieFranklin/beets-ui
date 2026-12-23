@@ -80,9 +80,11 @@ def test_a_failed_cleanup_keeps_the_record_and_refuses_imports_until_a_restart_s
     assert refused.status_code == 409
     assert refused.json() == {
         "error": "cleanup_pending",
-        "message": "An album an earlier import left half-imported could not be cleaned up, "
-        + "so it would be found as a duplicate. GET /api/import says why. Restart beets-ui "
-        + "to try again.",
+        "message": (
+            "An album an earlier import left half-imported could not be cleaned up, "
+            "so it would be found as a duplicate. GET /api/import says why. Restart beets-ui "
+            "to try again."
+        ),
     }
     assert record_kept
     assert len(backups) == 1
@@ -192,8 +194,8 @@ def test_an_unreadable_record_is_moved_aside_so_imports_go_on(areas: Areas) -> N
     assert aside.read_bytes() == b'{"folders": ["Nina'
     assert failed.message == (
         "the record of the album could not be read, so the album was not cleaned up and "
-        + f"may still be in the library. The record was moved to {aside.name} in the config "
-        + "directory."
+        f"may still be in the library. The record was moved to {aside.name} in the config "
+        "directory."
     )
     assert status.status == "finished"
 

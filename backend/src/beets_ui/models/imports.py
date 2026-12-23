@@ -33,8 +33,10 @@ class LeftOutFile(StrictModel):
     """
 
     path: str = Field(
-        description="Relative to the inbox, with forward slashes. Bytes of a name that "
-        + "is not valid UTF-8 are escaped, as in caf\\xe9.jpg."
+        description=(
+            "Relative to the inbox, with forward slashes. Bytes of a name that "
+            "is not valid UTF-8 are escaped, as in caf\\xe9.jpg."
+        )
     )
     reason: LeftOutReason
 
@@ -100,8 +102,10 @@ class Candidate(StrictModel):
     match: float = Field(
         ge=0,
         le=100,
-        description="How well the album's files match the release, as a percentage, "
-        + "rounded to one decimal place, as beet shows it.",
+        description=(
+            "How well the album's files match the release, as a percentage, "
+            "rounded to one decimal place, as beet shows it."
+        ),
     )
     data_source: str | None = Field(description="The metadata source, such as MusicBrainz.")
 
@@ -110,15 +114,19 @@ class AlbumQuestion(StrictModel):
     """An album waiting for an answer: ``POST /api/import/answer``."""
 
     album: int = Field(
-        description="The album's number, from 1, counted across every import since the app "
-        + "started. An answer names it, so an answer meant for another import's album is "
-        + "refused."
+        description=(
+            "The album's number, from 1, counted across every import since the app "
+            "started. An answer names it, so an answer meant for another import's album is "
+            "refused."
+        )
     )
     folders: list[str] = Field(description="Relative to the inbox, with forward slashes.")
     candidates: list[Candidate] = Field(description="Best first. An answer names one by index.")
     lookup_error: str | None = Field(
-        description="Why looking the album up failed, such as ConnectionError, or null. "
-        + "Its candidates are then empty; trying again later may find some."
+        description=(
+            "Why looking the album up failed, such as ConnectionError, or null. "
+            "Its candidates are then empty; trying again later may find some."
+        )
     )
 
 
@@ -130,16 +138,20 @@ class InterruptedAlbum(StrictModel):
     """
 
     folders: list[str] = Field(
-        description="Its folders in the inbox, relative to it, with forward slashes: "
-        + "import them again. Empty if the record of the album could not be read."
+        description=(
+            "Its folders in the inbox, relative to it, with forward slashes: "
+            "import them again. Empty if the record of the album could not be read."
+        )
     )
     album_artist: str | None = Field(description="Null if Beets had not added it yet.")
     album: str | None = Field(description="Null if Beets had not added it yet.")
     cleanup: Literal["done", "failed"]
     message: str | None = Field(description="Why the cleanup failed. Null when it is done.")
     leftover_folders: list[str] = Field(
-        description="Folders in the music area, relative to it, with forward slashes, that "
-        + "may hold a copy cut off half-way. They were left as they are."
+        description=(
+            "Folders in the music area, relative to it, with forward slashes, that "
+            "may hold a copy cut off half-way. They were left as they are."
+        )
     )
 
 
@@ -183,8 +195,10 @@ class ImportFailed(_ImportFields):
     status: Literal["failed"]
     message: str
     interrupted: InterruptedAlbum | None = Field(
-        description="The album being saved when it stopped, which was left half-imported "
-        + "and cleaned up. Null if no album was being saved."
+        description=(
+            "The album being saved when it stopped, which was left half-imported "
+            "and cleaned up. Null if no album was being saved."
+        )
     )
 
 
@@ -248,6 +262,8 @@ class ImportRequest(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, extra="forbid")
 
     folder: str = Field(
-        description="The folder to import, relative to the inbox. Every album Beets finds "
-        + "in it, and in the folders below it, is imported."
+        description=(
+            "The folder to import, relative to the inbox. Every album Beets finds "
+            "in it, and in the folders below it, is imported."
+        )
     )

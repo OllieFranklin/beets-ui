@@ -85,8 +85,10 @@ def test_a_folder_that_links_out_of_the_inbox_is_refused(areas: Areas, tmp_path:
         400,
         {
             "error": "invalid_folder",
-            "message": "The folder must be inside the inbox, given relative to it: "
-            + "it resolves to a folder outside the inbox.",
+            "message": (
+                "The folder must be inside the inbox, given relative to it: "
+                "it resolves to a folder outside the inbox."
+            ),
         },
     )
 
@@ -178,8 +180,10 @@ def test_a_library_beets_would_change_is_refused(areas: Areas) -> None:
         503,
         {
             "error": "library_schema_mismatch",
-            "message": "The library cannot be opened without Beets changing it: "
-            + "missing column items/comments",
+            "message": (
+                "The library cannot be opened without Beets changing it: "
+                "missing column items/comments"
+            ),
         },
     )
 
@@ -227,8 +231,7 @@ def test_a_music_dir_that_cannot_be_written_is_refused(areas: Areas) -> None:
 
 _LIBRARY_NOT_WRITABLE = {
     "error": "library_not_writable",
-    "message": "The library database, or the config directory that holds it, cannot be "
-    + "written to.",
+    "message": "The library database, or the config directory that holds it, cannot be written to.",
 }
 
 

@@ -76,8 +76,10 @@ class LibraryMigrationUnsupportedError(LibraryError):
     def __init__(self, path: Path, reasons: Sequence[str]) -> None:
         super().__init__(
             path,
-            "The library needs a migration that beets-ui cannot run yet, so it was not "
-            + f"changed: {'; '.join(reasons)}",
+            (
+                "The library needs a migration that beets-ui cannot run yet, so it was not "
+                f"changed: {'; '.join(reasons)}"
+            ),
         )
 
 
@@ -93,8 +95,10 @@ class LibraryBackupError(LibraryError):
     def __init__(self, path: Path, reason: str) -> None:
         super().__init__(
             path,
-            "The library needs migrating but could not be backed up, so it was not "
-            + f"changed: {reason}",
+            (
+                "The library needs migrating but could not be backed up, so it was not "
+                f"changed: {reason}"
+            ),
         )
 
 
@@ -110,8 +114,10 @@ class LibraryMigrationError(LibraryError):
     def __init__(self, path: Path, backup: Path, reason: str) -> None:
         super().__init__(
             path,
-            f"Migrating the library failed: {reason}. The backup taken before "
-            + f"migrating is in the config directory: {backup.name}",
+            (
+                f"Migrating the library failed: {reason}. The backup taken before "
+                f"migrating is in the config directory: {backup.name}"
+            ),
         )
 
 
@@ -238,11 +244,12 @@ class ImportCleanupPendingError(ImportRefusedError):
     code = "cleanup_pending"
 
     def __init__(self) -> None:
-        super().__init__(
+        message = (
             "An album an earlier import left half-imported could not be cleaned up, "
-            + "so it would be found as a duplicate. GET /api/import says why. Restart "
-            + "beets-ui to try again."
+            "so it would be found as a duplicate. GET /api/import says why. Restart "
+            "beets-ui to try again."
         )
+        super().__init__(message)
 
 
 @final

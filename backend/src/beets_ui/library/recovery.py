@@ -98,19 +98,25 @@ def _set_aside(record: Path) -> InterruptedAlbum:
         logger.exception("The unreadable record %s could not be moved aside", record)
         return _failed(
             None,
-            f"the record of the album, {record.name} in the config directory, could not be "
-            + "read or moved aside. Imports are refused until it is deleted.",
+            (
+                f"the record of the album, {record.name} in the config directory, could not be "
+                "read or moved aside. Imports are refused until it is deleted."
+            ),
         )
     logger.error(
-        "The unreadable record of an album being saved was moved to %s. The album it named "
-        + "was not cleaned up, and may still be in the library, half-imported.",
+        (
+            "The unreadable record of an album being saved was moved to %s. The album it named "
+            "was not cleaned up, and may still be in the library, half-imported."
+        ),
         aside,
     )
     return _failed(
         None,
-        "the record of the album could not be read, so the album was not cleaned up and "
-        + f"may still be in the library. The record was moved to {aside.name} in the config "
-        + "directory.",
+        (
+            "the record of the album could not be read, so the album was not cleaned up and "
+            f"may still be in the library. The record was moved to {aside.name} in the config "
+            "directory."
+        ),
     )
 
 
@@ -148,10 +154,12 @@ def _clean_up(
     record.unlink()
     new_record_path(record).unlink(missing_ok=True)
     logger.warning(
-        "Cleaned up the album %s - %s (library album %s), left half-imported from %s: "
-        + "removed it from the library and deleted %s files (%s). Import it again from the "
-        + "inbox. Folders that may hold a copy cut off half-way: %s. The library was backed "
-        + "up first to %s",
+        (
+            "Cleaned up the album %s - %s (library album %s), left half-imported from %s: "
+            "removed it from the library and deleted %s files (%s). Import it again from the "
+            "inbox. Folders that may hold a copy cut off half-way: %s. The library was backed "
+            "up first to %s"
+        ),
         saved.album_artist,
         saved.album,
         saved.album_id,

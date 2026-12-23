@@ -114,9 +114,11 @@ def _warnings(changes: list[str]) -> tuple[str, ...]:
     if not genre_tables:
         return ()
     return (
-        f"Beets' {_GENRE_MIGRATION} migration split genres only on its default "
-        + "separators ('; ', ', ' and ' / '), not on a custom lastgenre separator "
-        + "from a beet config. If one was set, restore the backup to undo it.",
+        (
+            f"Beets' {_GENRE_MIGRATION} migration split genres only on its default "
+            "separators ('; ', ', ' and ' / '), not on a custom lastgenre separator "
+            "from a beet config. If one was set, restore the backup to undo it."
+        ),
     )
 
 
@@ -149,11 +151,12 @@ def _unsupported(path: Path, changes: list[str]) -> list[str]:
                     continue
                 values = _PathValues.validate_python(cursor.execute(query).fetchall())
                 if any(value and Path(os.fsdecode(value)).is_absolute() for (value,) in values):
-                    reasons.append(
+                    reason = (
                         f"{table}/{column} holds absolute paths, which Beets' "
-                        + f"{RELATIVE_PATH_MIGRATION} migration needs the music folder "
-                        + "to convert"
+                        f"{RELATIVE_PATH_MIGRATION} migration needs the music folder "
+                        "to convert"
                     )
+                    reasons.append(reason)
     except sqlite3.Error as error:
         raise LibraryUnreadableError(path, str(error)) from error
     except ValidationError as error:

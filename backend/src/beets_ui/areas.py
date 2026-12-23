@@ -91,8 +91,7 @@ def import_areas(locations: Locations) -> ImportAreas:
     if not _is_writable_dir(library.parent) or not _is_writable_file(library):
         raise AreaUnavailableError(
             "library_not_writable",
-            "The library database, or the config directory that holds it, cannot be "
-            + "written to.",
+            "The library database, or the config directory that holds it, cannot be written to.",
             library,
         )
     return ImportAreas(library=library, music_dir=music_dir, inbox_dir=inbox_dir)
