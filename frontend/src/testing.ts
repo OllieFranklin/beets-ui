@@ -1,6 +1,7 @@
 import { VueQueryPlugin } from "@tanstack/vue-query";
 import { mount } from "@vue/test-utils";
 import type { Component } from "vue";
+import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import { type Mock, vi } from "vitest";
 
 import { createQueryClient } from "./queries/client";
@@ -16,6 +17,19 @@ export function mountWithQueries(component: Component, queryClient = createQuery
   return mount(component, {
     global: { plugins: [[VueQueryPlugin, { queryClient }]] },
   });
+}
+
+/**
+ * A router for components with links, at `path`. Every path shows nothing:
+ * tests mount the page they test themselves.
+ */
+export async function routerAt(path: string): Promise<Router> {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: "/:path(.*)*", component: { render: () => null } }],
+  });
+  await router.push(path);
+  return router;
 }
 
 /**

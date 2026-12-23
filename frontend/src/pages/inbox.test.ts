@@ -1,0 +1,312 @@
+import {
+  enableAutoUnmount,
+  flushPromises,
+  type DOMWrapper,
+  type VueWrapper,
+} from "@vue/test-utils";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { Inbox } from "../queries/inbox";
+import { failToConnect, json, mountWithQueries, neverRespond, respondTo } from "../testing";
+import InboxPage from "./inbox.vue";
+
+enableAutoUnmount(afterEach);
+
+const PASTEL = "Nina Simone - Pastel Blues";
+const WHITE = "The Beatles - The Beatles";
+
+// The seeded inbox, shortened: an album with cover art, a multi-disc album
+// whose discs are folders, and a folder of scans that is no album.
+const seeded: Inbox = {
+  albums: [
+    {
+      folders: [PASTEL],
+      track_count: 2,
+      formats: ["FLAC", "MP3"],
+      disc_count: 1,
+      left_out: [{ path: `${PASTEL}/cover.jpg`, reason: "not_audio" }],
+    },
+    {
+      folders: [WHITE, `${WHITE}/CD1`, `${WHITE}/CD2`],
+      track_count: 3,
+      formats: ["FLAC", "MP3"],
+      disc_count: 2,
+      left_out: [],
+    },
+  ],
+  left_out: [{ path: "Scans/front.jpg", reason: "not_audio" }],
+  folders: [
+    { path: PASTEL, name: PASTEL, importable: true, album: 0, albums: [0], folders: [] },
+    {
+      path: "Scans",
+      name: "Scans",
+      importable: false,
+      album: null,
+      albums: [],
+      folders: [],
+    },
+    {
+      path: WHITE,
+      name: WHITE,
+      importable: true,
+      album: 1,
+      albums: [1],
+      folders: ["CD1", "CD2"].map((disc) => ({
+        path: `${WHITE}/${disc}`,
+        name: disc,
+        importable: false,
+        album: null,
+        albums: [],
+        folders: [],
+      })),
+    },
+  ],
+};
+
+/** The seeded inbox, with one folder above both albums, which imports them. */
+const withParent: Inbox = {
+  ...seeded,
+  folders: [
+    {
+      path: "Downloads",
+      name: "Downloads",
+      importable: true,
+      album: null,
+      albums: [0, 1],
+      folders: seeded.folders,
+    },
+  ],
+};
+
+type Requests = { body: unknown; path: string }[];
+
+/** Answers GET /api/inbox with `inbox`, and POST /api/import with `started`. */
+function serve(inbox: () => Response, started: () => Response = json({})): Requests {
+  const requests: Requests = [];
+  respondTo(async (request) => {
+    const { pathname } = new URL(request.url);
+    if (request.method === "GET" && pathname === "/api/inbox") {
+      return inbox();
+    }
+    if (request.method === "POST" && pathname === "/api/import") {
+      requests.push({ path: pathname, body: await request.json() });
+      return started();
+    }
+    throw new Error(`Unexpected request: ${request.method} ${pathname}`);
+  });
+  return requests;
+}
+
+async function show(inbox: Inbox, started?: () => Response): Promise<VueWrapper> {
+  serve(json(inbox), started);
+  const wrapper = mountWithQueries(InboxPage);
+  await flushPromises();
+  return wrapper;
+}
+
+function item(wrapper: VueWrapper, name: string): DOMWrapper<Element> {
+  const found = wrapper
+    .findAll("[role=treeitem]")
+    .find((treeItem) => treeItem.find("p").text() === name);
+  if (found === undefined) {
+    throw new Error(`No tree item ${name}`);
+  }
+  return found;
+}
+
+async function choose(wrapper: VueWrapper, name: string): Promise<void> {
+  await item(wrapper, name).trigger("click");
+  await flushPromises();
+}
+
+function importButton(wrapper: VueWrapper) {
+  return wrapper.get("button");
+}
+
+/** The text of the section that lists what would be imported. */
+function toImport(wrapper: VueWrapper): string {
+  const heading = wrapper.findAll("h2").find((h2) => h2.text() === "To import");
+  if (heading?.element.parentElement == null) {
+    throw new Error("No To import section");
+  }
+  return heading.element.parentElement.textContent;
+}
+
+describe("the inbox page", () => {
+  it("says it is loading until the server responds", () => {
+    neverRespond();
+
+    const wrapper = mountWithQueries(InboxPage);
+
+    expect(wrapper.get("[role=status]").text()).toBe("Loading the inbox…");
+  });
+
+  it("says when the inbox is empty", async () => {
+    const wrapper = await show({ albums: [], left_out: [], folders: [] });
+
+    expect(wrapper.text()).toContain("The inbox is empty.");
+    expect(wrapper.find("[role=tree]").exists()).toBe(false);
+  });
+
+  it("shows why the inbox couldn't be listed", async () => {
+    serve(
+      json(
+        {
+          error: "inbox_dir_not_found",
+          message: "The inbox directory does not exist or is not an accessible directory.",
+        },
+        503,
+      ),
+    );
+
+    const wrapper = mountWithQueries(InboxPage);
+    await flushPromises();
+
+    expect(wrapper.get("[role=alert]").text()).toBe(
+      "beets-ui can't open its inbox folder. Check that the folder holding the music to import is mounted as /inbox, and that beets-ui's user can read it.",
+    );
+    expect(wrapper.find("[role=tree]").exists()).toBe(false);
+  });
+
+  it("says when the server can't be reached", async () => {
+    failToConnect();
+
+    const wrapper = mountWithQueries(InboxPage);
+    await flushPromises();
+
+    expect(wrapper.get("[role=alert]").text()).toContain("Couldn't reach the server.");
+  });
+
+  it("shows the folders as a tree, with each album's tracks, formats, discs and files left out", async () => {
+    const wrapper = await show(seeded);
+
+    expect(wrapper.get("[role=tree]").attributes("aria-label")).toBe("Inbox folders");
+    expect(wrapper.findAll("[role=treeitem]").map((treeItem) => treeItem.text())).toEqual([
+      `${PASTEL}Album · 2 tracks · FLAC, MP3 · 1 disc · 1 file left out`,
+      "ScansCan't be imported on its own",
+      `▾${WHITE}Album · 3 tracks · FLAC, MP3 · 2 discs`,
+      "CD1Can't be imported on its own",
+      "CD2Can't be imported on its own",
+    ]);
+    expect(item(wrapper, "CD1").attributes("aria-level")).toBe("2");
+  });
+
+  it("lists files in no album, collapsed", async () => {
+    const wrapper = await show(seeded);
+
+    const files = wrapper.get("details");
+    expect(files.get("summary").text()).toBe("1 file in no album");
+    expect(files.attributes("open")).toBeUndefined();
+    expect(files.text()).toContain("Scans/front.jpg: not audio");
+  });
+
+  it("shows the albums a chosen folder would import, and its files left out, collapsed", async () => {
+    const wrapper = await show(seeded);
+
+    await choose(wrapper, PASTEL);
+
+    expect(item(wrapper, PASTEL).attributes("aria-selected")).toBe("true");
+    expect(toImport(wrapper)).toContain(`${PASTEL}: 1 album, 2 tracks, asked about in this order:`);
+    const leftOut = wrapper
+      .findAll("details")
+      .find((details) => details.text().includes("left out"));
+    expect(leftOut?.get("summary").text()).toBe("1 file left out");
+    expect(leftOut?.attributes("open")).toBeUndefined();
+    expect(leftOut?.text()).toContain(`${PASTEL}/cover.jpg: not audio`);
+    expect(importButton(wrapper).attributes("disabled")).toBeUndefined();
+  });
+
+  it("lists a parent folder's albums in import order, with their total tracks", async () => {
+    const wrapper = await show(withParent);
+
+    await choose(wrapper, "Downloads");
+
+    const text = toImport(wrapper);
+    expect(text).toContain("Downloads: 2 albums, 5 tracks, asked about in this order:");
+    expect(text.indexOf(PASTEL)).toBeLessThan(text.indexOf(WHITE));
+  });
+
+  it("chooses a folder with the keyboard", async () => {
+    const wrapper = await show(seeded);
+
+    await item(wrapper, WHITE).trigger("keydown", { key: "Enter" });
+    await flushPromises();
+
+    expect(item(wrapper, WHITE).attributes("aria-selected")).toBe("true");
+    expect(toImport(wrapper)).toContain(`${WHITE}: 1 album, 3 tracks`);
+  });
+
+  it("doesn't choose a folder that can't be imported", async () => {
+    const wrapper = await show(seeded);
+
+    await choose(wrapper, "CD1");
+
+    expect(item(wrapper, "CD1").attributes("aria-selected")).toBe("false");
+    expect(toImport(wrapper)).toContain("Choose a folder above.");
+    expect(importButton(wrapper).attributes("disabled")).toBeDefined();
+  });
+
+  it("keeps the folder chosen when one that can't be imported is clicked", async () => {
+    const wrapper = await show(seeded);
+    await choose(wrapper, PASTEL);
+
+    await choose(wrapper, "Scans");
+
+    expect(item(wrapper, PASTEL).attributes("aria-selected")).toBe("true");
+    expect(toImport(wrapper)).toContain(`${PASTEL}: 1 album`);
+  });
+
+  it("starts importing the chosen folder, and says it has started", async () => {
+    const requests = serve(
+      json(seeded),
+      json({ status: "running", folder: WHITE, albums: [], left_out: [] }, 202),
+    );
+    const wrapper = mountWithQueries(InboxPage);
+    await flushPromises();
+    await choose(wrapper, WHITE);
+
+    await importButton(wrapper).trigger("click");
+    await flushPromises();
+
+    expect(requests).toEqual([{ path: "/api/import", body: { folder: WHITE } }]);
+    expect(wrapper.get("[role=status]").text()).toBe(`The import of ${WHITE} has started.`);
+  });
+
+  it("can't start a second import while the first is starting", async () => {
+    let imports = 0;
+    respondTo((request) => {
+      if (new URL(request.url).pathname === "/api/inbox") {
+        return Promise.resolve(json(seeded)());
+      }
+      imports += 1;
+      return new Promise<never>(() => undefined);
+    });
+    const wrapper = mountWithQueries(InboxPage);
+    await flushPromises();
+    await choose(wrapper, PASTEL);
+
+    await importButton(wrapper).trigger("click");
+    await importButton(wrapper).trigger("click");
+    await flushPromises();
+
+    expect(imports).toBe(1);
+    expect(importButton(wrapper).text()).toBe("Starting the import…");
+    expect(importButton(wrapper).attributes("disabled")).toBeDefined();
+  });
+
+  it("shows why an import was refused", async () => {
+    const wrapper = await show(
+      seeded,
+      json({ error: "import_running", message: "An import is already running." }, 409),
+    );
+    await choose(wrapper, PASTEL);
+
+    await importButton(wrapper).trigger("click");
+    await flushPromises();
+
+    expect(wrapper.get("[role=alert]").text()).toBe(
+      "Another import is running. Finish or stop it before starting a new one.",
+    );
+    expect(importButton(wrapper).attributes("disabled")).toBeUndefined();
+  });
+});

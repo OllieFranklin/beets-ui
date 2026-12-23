@@ -251,6 +251,12 @@ describe("outside the kit", () => {
     ["a raw main", `<main>Hi</main>`, "vue/no-restricted-html-elements"],
     ["a raw header", `<header>Hi</header>`, "vue/no-restricted-html-elements"],
     ["a raw button", `<button type="button">Hi</button>`, "vue/no-restricted-html-elements"],
+    ["a raw link", `<a href="/inbox">Hi</a>`, "vue/no-restricted-html-elements"],
+    [
+      "a raw details",
+      `<details><summary>Hi</summary>There</details>`,
+      "vue/no-restricted-html-elements",
+    ],
     ["a raw table", `<table><tr><td>Hi</td></tr></table>`, "vue/no-restricted-html-elements"],
     ["a raw td", `<td>Hi</td>`, "vue/no-restricted-html-elements"],
     [
@@ -348,6 +354,34 @@ describe("the kit's Table", () => {
   });
 });
 
+// Reka UI's parts and the router's link are wrapped by the kit, which gives
+// them the kit's styling; nothing else imports them.
+describe("parts only the kit uses", () => {
+  it.each([
+    ["Reka UI", `import { TreeRoot } from "reka-ui";\nexport const t = TreeRoot;`],
+    ["the router's link", `import { RouterLink } from "vue-router";\nexport const l = RouterLink;`],
+  ])("reports %s outside the kit", async (_case, source) => {
+    expect(await ruleIds("frontend/src/components/sample.ts", source)).toContain(
+      "no-restricted-imports",
+    );
+    expect(await ruleIds(pageFile, component("<div />", source))).toContain(
+      "no-restricted-imports",
+    );
+  });
+
+  it("accepts them in the kit", async () => {
+    const source = `import { TreeRoot } from "reka-ui";\nimport { RouterLink } from "vue-router";\nexport const parts = [TreeRoot, RouterLink];`;
+
+    expect(await ruleIds("frontend/src/components/ui/sample.ts", source)).toEqual([]);
+  });
+
+  it("accepts the rest of the router outside the kit", async () => {
+    const source = `import { useRoute } from "vue-router";\nexport const route = useRoute;`;
+
+    expect(await ruleIds("frontend/src/components/sample.ts", source)).toEqual([]);
+  });
+});
+
 // Components never call the API. Only the composables in src/queries/ do, and
 // the client in src/api/ that they use.
 describe("calling the API", () => {
@@ -381,6 +415,12 @@ describe("calling the API", () => {
     const source = `${clientImport}\nexport const raw = () => fetch("/api/health");`;
 
     expect(await ruleIds(queryFile, source)).toEqual([]);
+  });
+
+  it("still bans the API client outside the kit, where Reka UI is banned too", async () => {
+    expect(await ruleIds(pageFile, component("<div />", clientImport))).toContain(
+      "no-restricted-imports",
+    );
   });
 
   it("still bans render functions outside src/queries/", async () => {

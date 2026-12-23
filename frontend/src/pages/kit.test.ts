@@ -2,6 +2,7 @@ import { mount } from "@vue/test-utils";
 import type { Component } from "vue";
 import { beforeEach, expect, it, vi } from "vitest";
 
+import { routerAt } from "../testing";
 import KitPage from "./kit.vue";
 
 // Every file in components/ui/, so a new kit component is checked too.
@@ -16,8 +17,8 @@ beforeEach(() => {
   vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
 });
 
-it("shows every kit component", () => {
-  const page = mount(KitPage);
+it("shows every kit component", async () => {
+  const page = mount(KitPage, { global: { plugins: [await routerAt("/kit")] } });
 
   const missing = Object.entries(kit)
     .filter(([, component]) => !page.findComponent(component).exists())

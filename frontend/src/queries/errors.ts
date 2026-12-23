@@ -10,10 +10,19 @@ type InvalidLibraryData = components["schemas"]["InvalidLibraryData"];
 type LibraryCreationUnavailable = components["schemas"]["LibraryCreationUnavailable"];
 type LibraryCreationRefused = components["schemas"]["LibraryCreationRefused"];
 type LibraryCreationFailed = components["schemas"]["LibraryCreationFailed"];
+type InboxUnavailable = components["schemas"]["InboxUnavailable"];
+type ImportUnavailable = components["schemas"]["ImportUnavailable"];
+type ImportRefused = components["schemas"]["ImportRefused"];
 
 /** A documented error body with only a code and a message. */
 type MessageBody =
-  LibraryUnavailable | LibraryCreationUnavailable | LibraryCreationRefused | LibraryCreationFailed;
+  | LibraryUnavailable
+  | LibraryCreationUnavailable
+  | LibraryCreationRefused
+  | LibraryCreationFailed
+  | InboxUnavailable
+  | ImportUnavailable
+  | ImportRefused;
 
 /** An error body the API documents, told apart by its `error` code. */
 export type ErrorBody = MessageBody | InvalidLibraryData;
@@ -55,7 +64,10 @@ const messageBodyCodes = {
   music_dir_not_configured: true,
   music_dir_not_found: true,
   music_dir_not_writable: true,
+  inbox_dir_not_configured: true,
+  inbox_dir_not_found: true,
   library_not_found: true,
+  library_not_writable: true,
   library_exists: true,
   music_dir_not_empty: true,
   library_creation_failed: true,
@@ -65,6 +77,10 @@ const messageBodyCodes = {
   library_backup_failed: true,
   library_migration_failed: true,
   library_unreadable: true,
+  invalid_folder: true,
+  folder_not_found: true,
+  import_running: true,
+  cleanup_pending: true,
 } satisfies Record<MessageBody["error"], true>;
 
 function isMessageBodyCode(code: string): code is MessageBody["error"] {
@@ -153,6 +169,23 @@ function bodyMessage(body: ErrorBody): string {
       return "beets-ui can't open its music folder. Check that the folder holding your music is mounted as /music, and that beets-ui's user can read it.";
     case "music_dir_not_writable":
       return "beets-ui can't write to its music folder, which imports copy files into. Check that beets-ui's user (PUID and PGID) can write to the folder mounted as /music.";
+    case "inbox_dir_not_configured":
+      return "beets-ui has no inbox folder set. Set BEETS_UI_INBOX_DIR to the folder that holds the music to import, and restart beets-ui.";
+    case "inbox_dir_not_found":
+      return "beets-ui can't open its inbox folder. Check that the folder holding the music to import is mounted as /inbox, and that beets-ui's user can read it.";
+    case "library_not_writable":
+      return "beets-ui can't write to the library, which imports add albums to. Check that beets-ui's user (PUID and PGID) can write to library.db and to the folder mounted as /config.";
+    case "invalid_folder":
+      return withDetails("beets-ui won't import that folder.", body.message);
+    case "folder_not_found":
+      return "That folder is no longer in the inbox. Reload the page to see what is there now.";
+    case "import_running":
+      return "Another import is running. Finish or stop it before starting a new one.";
+    case "cleanup_pending":
+      return withDetails(
+        "An album an earlier import left half-imported hasn't been cleaned up yet, so beets-ui won't start another import. Restarting beets-ui tries the cleanup again.",
+        body.message,
+      );
     case "library_not_found":
       return "There is no library in the config folder. Check that the folder holding your library.db is mounted as /config.";
     case "library_exists":

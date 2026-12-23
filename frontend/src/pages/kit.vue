@@ -1,8 +1,12 @@
 <script setup lang="ts">
+import { ref } from "vue";
+
 import Alert from "../components/ui/Alert.vue";
 import Button from "../components/ui/Button.vue";
 import Cluster from "../components/ui/Cluster.vue";
+import Disclosure from "../components/ui/Disclosure.vue";
 import Heading from "../components/ui/Heading.vue";
+import Link from "../components/ui/Link.vue";
 import Page from "../components/ui/Page.vue";
 import SiteHeader from "../components/ui/SiteHeader.vue";
 import Stack from "../components/ui/Stack.vue";
@@ -10,6 +14,7 @@ import Table from "../components/ui/Table.vue";
 import type { Column } from "../components/ui/table";
 import Text from "../components/ui/Text.vue";
 import TokenSample from "../components/ui/TokenSample.vue";
+import Tree from "../components/ui/Tree.vue";
 import { colors, radii, spaces, textSizes, weights } from "../components/ui/tokens";
 
 // Every kit component in every variant, and every token. Not linked from the
@@ -23,6 +28,23 @@ const sampleColumns: Column<SampleRow>[] = [
   { label: "Note", value: (row) => row.note },
   { label: "Count", value: (row) => row.count, numeric: true },
 ];
+
+type SampleFolder = { name: string; choosable: boolean; folders: SampleFolder[] };
+
+const sampleFolders: SampleFolder[] = [
+  {
+    name: "A folder that can be chosen",
+    choosable: true,
+    folders: [
+      { name: "One that can't", choosable: false, folders: [] },
+      { name: "Another that can't", choosable: false, folders: [] },
+    ],
+  },
+  { name: "Another that can be chosen", choosable: true, folders: [] },
+];
+
+// The first folder starts chosen, so the page shows how a chosen item looks.
+const chosenFolder = ref<SampleFolder | undefined>(sampleFolders[0]);
 
 const sampleRows: SampleRow[] = [
   { id: 1, name: "A short value", note: "Text", count: "4:44" },
@@ -98,8 +120,45 @@ const sampleRows: SampleRow[] = [
       <Stack>
         <Heading :level="2">Site header</Heading>
         <SiteHeader name="beets-ui">
-          <Text size="sm" tone="muted">What every page shows beside the name</Text>
+          <template #links>
+            <Link to="/kit">This page</Link>
+            <Link to="/">Another page</Link>
+          </template>
+          <Text size="sm" tone="muted">What every page shows beside the links</Text>
         </SiteHeader>
+      </Stack>
+
+      <Stack>
+        <Heading :level="2">Links</Heading>
+        <Cluster gap="md">
+          <Link to="/kit">A link to the page being shown</Link>
+          <Link to="/">A link to another page</Link>
+        </Cluster>
+      </Stack>
+
+      <Stack>
+        <Heading :level="2">Disclosure</Heading>
+        <Disclosure summary="Closed: its content is hidden until opened">
+          <Text>Content</Text>
+        </Disclosure>
+      </Stack>
+
+      <Stack>
+        <Heading :level="2">Tree</Heading>
+        <Text tone="muted">
+          One item can be chosen; items that can't be chosen can still be opened and closed.
+        </Text>
+        <Tree
+          v-slot="{ item, choosable }"
+          v-model:chosen="chosenFolder"
+          label="Sample tree"
+          :items="sampleFolders"
+          :item-key="(folder) => folder.name"
+          :children="(folder) => folder.folders"
+          :choosable="(folder) => folder.choosable"
+        >
+          <Text :tone="choosable ? 'default' : 'muted'">{{ item.name }}</Text>
+        </Tree>
       </Stack>
 
       <Stack>
