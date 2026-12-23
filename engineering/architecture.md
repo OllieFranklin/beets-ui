@@ -19,8 +19,10 @@ defects mechanically and stay small.
   Ruff formats and lints, basedpyright type-checks in `all` mode, and tests
   use pytest with Hypothesis.
 - **Frontend:** Vue 3 (Composition API, `<script setup>`) with TypeScript and
-  Vite, Vue Router with typed file-based routes, and Tailwind CSS with a
-  closed set of design tokens ([frontend.md](frontend.md)). pnpm manages
+  Vite, Vue Router with typed file-based routes, Tailwind CSS with a closed
+  set of design tokens, TanStack Query for everything that comes from the
+  API ([server-state.md](server-state.md)), and TanStack Virtual for long
+  lists ([frontend.md](frontend.md)). pnpm manages
   dependencies. ESLint (typescript-eslint
   `strictTypeChecked` plus eslint-plugin-vue) lints, vue-tsc type-checks,
   Prettier formats, and tests use Vitest with @vue/test-utils, jsdom and
@@ -39,8 +41,9 @@ Why:
 - Python on the backend gives direct access to Beets as a library.
 - The strictest available type checkers on both sides make agent-written code
   fail early. The rules are in [lint-rules.md](lint-rules.md).
-- There is no state library or component library. Each is added only when a
-  feature needs it (constitution §7); the ones planned are in
+- Server state lives in TanStack Query; there is no store, and no component
+  library. Each library is added only when a feature needs it (constitution
+  §7); the ones planned are in
   [docs/design/frontend.md](../docs/design/frontend.md).
 
 Starlette's `TestClient` requires `httpx2`, not `httpx`, as a development

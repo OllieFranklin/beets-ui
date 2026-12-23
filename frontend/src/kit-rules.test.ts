@@ -241,6 +241,9 @@ describe("outside the kit", () => {
     ["a raw h4", `<h4>Hi</h4>`, "vue/no-restricted-html-elements"],
     ["a raw p", `<p>Hi</p>`, "vue/no-restricted-html-elements"],
     ["a raw main", `<main>Hi</main>`, "vue/no-restricted-html-elements"],
+    ["a raw header", `<header>Hi</header>`, "vue/no-restricted-html-elements"],
+    ["a raw table", `<table><tr><td>Hi</td></tr></table>`, "vue/no-restricted-html-elements"],
+    ["a raw td", `<td>Hi</td>`, "vue/no-restricted-html-elements"],
     [
       "a dynamic component",
       `<component :is="'h1'">Hi</component>`,
@@ -283,5 +286,73 @@ import Text from "../components/ui/Text.vue";`;
   </Page>`;
 
     expect(await ruleIds(pageFile, component(template, script))).toEqual([]);
+  });
+});
+
+// The kit's Table places its rows at offsets the virtualizer computes, so it
+// alone may bind a style. Everywhere else, the bans above still apply.
+describe("the kit's Table", () => {
+  const tableFile = "frontend/src/components/ui/Table.vue";
+
+  it("may bind a style", async () => {
+    const source = component(`<div :style="{ height: '10px' }" />`);
+
+    expect(await ruleIds(tableFile, source)).toEqual([]);
+  });
+
+  it("reports a style attribute", async () => {
+    const source = component(`<div style="height: 10px" />`);
+
+    expect(await ruleIds(tableFile, source)).toContain("vue/no-restricted-static-attribute");
+  });
+
+  it("reports an object v-bind", async () => {
+    const source = component(`<div v-bind="{ style: 'height: 10px' }" />`);
+
+    expect(await ruleIds(tableFile, source)).toContain("vue/no-restricted-v-bind");
+  });
+});
+
+// Components never call the API. Only the composables in src/queries/ do, and
+// the client in src/api/ that they use.
+describe("calling the API", () => {
+  const queryFile = "frontend/src/queries/sample.ts";
+  const clientImport = `import { api } from "../api/client";\nexport const get = () => api.GET("/api/health");`;
+
+  it.each([
+    ["the API client", clientImport, "no-restricted-imports"],
+    [
+      "openapi-fetch",
+      `import createClient from "openapi-fetch";\nexport const c = createClient;`,
+      "no-restricted-imports",
+    ],
+    ["fetch", `export const get = () => fetch("/api/health");`, "no-restricted-globals"],
+    [
+      "globalThis.fetch",
+      `export const get = () => globalThis.fetch("/api/health");`,
+      "no-restricted-properties",
+    ],
+    [
+      "window.fetch",
+      `export const get = () => window.fetch("/api/health");`,
+      "no-restricted-properties",
+    ],
+  ])("reports %s outside src/queries/", async (_case, source, rule) => {
+    expect(await ruleIds("frontend/src/components/sample.ts", source)).toContain(rule);
+    expect(await ruleIds(pageFile, component("<div />", source))).toContain(rule);
+  });
+
+  it("accepts the API client and fetch in src/queries/", async () => {
+    const source = `${clientImport}\nexport const raw = () => fetch("/api/health");`;
+
+    expect(await ruleIds(queryFile, source)).toEqual([]);
+  });
+
+  it("still bans render functions outside src/queries/", async () => {
+    const source = `import { h } from "vue";\nexport const big = () => h("h1");`;
+
+    expect(await ruleIds("frontend/src/components/sample.ts", source)).toContain(
+      "no-restricted-imports",
+    );
   });
 });

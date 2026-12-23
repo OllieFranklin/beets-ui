@@ -16,6 +16,7 @@
     "strictTemplates": true,
     "strictCssModules": true,
     // Allowed data-* attributes, listed exactly. data-testid: test selectors.
-    "dataAttributes": ["data-testid"]
+    // data-index: how TanStack Virtual finds a drawn row's index, in the kit's Table.
+    "dataAttributes": ["data-testid", "data-index"]
   }
 }

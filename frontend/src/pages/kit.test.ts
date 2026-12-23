@@ -1,6 +1,6 @@
 import { mount } from "@vue/test-utils";
 import type { Component } from "vue";
-import { expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 
 import KitPage from "./kit.vue";
 
@@ -8,6 +8,12 @@ import KitPage from "./kit.vue";
 const kit = import.meta.glob<Component>("../components/ui/*.vue", {
   eager: true,
   import: "default",
+});
+
+// The Table's virtualizer scrolls the window to where it already is when it
+// starts. jsdom doesn't implement scrolling, and says so on the console.
+beforeEach(() => {
+  vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
 });
 
 it("shows every kit component", () => {

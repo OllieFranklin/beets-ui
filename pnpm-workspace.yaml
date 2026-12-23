@@ -22,7 +22,11 @@ blockExoticSubdeps: true
 # Dependency install scripts are blocked unless explicitly approved here.
 # strictDepBuilds makes an unreviewed build script fail the install.
 strictDepBuilds: true
-allowBuilds: {}
+allowBuilds:
+  # vue-demi (via @tanstack/vue-query) has a postinstall script that switches
+  # its build between Vue 2 and 3. Its published build is already Vue 3's, so
+  # the script is declined, never run. Remove when nothing depends on vue-demi.
+  vue-demi: false
 
 engineStrict: true
 saveExact: true

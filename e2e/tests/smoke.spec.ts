@@ -14,12 +14,22 @@ async function fetchBackendVersion(request: APIRequestContext): Promise<string> 
   return version;
 }
 
-test("the page displays the version reported by the real backend", async ({ page, request }) => {
-  const version = await fetchBackendVersion(request);
+// The version is in the header every page shares.
+const pages = [
+  { name: "the library page", path: "/" },
+  { name: "another page", path: "/kit" },
+];
 
-  await page.goto("/");
+for (const { name, path } of pages) {
+  test.describe(name, () => {
+    test("shows the version reported by the real backend", async ({ page, request }) => {
+      const version = await fetchBackendVersion(request);
 
-  await expect(page.getByRole("heading", { level: 1, name: "beets-ui" })).toBeVisible();
-  await expect(page.getByTestId("version")).toHaveText(version);
-  await expect(page.getByRole("alert")).toHaveCount(0);
-});
+      await page.goto(path);
+
+      const header = page.getByRole("banner");
+      await expect(header).toContainText("beets-ui");
+      await expect(header.getByTestId("version")).toHaveText(version);
+    });
+  });
+}

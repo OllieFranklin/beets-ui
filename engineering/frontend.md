@@ -1,7 +1,9 @@
 # Frontend
 
 How the frontend is built: the design tokens, the kit that pages are built
-from, the rules that keep pages to the kit, routing, and the screenshot tests.
+from, the rules that keep pages to the kit, long lists, routing, and the
+screenshot tests. Loading data from the API is in
+[server-state.md](server-state.md).
 Read this before adding or changing a page, a kit component or a token. The
 stack is in [architecture.md](architecture.md#technology-stack); parts still to
 come are in [docs/design/frontend.md](../docs/design/frontend.md).
@@ -19,9 +21,18 @@ the lint rules reject anything outside them (constitution §1, §4).
 frontend/src/
   theme.css          the tokens: the only place a value is defined
   components/ui/     the kit, including the layout primitives
+  components/        parts of the app built from the kit, such as the version
   pages/             one file per route
+  queries/           one composable per API endpoint, and the error messages
+  api/               the generated API client (see server-state.md)
+  format.ts          how values such as a track's length are written
+  testing.ts         helpers for component tests that load data
   typed-router.d.ts  generated route types (see Routing)
 ```
+
+`App.vue` puts the kit's `SiteHeader` above every page, with the server's
+version in it (`components/ServerVersion.vue`). If the version can't be
+loaded, the header says why and the page below carries on.
 
 "Outside the kit" means everything except `components/ui/`.
 
@@ -70,6 +81,8 @@ the kit going around it are protected, because they are in `eslint.config.ts`.
 | `Heading`     | `h1` to `h3`; the size follows from the `level`                              |
 | `Text`        | A paragraph with a `size`, `weight` and `tone`; `status` for loading text    |
 | `Alert`       | A message with a `tone`; `danger` has role `alert`, the others role `status` |
+| `SiteHeader`  | The bar above every page: the app's name, and a slot beside it               |
+| `Table`       | Rows of text in columns, for any number of rows (see Long lists)             |
 | `TokenSample` | Shows one token, for the kit page only                                       |
 
 How a kit component is written. Lint enforces the first three; review checks
@@ -131,11 +144,12 @@ Where a class can come from, everywhere in `frontend/src/`:
 
 Outside the kit:
 
-| Rule                                                                      | Defect it prevents                                                                      |
-| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `vue/no-restricted-static-attribute`, `vue/no-restricted-v-bind`: `class` | a page styling itself, or overriding a kit component's classes through its root element |
-| `vue/no-restricted-html-elements`: `h1`–`h6`, `p`, `main`                 | a raw element styled differently from the kit component that wraps it                   |
-| `vue/no-restricted-html-elements`: `component`                            | a dynamic component rendering a raw element (`<component :is="'h1'">`)                  |
+| Rule                                                                      | Defect it prevents                                                                       |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `vue/no-restricted-static-attribute`, `vue/no-restricted-v-bind`: `class` | a page styling itself, or overriding a kit component's classes through its root element  |
+| `vue/no-restricted-html-elements`: `h1`–`h6`, `p`, `main`, `header`       | a raw element styled differently from the kit component that wraps it                    |
+| `vue/no-restricted-html-elements`: `table` and its parts                  | a table that is neither virtual nor shaped for a narrow screen, unlike the kit's `Table` |
+| `vue/no-restricted-html-elements`: `component`                            | a dynamic component rendering a raw element (`<component :is="'h1'">`)                   |
 
 Also on for the frontend: `vue/no-deprecated-html-elements`, and the kit
 conventions above (`vue/define-props-declaration`,
@@ -175,6 +189,12 @@ Limits:
   component, or two that do the same job. Review and the kit page cover that.
 - A page can still be badly composed from good parts. The screenshot test
   covers only the kit page.
+- **One exception:** the kit's `Table.vue` may bind `style` (`:style`). It is
+  a virtual list, and places its rows at pixel offsets the virtualizer
+  computes as the page scrolls, which no token can express. A static `style`
+  attribute is still banned there, and `:style` everywhere else. Review
+  checks that `Table.vue` binds only the virtualizer's numbers, never a
+  colour, a space or a size of type.
 
 ### The kit page
 
@@ -185,6 +205,39 @@ them. It costs a few kilobytes.
 
 [frontend/src/pages/kit.test.ts](../frontend/src/pages/kit.test.ts) fails if a
 component in `components/ui/` isn't on the page.
+
+## Server state
+
+Pages load data from the API through one composable per endpoint in
+`src/queries/`, and show its errors through one module. How, and the rule
+that keeps API calls there: [server-state.md](server-state.md).
+
+## Long lists
+
+The library has thousands of tracks, and `GET /api/tracks` returns them all
+at once. The kit's `Table` is a virtual list (`@tanstack/vue-virtual`): only
+the rows near the visible ones are in the DOM, a few dozen at a time, however
+long the list.
+
+- **The page scrolls,** not a box inside it (`useWindowVirtualizer`). The
+  table measures how far it is from the top of the page, and again whenever
+  the page above it changes height.
+- **Rows are measured once drawn,** so a row that wraps onto more lines, or a
+  narrow screen's taller block, takes the height it needs.
+- **It is built from ARIA roles,** not `<table>`, because a virtual list
+  places rows absolutely. `role="table"` has the full row count
+  (`aria-rowcount`), and each row its place in it (`aria-rowindex`), so
+  assistive technology knows where it is. The column headers are
+  `columnheader`s, and stay in the accessibility tree on a narrow screen,
+  where they are hidden from view.
+- **On a narrow screen each row is a block,** one cell per line, each
+  labelled with its column. The labels are hidden from assistive technology,
+  which has the headers.
+- **A missing value** (`null`) is shown the same way in every cell: a muted
+  dash, read as "none".
+- A test renders 20,000 rows in jsdom, which has no layout. It gives each
+  element a height and sets the window's scroll position itself. The
+  end-to-end tests check the real layout at both widths.
 
 ## Routing
 

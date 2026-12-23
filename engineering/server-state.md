@@ -1,0 +1,50 @@
+# Server state
+
+How the frontend loads data from the API and shows its errors: the query
+composables, the rule that keeps API calls in them, and the error messages.
+How pages are built from the kit is in [frontend.md](frontend.md).
+
+Everything that comes from the API goes through TanStack Query
+(`@tanstack/vue-query`). It keeps each response, knows when it is loading or
+has failed, and shares one request between the components that need it.
+
+- **One composable per endpoint,** in `src/queries/`: `useTracks()` for
+  `GET /api/tracks`, `useHealth()` for `GET /api/health`. Each owns its query
+  key, which nothing outside its file uses, and returns `useQuery`'s result.
+  A later endpoint that changes something gets a mutation there too, which
+  says which keys to refetch after it.
+- **Nothing else calls the API.** Outside `src/queries/` and `src/api/` (the
+  client itself), lint reports an import of the API client or of
+  `openapi-fetch` (`no-restricted-imports`), and any use of `fetch`
+  (`no-restricted-globals`, and `no-restricted-properties` for
+  `globalThis.fetch`, `window.fetch` and `self.fetch`). Tested in
+  `kit-rules.test.ts`.
+- **No retries.** `queries/client.ts` creates the client with `retry: false`.
+  The API's errors, such as a missing library, don't go away by asking again,
+  and three retries would only delay the message by seconds.
+- **A component reads one state at a time.** A page turns the query's error
+  and data into one `computed` union (loading, failed or loaded) and the
+  template switches on it, so the type check sees that loaded data is there.
+
+## Errors
+
+`queries/errors.ts` turns every failed request into the message the owner
+sees, so the same failure reads the same way on every screen.
+
+- A query throws an `ApiError`, which says why the request failed: no
+  response at all (`network`), a response with no error body the API
+  documents, such as a proxy's 502 (`http`), or a documented error (`api`).
+  The body is checked against the documented shapes, not trusted.
+- `errorMessage(error)` gives the message. It switches over the documented
+  error codes, so a code the backend adds fails the type check and
+  `switch-exhaustiveness-check` until it has a message. A list of the
+  `LibraryUnavailable` codes, checked with `satisfies`, fails the same way.
+- Each message says what is wrong and, where the owner can act, what to do.
+  Where the server's message adds details the owner needs, such as which
+  columns differ or a backup's file name, it follows as "Details: …". The
+  server's messages never include a host path ([beets.md](beets.md#api-errors)),
+  and the frontend's own name only container paths such as `/config`.
+- A page shows a failed query's message in an `Alert` with tone `danger`.
+
+Component tests stub `fetch`, the boundary the API client calls, using the
+helpers in `testing.ts`, and give each mount its own query client.

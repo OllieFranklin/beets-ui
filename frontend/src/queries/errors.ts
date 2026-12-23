@@ -1,0 +1,163 @@
+import type { components } from "../api/schema";
+
+// How a failed API request becomes the message the owner sees. Every screen
+// shows API errors through `errorMessage`, so the same failure reads the same
+// way everywhere. See engineering/frontend.md.
+
+type LibraryUnavailable = components["schemas"]["LibraryUnavailable"];
+type InvalidLibraryData = components["schemas"]["InvalidLibraryData"];
+
+/** An error body the API documents, told apart by its `error` code. */
+export type ErrorBody = LibraryUnavailable | InvalidLibraryData;
+
+/** Why a request failed. */
+export type Failure =
+  /** No response: the server is down or unreachable. */
+  | { kind: "network" }
+  /** A response with no error body the API documents, such as a proxy's 502. */
+  | { kind: "http"; status: number }
+  /** A documented error. */
+  | { kind: "api"; body: ErrorBody };
+
+/** What a query throws when its request fails. */
+export class ApiError extends Error {
+  readonly failure: Failure;
+
+  constructor(failure: Failure, options?: ErrorOptions) {
+    super(`API request failed: ${failure.kind}`, options);
+    this.name = "ApiError";
+    this.failure = failure;
+  }
+}
+
+// Every LibraryUnavailable code. `satisfies` fails the type check when the
+// backend adds a code, until it is listed here.
+const libraryUnavailableCodes = {
+  config_dir_not_configured: true,
+  config_dir_not_found: true,
+  library_not_found: true,
+  library_schema_mismatch: true,
+  library_newer_than_beets: true,
+  library_migration_unsupported: true,
+  library_backup_failed: true,
+  library_migration_failed: true,
+  library_unreadable: true,
+} satisfies Record<LibraryUnavailable["error"], true>;
+
+function isLibraryUnavailableCode(code: string): code is LibraryUnavailable["error"] {
+  return Object.hasOwn(libraryUnavailableCodes, code);
+}
+
+function isNumberOrNull(value: unknown): value is number | null {
+  return value === null || typeof value === "number";
+}
+
+function isStringOrNull(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+/**
+ * The documented error in a response body, or null. The body is checked, not
+ * trusted: a proxy in front of the server can answer with anything.
+ */
+function documentedBody(body: unknown): ErrorBody | null {
+  if (typeof body !== "object" || body === null || !("error" in body) || !("message" in body)) {
+    return null;
+  }
+  const { error: code, message } = body;
+  if (typeof code !== "string" || typeof message !== "string") {
+    return null;
+  }
+  if (isLibraryUnavailableCode(code)) {
+    return { error: code, message };
+  }
+  if (code === "invalid_library_data" && "item_id" in body && "field" in body) {
+    const { item_id, field } = body;
+    if (isNumberOrNull(item_id) && isStringOrNull(field)) {
+      return { error: code, message, item_id, field };
+    }
+  }
+  return null;
+}
+
+/** The error to throw for a response that failed with this status and body. */
+export function responseError(status: number, body: unknown): ApiError {
+  const documented = documentedBody(body);
+  return new ApiError(
+    documented === null ? { kind: "http", status } : { kind: "api", body: documented },
+  );
+}
+
+/** Sends a request, turning a failure to get any response into an ApiError. */
+export async function send<Result>(request: () => Promise<Result>): Promise<Result> {
+  try {
+    return await request();
+  } catch (cause: unknown) {
+    throw new ApiError({ kind: "network" }, { cause });
+  }
+}
+
+// The server's message gives the details the owner needs, such as which
+// columns differ or the backup's file name. It never includes a host path.
+function withDetails(summary: string, details: string): string {
+  return `${summary} Details: ${details}`;
+}
+
+function bodyMessage(body: ErrorBody): string {
+  switch (body.error) {
+    case "config_dir_not_configured":
+      return "beets-ui has no config folder set. Set BEETS_UI_CONFIG_DIR to the folder that holds the library, and restart beets-ui.";
+    case "config_dir_not_found":
+      return "beets-ui can't open its config folder. Check that the folder holding your library is mounted as /config, and that beets-ui's user can read it.";
+    case "library_not_found":
+      return "There is no library in the config folder. Check that the folder holding your library.db is mounted as /config.";
+    case "library_schema_mismatch":
+      return withDetails(
+        "The library's database isn't in the form this version of Beets expects, so beets-ui won't read it. Restarting beets-ui migrates it, after taking a backup.",
+        body.message,
+      );
+    case "library_newer_than_beets":
+      return withDetails(
+        "A newer version of Beets wrote the library, so beets-ui neither reads nor changes it. Update beets-ui.",
+        body.message,
+      );
+    case "library_migration_unsupported":
+      return withDetails(
+        "The library needs migrating in a way beets-ui can't do yet, so it was left unchanged.",
+        body.message,
+      );
+    case "library_backup_failed":
+      return withDetails(
+        "The library needs migrating, but beets-ui couldn't back it up first, so it was left unchanged. Make sure the config folder is writable, and restart beets-ui.",
+        body.message,
+      );
+    case "library_migration_failed":
+      return withDetails(
+        "Migrating the library failed, and it may be partly changed. To undo it, stop beets-ui and replace library.db with the backup named below.",
+        body.message,
+      );
+    case "library_unreadable":
+      return withDetails("The library couldn't be read. The server's log has more.", body.message);
+    case "invalid_library_data":
+      return withDetails(
+        "A track in the library has a value beets-ui can't read, so no tracks are shown.",
+        body.message,
+      );
+  }
+}
+
+/** The message to show for an error thrown by a query. */
+export function errorMessage(error: Error): string {
+  if (!(error instanceof ApiError)) {
+    return `Something went wrong in beets-ui: ${error.message}`;
+  }
+  const { failure } = error;
+  switch (failure.kind) {
+    case "network":
+      return "Couldn't reach the server. Check that beets-ui is running, then reload the page.";
+    case "http":
+      return `The server failed (HTTP ${String(failure.status)}) without saying why. The server's log has more.`;
+    case "api":
+      return bodyMessage(failure.body);
+  }
+}

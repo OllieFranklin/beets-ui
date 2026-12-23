@@ -1,48 +1,49 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed } from "vue";
 
-import { api } from "../api/client";
-import type { components } from "../api/schema";
 import Alert from "../components/ui/Alert.vue";
 import Page from "../components/ui/Page.vue";
+import Table from "../components/ui/Table.vue";
+import type { Column } from "../components/ui/table";
 import Text from "../components/ui/Text.vue";
+import { formatLength } from "../format";
+import { errorMessage } from "../queries/errors";
+import { type Track, useTracks } from "../queries/tracks";
 
-type Health = components["schemas"]["Health"];
+// Every track in the library, in the API's order.
+const tracks = useTracks();
 
-type State =
-  { kind: "loading" } | { kind: "loaded"; health: Health } | { kind: "failed"; message: string };
+type View =
+  { kind: "loading" } | { kind: "failed"; message: string } | { kind: "loaded"; tracks: Track[] };
 
-const state = ref<State>({ kind: "loading" });
-
-async function loadHealth(): Promise<void> {
-  try {
-    const { data, response } = await api.GET("/api/health");
-    state.value =
-      data === undefined
-        ? { kind: "failed", message: `Server responded with HTTP ${String(response.status)}` }
-        : { kind: "loaded", health: data };
-  } catch (error: unknown) {
-    state.value = {
-      kind: "failed",
-      message: error instanceof Error ? error.message : "Request failed",
-    };
+const view = computed((): View => {
+  const error = tracks.error.value;
+  if (error !== null) {
+    return { kind: "failed", message: errorMessage(error) };
   }
-}
-
-onMounted(() => {
-  void loadHealth();
+  const data = tracks.data.value;
+  return data === undefined ? { kind: "loading" } : { kind: "loaded", tracks: data };
 });
+
+const columns: Column<Track>[] = [
+  { label: "Title", value: (track) => track.title },
+  { label: "Artist", value: (track) => track.artist },
+  { label: "Album", value: (track) => track.album },
+  { label: "Length", value: (track) => formatLength(track.length), numeric: true },
+];
 </script>
 
 <template>
-  <Page title="beets-ui">
-    <Text v-if="state.kind === 'loading'" status>Connecting to server…</Text>
-    <Text v-else-if="state.kind === 'loaded'">
-      Server status: {{ state.health.status }}, version
-      <span data-testid="version">{{ state.health.version }}</span>
-    </Text>
-    <Alert v-else-if="state.kind === 'failed'" tone="danger">
-      Could not reach the server: {{ state.message }}
-    </Alert>
+  <Page title="Library">
+    <Text v-if="view.kind === 'loading'" status>Loading the library…</Text>
+    <Alert v-else-if="view.kind === 'failed'" tone="danger">{{ view.message }}</Alert>
+    <Text v-else-if="view.tracks.length === 0">The library is empty.</Text>
+    <Table
+      v-else
+      label="Tracks"
+      :columns="columns"
+      :rows="view.tracks"
+      :row-key="(track) => track.id"
+    />
   </Page>
 </template>
