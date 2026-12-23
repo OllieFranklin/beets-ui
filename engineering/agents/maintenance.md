@@ -33,16 +33,22 @@ for its own diff, do not notice.
    then `git worktree add --detach <temp folder>/main origin/main`. Review
    only there. The worker's own folder, and any branch in progress in it,
    stay untouched.
-3. **Run the tools** for the area ([tools](#tools)), and read the code
+3. **See what changed since the last run.** Take the commit from the
+   area's latest run log, and list what changed in the area since then:
+   `git diff --stat <commit> origin/main -- <the area's folders>`. Read
+   those files first, then the rest of the area. This sets the order, not
+   the scope: problems that build up across PRs are often in code that has
+   not changed. With no earlier run log, start anywhere.
+4. **Run the tools** for the area ([tools](#tools)), and read the code
    ([what to review](#what-to-review)).
-4. **Verify each finding** ([verifying](#verifying-a-finding)) and drop
+5. **Verify each finding** ([verifying](#verifying-a-finding)) and drop
    repeats ([avoiding repeats](#avoiding-repeats)).
-5. **Report to the owner** in the session ([report](#the-report)), and wait.
-6. **File an issue for each finding the owner accepts**
+6. **Report to the owner** in the session ([report](#the-report)), and wait.
+7. **File an issue for each finding the owner accepts**
    ([issues](#issues)). Findings that need the same change may share one
    issue.
-7. **File the run log** ([run log](#the-run-log)) and close it.
-8. **Remove the worktree:** `git worktree remove --force <temp folder>/main`.
+8. **File the run log** ([run log](#the-run-log)) and close it.
+9. **Remove the worktree:** `git worktree remove --force <temp folder>/main`.
    `--force` is needed because the tools leave untracked files in it, such as
    `backend/.venv`.
 
@@ -60,6 +66,7 @@ Each area covers the items marked for it. "Rule harm" applies to every area.
 | Test quality: assertions on implementation details, monkeypatched internals, seams |         |          |   ✓   |      |              |
 | Engineering documents that no longer match the code                                |         |          |       |  ✓   |              |
 | Outdated or unjustified dependencies                                               |         |          |       |      |      ✓       |
+| Imports of packages the manifest does not declare                                  |    ✓    |          |       |      |      ✓       |
 
 - The backend has no engineering document for its module layout yet. #54
   adds one, with size limits and the check that enforces them. Until it is
@@ -73,6 +80,15 @@ Each area covers the items marked for it. "Rule harm" applies to every area.
   [dependency policy](../dependency-policy.md): is it still used, is the
   capability available from a built-in or another dependency, and is any
   exception listed there still needed.
+- Undeclared imports matter in the backend: the virtual environment also
+  holds the dependencies of dependencies, so code can import a package that
+  only arrives through another one, and nothing fails until that one drops
+  it. List the imported top-level names with
+  `grep -rhoE --include="*.py" "^\s*(from|import) [A-Za-z0-9_]+" backend/src | awk '{print $2}' | sort -u`,
+  and compare them with `dependencies` in `backend/pyproject.toml`. The list
+  includes the standard library, first-party modules and some docstring
+  words, and an import name can differ from its package name. pnpm's strict
+  `node_modules` already makes most undeclared imports fail in the frontend.
 
 Tools find leads. The findings worth most come from reading: knowledge kept
 in two places, an adapter that knows about a layer above it, an error mapping
@@ -84,22 +100,29 @@ those, so read the area's code, not only the tools' output.
 Run every command from inside the temporary worktree. None of these tools is
 a gate: their output is a list of places to read.
 
-| Area         | Command                                                                                                                                                                        |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| backend      | in `backend/`: `uv run --locked ruff check --isolated --preview --select C901,PLR0904,PLR0911,PLR0912,PLR0913,PLR0914,PLR0915,PLR0916,PLR0917,PLR1702,ERA001 --statistics src` |
-| backend      | `pnpm dlx jscpd@4.0.5 --min-tokens 20 --reporters console --output <temp folder>/jscpd backend/src`, then again without `--min-tokens`                                         |
-| frontend     | `pnpm dlx jscpd@4.0.5 --min-tokens 20 --reporters console --output <temp folder>/jscpd --ignore "**/*.test.ts" frontend/src`, then again without `--min-tokens`                |
-| tests        | the Ruff command above on `tests` instead of `src`, and jscpd as above on `backend/tests`, on `e2e/tests`, and on `frontend/src` with `--pattern "**/*.test.ts"`               |
-| dependencies | in `backend/`: `uv tree --locked --depth 1` and `uv tree --locked --outdated --depth 1`                                                                                        |
-| dependencies | `pnpm install --frozen-lockfile`, then `pnpm outdated -r`, and `pnpm why <package>` for each dependency in question                                                            |
+| Area         | Command                                                                                                                                                                                   |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| backend      | in `backend/`: `uv run --locked ruff check --isolated --preview --select C901,PLR0904,PLR0911,PLR0912,PLR0913,PLR0914,PLR0915,PLR0916,PLR0917,PLR1702,ERA001 --output-format concise src` |
+| backend      | `pnpm dlx jscpd@4.0.5 --min-tokens 20 --min-lines 2 --reporters console --output <temp folder>/jscpd backend/src`, then again without `--min-tokens` and `--min-lines`                    |
+| frontend     | `pnpm dlx jscpd@4.0.5 --min-tokens 20 --reporters console --output <temp folder>/jscpd --min-lines 2 --ignore "**/*.test.ts" frontend/src`, then again without the two minimums           |
+| tests        | the Ruff command above on `tests` instead of `src`, and jscpd as above on `backend/tests`, on `e2e/tests`, and on `frontend/src` with `--pattern "**/*.test.ts"`                          |
+| dependencies | in `backend/`: `uv tree --locked --depth 1` and `uv tree --locked --outdated --depth 1`                                                                                                   |
+| dependencies | `pnpm install --frozen-lockfile`, then `pnpm outdated -r`, and `pnpm why <package>` for each dependency in question                                                                       |
 
 - **Ruff** and **basedpyright** are dev dependencies; run them with
   `uv run --locked`. Select rules beyond the configured set on the command
   line, with `--isolated`, as above. Never edit their config to try a rule.
   basedpyright already runs every rule (`typeCheckingMode = "all"`) in
   `just check`, so it has nothing to add from the command line.
-- **jscpd** runs at `--min-tokens 20`, which finds the small duplicates along
-  with as much boilerplate, and at its default, which finds the large ones.
+- **`uv` may warn** that `VIRTUAL_ENV` does not match the project
+  environment. That variable points at another checkout's `.venv`, and uv
+  ignores it and uses the worktree's own, which is what the run needs. The
+  warning is harmless. Do not pass `--active`: that would run the tools in
+  the other checkout's environment.
+- **jscpd** runs at `--min-tokens 20 --min-lines 2`, which finds the small
+  duplicates along with as much boilerplate, and at its defaults, which find
+  the large ones. Its default `--min-lines` of 5 would drop the short clones
+  that the low token threshold is there to find.
   Run it on source and tests separately, so test setup does not hide source
   duplicates.
 - **The file-length check from #54** joins the backend row once #54 is merged.
@@ -144,6 +167,13 @@ run logs included:
 Leave out a finding that is already filed, or that a run log records as
 declined, unless the code has changed in a way that changes the reason. Then
 say what changed, and link the earlier issue or run log.
+
+Then check every open issue, whatever its label:
+`gh issue list --state open --limit 500 --json number,title,body`. When a
+finding overlaps one, name the part of that issue that covers it, such as a
+required change or an acceptance criterion, and leave the finding out. If no
+part covers it explicitly, report the finding, and say which issue it
+touches. A finding that is only roughly covered tends to be lost.
 
 ## Rule feedback
 
