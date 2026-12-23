@@ -12,9 +12,10 @@ from pathlib import Path
 
 from pydantic import TypeAdapter, ValidationError
 
-from beets_ui.library.backup import backup_library
+from beets_ui.library.backup import BackupFailedError, backup_library
 from beets_ui.library.beets_db import BEETS_VERSION, ScopedBeetsLibrary
 from beets_ui.library.errors import (
+    LibraryBackupError,
     LibraryError,
     LibraryMigrationError,
     LibraryMigrationUnsupportedError,
@@ -84,7 +85,10 @@ def migrate_library(path: Path) -> Migrated | None:
     unsupported = _unsupported(path, changes)
     if unsupported:
         raise LibraryMigrationUnsupportedError(path, unsupported)
-    backup = backup_library(path, f"before-beets-{BEETS_VERSION}")
+    try:
+        backup = backup_library(path, f"before-beets-{BEETS_VERSION}")
+    except BackupFailedError as error:
+        raise LibraryBackupError(path, error.reason) from error
     try:
         ScopedBeetsLibrary(path, mode="rw").close()
         remaining = pending_changes(path)

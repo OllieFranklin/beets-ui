@@ -37,13 +37,13 @@ def resolve_folder(inbox_dir: Path, folder: str) -> Path:
     # Checked for both kinds of path, whatever the server's platform, so a
     # client cannot rely on one being read as relative.
     if PurePosixPath(folder).is_absolute() or PureWindowsPath(folder).anchor:
-        raise InvalidImportFolderError(folder, "it is an absolute path")
+        raise InvalidImportFolderError("absolute")
     if ".." in PureWindowsPath(folder).parts:
-        raise InvalidImportFolderError(folder, "it contains '..'")
+        raise InvalidImportFolderError("parent")
     inbox = inbox_dir.resolve()
     resolved = (inbox / folder).resolve()
     if not resolved.is_relative_to(inbox):
-        raise InvalidImportFolderError(folder, "it resolves to a folder outside the inbox")
+        raise InvalidImportFolderError("outside")
     if not resolved.is_dir():
         raise ImportFolderNotFoundError(folder)
     return resolved

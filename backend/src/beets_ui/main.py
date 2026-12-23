@@ -6,7 +6,7 @@ import os
 import tempfile
 from contextlib import asynccontextmanager
 from importlib.metadata import version
-from typing import ClassVar, Literal, override
+from typing import ClassVar, Literal, assert_never, override
 lazy from collections.abc import AsyncGenerator
 lazy from pathlib import Path
 
@@ -21,15 +21,9 @@ lazy from starlette.types import Scope
 
 from beets_ui.library import (
     BEETS_VERSION,
-    AlbumNotCurrentError,
-    CandidateNotFoundError,
     ImportAnswerRefusedError,
-    ImportCleanupPendingError,
     Importer,
-    ImportFolderNotFoundError,
     ImportRefusedError,
-    ImportRunningError,
-    InvalidImportFolderError,
     InvalidTrackError,
     LibraryBackupError,
     LibraryCreationError,
@@ -37,11 +31,7 @@ from beets_ui.library import (
     LibraryExistsError,
     LibraryMigrationError,
     LibraryMigrationUnsupportedError,
-    LibraryNewerThanBeetsError,
-    LibraryNotFoundError,
-    LibrarySchemaMismatchError,
-    LibraryUnreadableError,
-    NotWaitingError,
+    MusicDirNotEmptyError,
     Track,
     clean_up_interrupted,
     create_library,
@@ -57,47 +47,27 @@ from beets_ui.locations import (
     Locations,
     path_from_environment,
 )
+from beets_ui.models.errors import (
+    AnswerRefusal,
+    AnswerRefused,
+    AreaUnavailableReason,
+    CreationRefusal,
+    CreationUnavailableReason,
+    ImportRefusal,
+    ImportRefused,
+    ImportUnavailable,
+    InvalidLibraryData,
+    LibraryCreationFailed,
+    LibraryCreationRefused,
+    LibraryCreationUnavailable,
+    LibraryUnavailable,
+    UnavailableReason,
+)
 from beets_ui.models.imports import Answer, ImportRunning, ImportStatus, InterruptedAlbum
 
 APP_VERSION = version("beets-ui")
 
 logger = logging.getLogger(__name__)
-
-UnavailableReason = Literal[
-    "config_dir_not_configured",
-    "config_dir_not_found",
-    "library_not_found",
-    "library_schema_mismatch",
-    "library_newer_than_beets",
-    "library_migration_unsupported",
-    "library_backup_failed",
-    "library_migration_failed",
-    "library_unreadable",
-]
-
-AreaUnavailableReason = Literal[
-    "music_dir_not_configured",
-    "music_dir_not_found",
-    "music_dir_not_writable",
-    "inbox_dir_not_configured",
-    "inbox_dir_not_found",
-    "library_not_writable",
-]
-
-ImportRefusal = Literal["invalid_folder", "folder_not_found", "import_running", "cleanup_pending"]
-
-CreationUnavailableReason = Literal[
-    "config_dir_not_configured",
-    "config_dir_not_found",
-    "config_dir_not_writable",
-    "music_dir_not_configured",
-    "music_dir_not_found",
-    "music_dir_not_writable",
-]
-
-CreationRefusal = Literal["library_exists", "music_dir_not_empty"]
-
-AnswerRefusal = Literal["not_waiting", "album_not_current", "candidate_not_found"]
 
 SHUTDOWN_TIMEOUT = 10.0
 """Seconds the app waits, when it shuts down, for an import it has stopped
@@ -112,54 +82,6 @@ class Health(BaseModel):
     version: str
 
 
-class LibraryUnavailable(BaseModel):
-    """The library cannot be opened. Nothing about its contents is known.
-
-    Messages never include a host path; it is logged on the server.
-    """
-
-    error: UnavailableReason
-    message: str
-
-
-class InvalidLibraryData(BaseModel):
-    """An item is not a valid track. No tracks are returned.
-
-    ``item_id`` is null when the id itself is invalid, and ``field`` is null
-    when the error is not about one field.
-    """
-
-    error: Literal["invalid_library_data"]
-    message: str
-    item_id: int | None
-    field: str | None
-
-
-class ImportUnavailable(BaseModel):
-    """An import cannot start: a data area or the library is unavailable.
-    Nothing was written.
-
-    Messages never include a host path; it is logged on the server.
-    """
-
-    error: UnavailableReason | AreaUnavailableReason
-    message: str
-
-
-class ImportRefused(BaseModel):
-    """An import was not started. Nothing was written."""
-
-    error: ImportRefusal
-    message: str
-
-
-class AnswerRefused(BaseModel):
-    """An answer was refused. The import is unchanged: whatever waited still waits."""
-
-    error: AnswerRefusal
-    message: str
-
-
 class CreateLibraryRequest(BaseModel):
     """Create a library: no options."""
 
@@ -170,33 +92,6 @@ class LibraryCreated(BaseModel):
     """A new, empty library, current for the Beets version that built it."""
 
     beets_version: str
-
-
-class LibraryCreationUnavailable(BaseModel):
-    """A library cannot be created: a data area is unavailable. Nothing was
-    written.
-
-    Messages never include a host path; it is logged on the server.
-    """
-
-    error: CreationUnavailableReason
-    message: str
-
-
-class LibraryCreationRefused(BaseModel):
-    """A library was not created, to avoid one in the wrong place: one exists
-    already, or the music area already holds music. Nothing was written.
-    """
-
-    error: CreationRefusal
-    message: str
-
-
-class LibraryCreationFailed(BaseModel):
-    """Building the library failed. Nothing was left behind."""
-
-    error: Literal["library_creation_failed"]
-    message: str
 
 
 class ImportRequest(BaseModel):
@@ -216,11 +111,6 @@ def _unavailable(error: UnavailableReason, message: str) -> JSONResponse:
 def _area_unavailable(error: AreaUnavailableReason, message: str) -> JSONResponse:
     body = ImportUnavailable(error=error, message=message)
     return JSONResponse(body.model_dump(), status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
-
-
-def _refused(error: ImportRefusal, message: str, status_code: int) -> JSONResponse:
-    body = ImportRefused(error=error, message=message)
-    return JSONResponse(body.model_dump(), status_code=status_code)
 
 
 class FrontendFiles(StaticFiles):
@@ -306,6 +196,9 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
             # The full message, including the path, stays in the server log.
             logger.warning("GET /api/tracks: %s", error)
             return _library_error_response(error)
+        except InvalidTrackError as error:
+            logger.warning("GET /api/tracks: %s", error)
+            return _invalid_track_response(error)
 
     @app.post(
         "/api/import",
@@ -402,16 +295,11 @@ def create_app(static_dir: Path | None, locations: Locations) -> FastAPI:
             return target
         try:
             create_library(target)
-        except LibraryExistsError:
-            return _creation_refused(
-                "library_exists", "The config directory already has a library database."
-            )
+        except LibraryExistsError as error:
+            return _creation_refused(error.code, error.message)
         except LibraryCreationError as error:
             logger.warning("POST /api/library: %s", error)
-            body = LibraryCreationFailed(
-                error="library_creation_failed",
-                message=f"The library could not be created: {error.reason}",
-            )
+            body = LibraryCreationFailed(error="library_creation_failed", message=error.message)
             return JSONResponse(
                 body.model_dump(), status_code=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
@@ -492,9 +380,8 @@ def _creation_target(locations: Locations, endpoint: str) -> Path | JSONResponse
         )
     database = config_dir / LIBRARY_DATABASE
     if database.exists():
-        return _creation_refused(
-            "library_exists", "The config directory already has a library database."
-        )
+        exists = LibraryExistsError(database)
+        return _creation_refused(exists.code, exists.message)
     music_dir = locations.music_dir
     if music_dir is None:
         return _creation_unavailable(
@@ -515,11 +402,8 @@ def _creation_target(locations: Locations, endpoint: str) -> Path | JSONResponse
         )
     if _holds_files(music_dir):
         logger.warning("%s: the music directory %s already holds files", endpoint, music_dir)
-        return _creation_refused(
-            "music_dir_not_empty",
-            "The music directory already holds files, so this isn't a new install: the "
-            + "config directory may be mounted in the wrong place.",
-        )
+        not_empty = MusicDirNotEmptyError(music_dir)
+        return _creation_refused(not_empty.code, not_empty.message)
     return database
 
 
@@ -642,60 +526,36 @@ def _is_accessible_dir(path: Path) -> bool:
 
 
 def _import_refused_response(error: ImportRefusedError) -> JSONResponse:
-    """The response for an import that was not started, without host paths."""
-    match error:
-        case ImportCleanupPendingError():
-            return _refused(
-                "cleanup_pending",
-                "An album an earlier import left half-imported could not be cleaned up, "
-                + "so it would be found as a duplicate. GET /api/import says why. Restart "
-                + "beets-ui to try again.",
-                status.HTTP_409_CONFLICT,
-            )
-        case ImportRunningError():
-            return _refused(
-                "import_running",
-                "Another import is running. Wait until it has finished.",
-                status.HTTP_409_CONFLICT,
-            )
-        case InvalidImportFolderError():
-            return _refused(
-                "invalid_folder",
-                f"The folder must be inside the inbox, given relative to it: {error.reason}.",
-                status.HTTP_400_BAD_REQUEST,
-            )
-        case ImportFolderNotFoundError():
-            return _refused(
-                "folder_not_found",
-                f"The inbox has no folder {error.folder!r}.",
-                status.HTTP_404_NOT_FOUND,
-            )
+    """The response for an import that was not started."""
+    body = ImportRefused(error=error.code, message=error.message)
+    return JSONResponse(body.model_dump(), status_code=_import_refusal_status(error.code))
+
+
+def _import_refusal_status(code: ImportRefusal) -> int:
+    match code:
+        case "invalid_folder":
+            return status.HTTP_400_BAD_REQUEST
+        case "folder_not_found":
+            return status.HTTP_404_NOT_FOUND
+        case "import_running" | "cleanup_pending":
+            return status.HTTP_409_CONFLICT
         case _:
-            raise error
+            assert_never(code)
 
 
 def _answer_refused_response(error: ImportAnswerRefusedError) -> JSONResponse:
-    match error:
-        case NotWaitingError():
-            body = AnswerRefused(error="not_waiting", message="No import is waiting for an answer.")
-            status_code = status.HTTP_409_CONFLICT
-        case AlbumNotCurrentError():
-            body = AnswerRefused(
-                error="album_not_current",
-                message=f"Album {error.album} is not waiting for an answer; "
-                + f"album {error.current} is.",
-            )
-            status_code = status.HTTP_409_CONFLICT
-        case CandidateNotFoundError():
-            body = AnswerRefused(
-                error="candidate_not_found",
-                message=f"The album has no candidate {error.candidate}; "
-                + f"it has {error.count}.",
-            )
-            status_code = status.HTTP_404_NOT_FOUND
+    body = AnswerRefused(error=error.code, message=error.message)
+    return JSONResponse(body.model_dump(), status_code=_answer_refusal_status(error.code))
+
+
+def _answer_refusal_status(code: AnswerRefusal) -> int:
+    match code:
+        case "candidate_not_found":
+            return status.HTTP_404_NOT_FOUND
+        case "not_waiting" | "album_not_current":
+            return status.HTTP_409_CONFLICT
         case _:
-            raise error
-    return JSONResponse(body.model_dump(), status_code=status_code)
+            assert_never(code)
 
 
 def _is_writable_dir(path: Path) -> bool:
@@ -726,59 +586,17 @@ def _is_writable_file(path: Path) -> bool:
 
 def _library_error_response(error: LibraryError) -> JSONResponse:
     """The response for an adapter error, without the library's path."""
-    match error:
-        case LibraryNotFoundError():
-            return _unavailable(
-                "library_not_found",
-                f"The config directory has no library database ({LIBRARY_DATABASE}).",
-            )
-        case LibraryNewerThanBeetsError():
-            return _unavailable(
-                "library_newer_than_beets",
-                "A newer Beets version wrote the library, so it is neither read nor migrated: "
-                + "; ".join(error.differences),
-            )
-        case LibrarySchemaMismatchError():
-            return _unavailable(
-                "library_schema_mismatch",
-                "The library cannot be opened without Beets changing it: "
-                + "; ".join(error.differences),
-            )
-        case LibraryMigrationUnsupportedError():
-            return _unavailable(
-                "library_migration_unsupported",
-                "The library needs a migration that beets-ui cannot run yet, so it was not "
-                + "changed: "
-                + "; ".join(error.reasons),
-            )
-        case LibraryBackupError():
-            return _unavailable(
-                "library_backup_failed",
-                "The library needs migrating but could not be backed up, so it was not "
-                + f"changed: {error.reason}",
-            )
-        case LibraryMigrationError():
-            return _unavailable(
-                "library_migration_failed",
-                f"Migrating the library failed: {error.reason}. The backup taken before "
-                + f"migrating is in the config directory: {error.backup.name}",
-            )
-        case LibraryUnreadableError():
-            return _unavailable(
-                "library_unreadable", f"The library could not be read: {error.reason}"
-            )
-        case InvalidTrackError():
-            body = InvalidLibraryData(
-                error="invalid_library_data",
-                message=str(error),
-                item_id=error.item_id,
-                field=error.field,
-            )
-            return JSONResponse(
-                body.model_dump(), status_code=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
-        case _:
-            raise error
+    return _unavailable(error.code, error.message)
+
+
+def _invalid_track_response(error: InvalidTrackError) -> JSONResponse:
+    body = InvalidLibraryData(
+        error="invalid_library_data",
+        message=error.message,
+        item_id=error.item_id,
+        field=error.field,
+    )
+    return JSONResponse(body.model_dump(), status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 app = create_app(

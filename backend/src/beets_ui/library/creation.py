@@ -10,7 +10,6 @@ import tempfile
 from contextlib import suppress
 from pathlib import Path
 
-from beets_ui.library.backup import os_reason
 from beets_ui.library.beets_db import ScopedBeetsLibrary
 from beets_ui.library.errors import (
     LibraryCreationError,
@@ -19,6 +18,7 @@ from beets_ui.library.errors import (
     LibrarySchemaMismatchError,
     LibraryUnreadableError,
 )
+from beets_ui.library.reasons import os_reason
 from beets_ui.library.schema import pending_changes
 
 

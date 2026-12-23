@@ -16,13 +16,9 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from beets_ui.library.backup import backup_library
+from beets_ui.library.backup import BackupFailedError, backup_library
 from beets_ui.library.beets_db import ScopedBeetsLibrary
-from beets_ui.library.errors import (
-    LibraryBackupError,
-    LibraryError,
-    LibraryNotFoundError,
-)
+from beets_ui.library.errors import LibraryError, LibraryNotFoundError
 from beets_ui.library.paths import relative_report
 from beets_ui.library.reasons import os_reason
 from beets_ui.library.saving import SavingRecord, new_record_path
@@ -72,7 +68,7 @@ def clean_up_interrupted(
     except _CleanupError as error:
         logger.exception("The half-imported album in %s was not cleaned up", saved.folders)
         return _failed(saved, str(error))
-    except LibraryBackupError as error:
+    except BackupFailedError as error:
         logger.exception("The half-imported album in %s was not cleaned up", saved.folders)
         return _failed(saved, f"the library could not be backed up: {error.reason}")
     except LibraryError as error:
