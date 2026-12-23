@@ -23,7 +23,8 @@ The boundary:
   ([importing.md](importing.md#tests)). `tests/test_beets_boundary.py`
   fails, naming the file and line, on any other import.
 - Its public interface (`open_library`, `Library.tracks`,
-  `migrate_library`, `Importer`, and the `LibraryError`,
+  `migrate_library`, `create_library`, `Importer`, `LibraryCreationError`,
+  and the `LibraryError`, `LibraryCreationRefusedError`,
   `ImportRefusedError` and `ImportAnswerRefusedError` subclasses) uses only
   beets-ui's own types: the API's models in `beets_ui.models`
   ([backend.md](backend.md#module-layout)), such as `Track` and the import's
