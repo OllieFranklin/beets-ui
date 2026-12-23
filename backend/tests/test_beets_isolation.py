@@ -1,5 +1,6 @@
 """The adapter ignores any Beets configuration in the environment, and the
-values beets-ui forces win over its own config file.
+values beets-ui forces win over its own config file. Only beets-ui's own
+MusicBrainz server variable reaches Beets.
 
 Beets reads its configuration lazily and globally, so each case runs in a
 fresh interpreter whose environment is set before anything is imported.
@@ -294,3 +295,127 @@ def test_a_plugin_from_outside_beets_ui_cannot_be_loaded(tmp_path: Path) -> None
     assert "RuntimeError: Beets loaded the plugins [], not the configured ['fakesource']" in (
         result.stderr
     )
+
+
+# The MusicBrainz server.
+
+# Starts the app as the production image does, then loads the plugins an
+# import would, and reports the server Beets' MusicBrainz client calls.
+# Building the client looks nothing up.
+APP_MUSICBRAINZ = """
+import json
+import beets, beets.plugins
+import beets_ui.main
+from beets_ui.library.config import load_plugins
+load_plugins()
+[plugin] = beets.plugins.find_plugins()
+print(json.dumps({
+    "api_root": plugin.mb_api.api_root,
+    "musicbrainz_genres": beets.config["musicbrainz"]["genres"].get(bool),
+}))
+"""
+
+# The same, with another config file in place of beets.yaml.
+FILE_MUSICBRAINZ = """
+import json, os, sys
+from pathlib import Path
+import beets, beets.plugins
+from beets_ui.library.config import MusicBrainzServer, configure, load_plugins
+configure(Path(sys.argv[1]), MusicBrainzServer.from_environment(os.environ))
+load_plugins()
+[plugin] = beets.plugins.find_plugins()
+print(json.dumps({
+    "api_root": plugin.mb_api.api_root,
+    "musicbrainz_genres": beets.config["musicbrainz"]["genres"].get(bool),
+}))
+"""
+
+
+def _with_musicbrainz_url(env: dict[str, str], url: str | None) -> dict[str, str]:
+    env = {key: value for key, value in env.items() if key != "BEETS_UI_MUSICBRAINZ_URL"}
+    return env if url is None else env | {"BEETS_UI_MUSICBRAINZ_URL": url}
+
+
+@pytest.mark.parametrize("url", [None, ""])
+def test_unset_or_empty_the_app_looks_albums_up_on_musicbrainz_org(
+    tmp_path: Path, url: str | None
+) -> None:
+    env = _with_musicbrainz_url(_environment(tmp_path, beetsdir=None), url)
+
+    result = _run(APP_MUSICBRAINZ, env=env)
+
+    assert result.returncode == 0, result.stderr
+    assert _Json.validate_json(result.stdout) == {
+        "api_root": "https://musicbrainz.org/ws/2",
+        "musicbrainz_genres": True,
+    }
+
+
+@pytest.mark.parametrize(
+    ("url", "api_root"),
+    [
+        ("http://e2e-musicbrainz:8080", "http://e2e-musicbrainz:8080/ws/2"),
+        ("https://musicbrainz.example.org/", "https://musicbrainz.example.org/ws/2"),
+    ],
+)
+def test_the_app_looks_albums_up_on_the_server_in_its_variable(
+    tmp_path: Path, url: str, api_root: str
+) -> None:
+    """Beets' own config in BEETSDIR and the home directory is still ignored."""
+    beetsdir = tmp_path / "beetsdir"
+    beetsdir.mkdir()
+    (beetsdir / "config.yaml").write_text(MALFORMED_CONFIG, encoding="utf-8")
+    env = _with_musicbrainz_url(_environment(tmp_path, beetsdir=beetsdir), url)
+
+    result = _run(APP_MUSICBRAINZ, env=env)
+
+    assert result.returncode == 0, result.stderr
+    assert _Json.validate_json(result.stdout) == {
+        "api_root": api_root,
+        "musicbrainz_genres": True,
+    }
+
+
+def test_the_server_in_the_variable_wins_over_the_config_file(tmp_path: Path) -> None:
+    config_file = tmp_path / "beets.yaml"
+    config_file.write_text(
+        "plugins: [musicbrainz]\n"
+        "musicbrainz:\n  host: from-the-file.example.org\n  https: yes\n  genres: yes\n",
+        encoding="utf-8",
+    )
+    env = _environment(tmp_path, beetsdir=None)
+
+    from_file = _run(FILE_MUSICBRAINZ, str(config_file), env=_with_musicbrainz_url(env, None))
+    from_variable = _run(
+        FILE_MUSICBRAINZ,
+        str(config_file),
+        env=_with_musicbrainz_url(env, "http://e2e-musicbrainz:8080"),
+    )
+
+    assert from_file.returncode == 0, from_file.stderr
+    assert _Json.validate_json(from_file.stdout) == {
+        "api_root": "https://from-the-file.example.org/ws/2",
+        "musicbrainz_genres": True,
+    }
+    assert from_variable.returncode == 0, from_variable.stderr
+    # The file's other MusicBrainz settings still apply.
+    assert _Json.validate_json(from_variable.stdout) == {
+        "api_root": "http://e2e-musicbrainz:8080/ws/2",
+        "musicbrainz_genres": True,
+    }
+
+
+def test_a_malformed_server_url_stops_the_app_naming_the_variable(tmp_path: Path) -> None:
+    """Each kind of malformed value is in ``test_musicbrainz_server.py``."""
+    env = _with_musicbrainz_url(
+        _environment(tmp_path, beetsdir=None), "https://musicbrainz.example.org/ws/2"
+    )
+
+    result = _run("import beets_ui.main", env=env)
+
+    assert result.returncode != 0
+    assert (
+        "beets_ui.library.config.MusicBrainzURLError: BEETS_UI_MUSICBRAINZ_URL must be a "
+        "MusicBrainz server's base URL, such as https://musicbrainz.example.org, but it must "
+        "not have a path: 'https://musicbrainz.example.org/ws/2'"
+    ) in result.stderr

@@ -208,7 +208,10 @@ running instance.
   services (`e2e-app`, `e2e-app-mapped` with PUID and PGID, and the two
   new-install instances) publish no
   ports, and they and the Playwright service share an internal network with no route out, so imports never reach
-  MusicBrainz ([importing.md](importing.md#tests)). The recipe removes its
+  MusicBrainz. `e2e-app` and `e2e-app-mapped` look albums up on
+  `e2e-musicbrainz` instead (`BEETS_UI_MUSICBRAINZ_URL`), a stub on the same
+  network, with no published port, that fails every lookup at once
+  ([importing.md](importing.md#tests)). They wait for its health check. The recipe removes its
   containers, networks, images and volumes afterwards, including on failure.
 - State lives only in the data areas ([data-locations.md](data-locations.md)).
   `just prod` mounts a host folder only when the checkout's own `.env` names

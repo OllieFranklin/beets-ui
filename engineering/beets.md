@@ -23,7 +23,8 @@ The boundary:
   ([importing.md](importing.md#tests)). `tests/test_beets_boundary.py`
   fails, naming the file and line, on any other import.
 - Its public interface (`open_library`, `Library.tracks`,
-  `migrate_library`, `create_library`, `Importer`, `LibraryCreationError`,
+  `migrate_library`, `create_library`, `Importer`, `configure` and
+  `MusicBrainzServer` ([Configuration](#configuration)), `LibraryCreationError`,
   and the `LibraryError`, `LibraryCreationRefusedError`,
   `ImportRefusedError` and `ImportAnswerRefusedError` subclasses) uses only
   beets-ui's own types: the API's models in `beets_ui.models`
@@ -93,17 +94,41 @@ winning over the one before:
    package (`pluginpath` empty), `raise_on_error` on, so that a failed lookup
    can be reported, `remux_mp3_in_wav` off (see [importing.md](importing.md)),
    no resumed or incremental imports (their state file lives in Beets' own
-   config folder), and no Beets backups before migrations.
+   config folder), and no Beets backups before migrations;
+4. the MusicBrainz server, if `BEETS_UI_MUSICBRAINZ_URL` names one.
 
-`BEETSDIR`, the home directory and the config area are never read; no
-settings page exists. The library database and the music folder never come
+**The MusicBrainz server** is the only Beets setting that comes from the
+environment, and only through beets-ui's own variable. `main.py` reads it
+with `MusicBrainzServer.from_environment` and calls `configure` again with it,
+before the app is built and before any plugin is loaded (Beets' MusicBrainz
+client reads its server once, when it is first used). A base URL such as
+`http://e2e-musicbrainz:8080` becomes Beets' `musicbrainz.host`
+(`e2e-musicbrainz:8080`, with the port) and `musicbrainz.https` (from the
+scheme). Unset or empty, nothing is set, and Beets uses
+`https://musicbrainz.org` at one request a second. A value that is not an
+`http` or `https` URL with a host, or that has a path other than `/`, a
+query, a fragment, credentials, a host that is not a host name or an IP
+address, or a port outside 1 to 65535, raises `MusicBrainzURLError`,
+naming the variable, so the app stops at startup: Beets would otherwise build
+lookup URLs from it that never work. Only the form is checked: a well-formed
+URL of the wrong server fails at the first lookup, reported on the album's
+question. Beets' `ratelimit` for another server is left at its default, one
+request a second. End-to-end runs point both importing apps at a stub that
+fails every lookup at once ([importing.md](importing.md#tests)).
+
+Nothing else of Beets' comes from the environment: `BEETSDIR`, the home
+directory and the config area are never read; no settings page exists. The library database and the music folder never come
 from the configuration: they come from `Locations`
 ([data-locations.md](data-locations.md)) and are given to each Beets
 `Library` that beets-ui opens, because tests build several apps, with
 different folders, in one process. `test_beets_isolation.py` shows that the
 forced values and folders win over a file that sets them, while the file's
-other settings apply, and that Beets config in `BEETSDIR` or the home
-directory changes nothing.
+other settings apply, that Beets config in `BEETSDIR` or the home
+directory changes nothing, and, starting the app as the image does, that
+Beets' MusicBrainz client calls musicbrainz.org unless the variable names
+another server, which then wins over the file's, and that a malformed value
+stops the app. `test_musicbrainz_server.py` covers each kind of malformed
+value.
 
 ## Importing
 

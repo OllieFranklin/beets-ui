@@ -55,7 +55,9 @@ that waits. One import runs at a time; a waiting import counts as running.
   the album waits with no candidates and a `lookup_error` naming the
   exception's type. Beets' default only logs it, so the album would look like
   one MusicBrainz does not know. MusicBrainz' client retries for about 30 s
-  before failing.
+  before failing when the server cannot be reached or answers 429 or 5xx;
+  other error statuses fail at once. Which server it calls is set by
+  `BEETS_UI_MUSICBRAINZ_URL` ([beets.md](beets.md#configuration)).
 - **The reader is beets-ui's.** Beets' own reader
   (`ImportTaskFactory.read_item`) writes into the inbox for two kinds of
   file: it runs `ffprobe` on a file without an extension and writes a copy
@@ -137,8 +139,18 @@ No test reaches MusicBrainz.
   test that connects to, or looks up, a host other than this machine, even if
   the code that tried caught the error.
 - **End to end.** The end-to-end apps run on an internal Compose network
-  with no route out, so their lookups fail. The Playwright tests answer with
-  the files' own tags; the library test also checks the failure is reported.
+  with no route out. `e2e-app` and `e2e-app-mapped` look albums up on
+  `e2e-musicbrainz`, a stub (`e2e/stub/musicbrainz.ts`, run from the
+  Playwright image) that answers every request at once with `400`, which
+  Beets neither retries nor reads as "not found", and logs each request's
+  method and path. So each lookup fails at once, and the album waits with no
+  candidates and a `lookup_error`. The Playwright tests answer with the
+  files' own tags, and the API tests check the failure is reported. They run
+  on Playwright's default timeouts: a lookup that reached musicbrainz.org
+  instead would take Beets' 30 s of retries and fail them. The stub serves
+  no releases, so candidates are tested only in the backend and component
+  tests, and the path where MusicBrainz cannot be reached at all is left to
+  Beets.
 
 ## Interrupted imports
 

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { OTHER_IMPORTS_TIMEOUT, SHARED_IMPORT_TEST_TIMEOUT, waitingAlbum } from "./shared-imports";
+import { waitingAlbum } from "./shared-imports";
 
 // The demo inbox (backend/tests/seed.py), read-only. The api project imports
 // Pastel Blues, so each width imports an album of its own, and stops its
@@ -73,7 +73,6 @@ test("choosing an album with the keyboard and pressing Import starts its import"
   page,
   request,
 }, testInfo) => {
-  test.setTimeout(SHARED_IMPORT_TEST_TIMEOUT);
   const album = albumFor(testInfo.project.name);
   await page.goto("/inbox");
   const item = page.getByRole("treeitem").filter({ hasText: album });
@@ -87,7 +86,7 @@ test("choosing an album with the keyboard and pressing Import starts its import"
   await expect(async () => {
     await page.getByRole("button", { name: "Import" }).click();
     await expect(page.getByText(`The import of ${album} has started.`)).toBeVisible();
-  }).toPass({ timeout: OTHER_IMPORTS_TIMEOUT });
+  }).toPass();
 
   const status: unknown = await (await request.get("/api/import")).json();
   expect(status).toMatchObject({ folder: album });
