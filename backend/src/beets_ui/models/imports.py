@@ -41,6 +41,17 @@ class LeftOutFile(StrictModel):
     reason: LeftOutReason
 
 
+AlbumFolders = Annotated[
+    list[str], Field(description="Relative to the inbox, with forward slashes.")
+]
+"""An album's folders in the inbox."""
+
+AlbumLeftOut = Annotated[
+    list[LeftOutFile], Field(description="Files in its folders that were not imported.")
+]
+"""The files in an album's folders that were not imported."""
+
+
 class ImportedAlbum(StrictModel):
     """An album added to the library.
 
@@ -51,11 +62,11 @@ class ImportedAlbum(StrictModel):
     """
 
     result: Literal["imported"]
-    folders: list[str] = Field(description="Relative to the inbox, with forward slashes.")
+    folders: AlbumFolders
     tags: Literal["candidate", "own"]
     album_id: int
     track_count: int
-    left_out: list[LeftOutFile] = Field(description="Files in its folders that were not imported.")
+    left_out: AlbumLeftOut
 
 
 class SkippedAlbum(StrictModel):
@@ -65,16 +76,16 @@ class SkippedAlbum(StrictModel):
     """
 
     result: Literal["skipped_duplicate"]
-    folders: list[str] = Field(description="Relative to the inbox, with forward slashes.")
-    left_out: list[LeftOutFile] = Field(description="Files in its folders that were not imported.")
+    folders: AlbumFolders
+    left_out: AlbumLeftOut
 
 
 class SkippedByAnswer(StrictModel):
     """An album not imported because you answered skip."""
 
     result: Literal["skipped"]
-    folders: list[str] = Field(description="Relative to the inbox, with forward slashes.")
-    left_out: list[LeftOutFile] = Field(description="Files in its folders that were not imported.")
+    folders: AlbumFolders
+    left_out: AlbumLeftOut
 
 
 class NotImportedAlbum(StrictModel):
@@ -83,8 +94,8 @@ class NotImportedAlbum(StrictModel):
     """
 
     result: Literal["not_imported"]
-    folders: list[str] = Field(description="Relative to the inbox, with forward slashes.")
-    left_out: list[LeftOutFile] = Field(description="Files in its folders that were not imported.")
+    folders: AlbumFolders
+    left_out: AlbumLeftOut
 
 
 type FinishedAlbum = ImportedAlbum | SkippedAlbum | SkippedByAnswer | NotImportedAlbum
@@ -120,7 +131,7 @@ class AlbumQuestion(StrictModel):
             "refused."
         )
     )
-    folders: list[str] = Field(description="Relative to the inbox, with forward slashes.")
+    folders: AlbumFolders
     candidates: list[Candidate] = Field(description="Best first. An answer names one by index.")
     lookup_error: str | None = Field(
         description=(

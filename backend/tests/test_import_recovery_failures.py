@@ -82,8 +82,8 @@ def test_a_failed_cleanup_keeps_the_record_and_refuses_imports_until_a_restart_s
         "error": "cleanup_pending",
         "message": (
             "An album an earlier import left half-imported could not be cleaned up, "
-            "so it would be found as a duplicate. GET /api/import says why. Restart beets-ui "
-            "to try again."
+            "so it would be found as a duplicate. The import's status says why. "
+            "Restart beets-ui to try again."
         ),
     }
     assert record_kept

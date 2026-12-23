@@ -79,8 +79,15 @@ class LibraryNewerThanBeetsError(LibrarySchemaMismatchError):
     _summary = "A newer Beets version wrote the library, so it is neither read nor migrated"
 
 
+class LibraryNotMigratedError(LibraryError, abstract=True):
+    """The library needs migrating, and :func:`~beets_ui.library.migrate_library`
+    did not bring it up to date: it could not yet, its backup failed, or Beets
+    failed. Library endpoints report it until the app is restarted.
+    """
+
+
 @final
-class LibraryMigrationUnsupportedError(LibraryError):
+class LibraryMigrationUnsupportedError(LibraryNotMigratedError):
     """The library needs a migration that beets-ui cannot run correctly yet.
 
     Nothing was backed up or migrated: the library is unchanged.
@@ -99,7 +106,7 @@ class LibraryMigrationUnsupportedError(LibraryError):
 
 
 @final
-class LibraryBackupError(LibraryError):
+class LibraryBackupError(LibraryNotMigratedError):
     """The library needs migrating, but its backup could not be written.
 
     Nothing was migrated: the library is unchanged.
@@ -118,7 +125,7 @@ class LibraryBackupError(LibraryError):
 
 
 @final
-class LibraryMigrationError(LibraryError):
+class LibraryMigrationError(LibraryNotMigratedError):
     """Beets failed to migrate the library, or left changes pending.
 
     The library may be partly migrated. ``backup`` is the copy taken before.

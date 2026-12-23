@@ -44,8 +44,8 @@ class ImportCleanupPendingError(ImportRefusedError):
     def __init__(self) -> None:
         message = (
             "An album an earlier import left half-imported could not be cleaned up, "
-            "so it would be found as a duplicate. GET /api/import says why. Restart "
-            "beets-ui to try again."
+            "so it would be found as a duplicate. The import's status says why. "
+            "Restart beets-ui to try again."
         )
         super().__init__(message)
 

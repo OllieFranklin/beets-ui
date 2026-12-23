@@ -9,10 +9,8 @@ import logging
 
 from beets_ui.areas import is_accessible_dir
 from beets_ui.library import (
-    LibraryBackupError,
     LibraryError,
-    LibraryMigrationError,
-    LibraryMigrationUnsupportedError,
+    LibraryNotMigratedError,
     clean_up_interrupted,
     migrate_library,
 )
@@ -22,7 +20,7 @@ lazy from beets_ui.models.imports import InterruptedAlbum
 
 logger = logging.getLogger(__name__)
 
-type StartupFailure = LibraryMigrationUnsupportedError | LibraryBackupError | LibraryMigrationError
+type StartupFailure = LibraryNotMigratedError
 """A failure library endpoints report until the app is restarted."""
 
 
@@ -39,11 +37,7 @@ def migrate_on_startup(locations: Locations) -> StartupFailure | None:
         return None
     try:
         migrated = migrate_library(config_dir / LIBRARY_DATABASE)
-    except (
-        LibraryMigrationUnsupportedError,
-        LibraryBackupError,
-        LibraryMigrationError,
-    ) as error:
+    except LibraryNotMigratedError as error:
         logger.exception("Startup: the library was not migrated")
         return error
     except LibraryError as error:

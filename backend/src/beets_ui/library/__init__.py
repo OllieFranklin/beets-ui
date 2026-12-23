@@ -16,11 +16,9 @@ from beets_ui.library.creation_errors import (
 )
 from beets_ui.library.errors import (
     InvalidTrackError,
-    LibraryBackupError,
     LibraryError,
-    LibraryMigrationError,
-    LibraryMigrationUnsupportedError,
     LibraryNotFoundError,
+    LibraryNotMigratedError,
     LibrarySchemaMismatchError,
 )
 from beets_ui.library.import_errors import (
@@ -42,14 +40,12 @@ __all__ = [
     "Importer",
     "InvalidTrackError",
     "Library",
-    "LibraryBackupError",
     "LibraryCreationError",
     "LibraryCreationRefusedError",
     "LibraryError",
     "LibraryExistsError",
-    "LibraryMigrationError",
-    "LibraryMigrationUnsupportedError",
     "LibraryNotFoundError",
+    "LibraryNotMigratedError",
     "LibrarySchemaMismatchError",
     "MusicDirNotEmptyError",
     "clean_up_interrupted",
