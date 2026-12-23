@@ -4,8 +4,9 @@ How a change reaches `main`, why agents work under separate identities, and
 which parts of that are enforced. Read this before changing the workflow, the
 roles, the agents' tokens or local setup, or the `main` ruleset.
 
-The step-by-step procedures are in [agents/worker.md](agents/worker.md) and
-[agents/reviewer.md](agents/reviewer.md). The roles table in
+The step-by-step procedures are in [agents/worker.md](agents/worker.md),
+[agents/reviewer.md](agents/reviewer.md) and
+[agents/maintenance.md](agents/maintenance.md). The roles table in
 [AGENTS.md](../AGENTS.md) is the only place that maps roles to GitHub
 accounts. The GitHub settings themselves are listed in
 [protected-paths.md](protected-paths.md#what-is-and-is-not-enforced).
@@ -79,6 +80,28 @@ Conventions, which the platform does not enforce:
   is the only code owner, so their PRs cannot get a code-owner approval. They
   are merged through the admin "pull requests only" bypass.
 
+## Maintenance runs
+
+Feature PRs are reviewed only for their own diff, so problems that build up
+across PRs go unseen (constitution §8). A maintenance run looks for them in
+one area of the code, by the [maintenance procedure](agents/maintenance.md).
+
+- **The worker account runs it,** in a session the owner starts in the
+  worker's folder with `/maintenance [area]`. It needs no account, folder or
+  token of its own: it reads the code and files issues, which the worker can
+  already do.
+- **It files issues, never PRs.** It reports its findings in the session, and
+  files issues only for those the owner picks. Each issue is then
+  implemented through the normal worker flow. It changes no tracked file;
+  this is a convention, not enforced.
+- **When to start one** is the owner's call. As a guide: after five or so
+  merged feature PRs, or before a large feature in an area. A scheduled run
+  could follow once the procedure has proved itself.
+- **Closed run logs are the record.** Each run files one, labelled
+  `maintenance`, and closes it. The next run reads them to choose an area
+  and to skip findings the owner already declined, so no file in the
+  repository is needed.
+
 ## Local setup
 
 - Each role works in its own folder: the main checkout for the worker, a
@@ -107,6 +130,8 @@ Conventions, which the platform does not enforce:
   no agent role, or `gh` fails, the note tells the session to post nothing.
 - `/review-pr <n>` (`.claude/skills/review-pr/`) starts a review. It only points to
   the [reviewer procedure](agents/reviewer.md), which stays the one source.
+  `/maintenance [area]` (`.claude/skills/maintenance/`) does the same for the
+  [maintenance procedure](agents/maintenance.md).
 
 ## Who decides what in review
 
