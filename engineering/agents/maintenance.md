@@ -14,7 +14,8 @@ for its own diff, do not notice.
 ## When to start one
 
 The owner's call. As a guide: after five or so merged feature PRs, or before
-a large feature in an area. A scheduled run could follow once the procedure
+a large feature in an area, and the docs area after each finished roadmap
+theme, when design notes and the roadmap have the most to prune. A scheduled run could follow once the procedure
 has proved itself. Closed run logs are the record: the next run reads them
 to choose an area and to skip findings the owner already declined, so no
 file in the repository is needed.
@@ -79,8 +80,9 @@ Each area covers the items marked for it. "Rule harm" applies to every area.
 - Module fit is checked against the area's layout: the backend's is in
   [backend.md](../backend.md), with its file-length limits, and the
   frontend's in [frontend.md](../frontend.md).
-- The docs area covers `AGENTS.md`, `CONSTITUTION.md`, everything in
-  `engineering/`, `docs/` and `.claude/skills/`. Check what each document
+- The docs area covers `AGENTS.md`, `CONSTITUTION.md`, `README.md`,
+  `ROADMAP.md`, everything in `engineering/`, `docs/` and
+  `.claude/skills/`. Check what each document
   says against the code and config it describes, and against the
   [documentation policy](../agent-instructions.md#living-documentation).
 - The dependencies area checks each direct dependency against the
@@ -117,6 +119,7 @@ a gate: their output is a list of places to read.
 | backend      | `pnpm dlx jscpd@4.0.5 --min-tokens 20 --min-lines 2 --reporters console --output <temp folder>/jscpd backend/src`                                                                                                                                                                                                    |
 | frontend     | `pnpm dlx jscpd@4.0.5 --min-tokens 20 --reporters console --output <temp folder>/jscpd --min-lines 2 --ignore "**/*.test.ts" frontend/src`, then again without the two minimums                                                                                                                                      |
 | tests        | the first Ruff command above on `tests` instead of `src`, and jscpd as above on `backend/tests`, on `e2e/tests`, and on `frontend/src` with `--pattern "**/*.test.ts"`                                                                                                                                               |
+| docs         | `node engineering/agents/doc-refs.ts <commit of the last docs run> origin/main`: what was removed or renamed since, and the documents that still mention it                                                                                                                                                          |
 | dependencies | in `backend/`: `uv tree --locked --depth 1` and `uv tree --locked --outdated --depth 1`                                                                                                                                                                                                                              |
 | dependencies | `pnpm install --frozen-lockfile`, then `pnpm outdated -r`, and `pnpm why <package>` for each dependency in question                                                                                                                                                                                                  |
 
