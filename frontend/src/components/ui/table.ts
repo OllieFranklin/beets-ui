@@ -6,4 +6,6 @@ export type Column<Row> = {
   value: (row: Row) => string | null;
   /** Numbers: right-aligned and narrower on a wide screen. */
   numeric?: boolean;
+  /** Whether the cell's value is a change, such as a tag an import would change: it is marked. */
+  changed?: (row: Row) => boolean;
 };

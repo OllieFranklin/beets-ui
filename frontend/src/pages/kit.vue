@@ -24,12 +24,23 @@ import { colors, radii, spaces, textSizes, weights } from "../components/ui/toke
 // app: its screenshot test is how a visual change to the kit gets reviewed.
 // See engineering/frontend.md.
 
-type SampleRow = { id: number; name: string; note: string | null; count: string };
+type SampleRow = {
+  id: number;
+  name: string;
+  note: string | null;
+  count: string;
+  changed: boolean;
+};
 
 const sampleColumns: Column<SampleRow>[] = [
   { label: "Name", value: (row) => row.name },
   { label: "Note", value: (row) => row.note },
   { label: "Count", value: (row) => row.count, numeric: true },
+];
+
+const changeColumns: Column<SampleRow>[] = [
+  { label: "Name", value: (row) => row.name },
+  { label: "Note", value: (row) => row.note, changed: (row) => row.changed },
 ];
 
 type SampleFolder = { name: string; choosable: boolean; folders: SampleFolder[] };
@@ -56,14 +67,21 @@ const sampleOptions = [
 const chosenOption = ref<string | undefined>("first");
 
 const sampleRows: SampleRow[] = [
-  { id: 1, name: "A short value", note: "Text", count: "4:44" },
-  { id: 2, name: "A row with no note", note: null, count: "12:03" },
+  { id: 1, name: "A short value", note: "Text", count: "4:44", changed: false },
+  { id: 2, name: "A row with no note", note: null, count: "12:03", changed: false },
   {
     id: 3,
     name: "A long value that wraps onto more lines on a narrow screen, and on a wide one too",
     note: "More text",
     count: "1:02:05",
+    changed: false,
   },
+];
+
+const sampleChanges: SampleRow[] = [
+  { id: 1, name: "A value kept", note: "Text", count: "", changed: false },
+  { id: 2, name: "A value changed", note: "Before → after", count: "", changed: true },
+  { id: 3, name: "A value removed", note: null, count: "", changed: true },
 ];
 </script>
 
@@ -224,6 +242,17 @@ const sampleRows: SampleRow[] = [
           label="Sample table"
           :columns="sampleColumns"
           :rows="sampleRows"
+          :row-key="(row) => row.id"
+        />
+        <Text tone="muted">
+          A short table draws every row in the page's flow, so several fit on a page. A changed
+          value is bold and marked.
+        </Text>
+        <Table
+          short
+          label="Sample short table"
+          :columns="changeColumns"
+          :rows="sampleChanges"
           :row-key="(row) => row.id"
         />
       </Stack>

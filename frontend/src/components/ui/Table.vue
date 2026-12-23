@@ -7,22 +7,28 @@ import type { Column } from "./table";
 // A table of text, for any number of rows. Only the rows near the visible
 // ones are in the DOM: the page scrolls as usual, and rows are placed as it
 // does. So it is built from ARIA roles, not <table>, and tells assistive
-// technology the full row count and each row's place in it.
+// technology the full row count and each row's place in it. A `short` table,
+// of a few dozen rows at most, draws every row in the page's flow instead,
+// so several can sit on one page.
 //
 // Wide screens show columns. Narrow screens show each row as a block, one
 // cell per line, labelled with its column. A cell with no value (null) is
-// shown the same way everywhere: a muted dash, read as "none".
+// shown the same way everywhere: a muted dash, read as "none". A changed
+// value is bold and followed by the word "changed", so colour is never the
+// only sign.
 //
 // The only style bindings in the kit are here: the virtualizer's computed
 // pixel positions, which no token expresses. See engineering/kit-rules.md#limits.
 
-const { label, columns, rows, rowKey } = defineProps<{
+const { label, columns, rows, rowKey, short } = defineProps<{
   /** The table's accessible name. */
   label: string;
   columns: readonly Column<Row>[];
   rows: readonly Row[];
   /** A value unique to each row, for keeping rows apart as the list changes. */
   rowKey: (row: Row) => string | number;
+  /** A few dozen rows at most: every row is drawn, in the page's flow. */
+  short?: boolean;
 }>();
 
 // Rows are measured once drawn; this is only where measuring starts.
@@ -63,7 +69,9 @@ onBeforeUnmount(() => {
 
 const virtualizer = useWindowVirtualizer(
   computed(() => ({
-    count: rows.length,
+    // A short table draws every row itself, and never scrolls the window.
+    enabled: !short,
+    count: short ? 0 : rows.length,
     estimateSize: () => estimatedRowHeight,
     overscan,
     scrollMargin: scrollMargin.value,
@@ -75,20 +83,24 @@ const virtualizer = useWindowVirtualizer(
 );
 
 const drawnRows = computed(() =>
-  virtualizer.value.getVirtualItems().flatMap((item) => {
-    const row = rows[item.index];
-    return row === undefined ? [] : [{ item, row, key: rowKey(row) }];
-  }),
+  short
+    ? rows.map((row, index) => ({ index, start: 0, row, key: rowKey(row) }))
+    : virtualizer.value.getVirtualItems().flatMap(({ index, start }) => {
+        const row = rows[index];
+        return row === undefined ? [] : [{ index, start, row, key: rowKey(row) }];
+      }),
 );
 
 function measure(element: unknown): void {
-  if (element instanceof Element) {
+  if (!short && element instanceof Element) {
     virtualizer.value.measureElement(element);
   }
 }
 
-const rowClasses =
-  "absolute flex w-full flex-col gap-xs border-b border-border px-md py-sm wide:flex-row wide:gap-md wide:py-xs";
+const rowClasses = (isShort: boolean | undefined) =>
+  isShort === true
+    ? "flex w-full flex-col gap-xs border-b border-border px-md py-sm last:border-b-0 wide:flex-row wide:gap-md wide:py-xs"
+    : "absolute flex w-full flex-col gap-xs border-b border-border px-md py-sm wide:flex-row wide:gap-md wide:py-xs";
 
 // On a narrow screen the headers are hidden from view but stay in the
 // accessibility tree. `not-sr-only` also resets padding, so it goes on the
@@ -101,6 +113,9 @@ const cellClasses = (numeric: boolean | undefined) =>
   numeric === true
     ? "flex gap-sm wide:block wide:flex-1 wide:text-right"
     : "flex gap-sm wide:block wide:flex-3";
+
+const valueClasses = (changed: boolean | undefined) =>
+  changed === true ? "font-bold wrap-anywhere" : "wrap-anywhere";
 
 const headerCellClasses = (numeric: boolean | undefined) =>
   numeric === true ? "wide:flex-1 wide:text-right" : "wide:flex-3";
@@ -130,17 +145,17 @@ const headerCellClasses = (numeric: boolean | undefined) =>
       ref="body"
       role="rowgroup"
       class="relative"
-      :style="{ height: `${String(virtualizer.getTotalSize())}px` }"
+      :style="short ? undefined : { height: `${String(virtualizer.getTotalSize())}px` }"
     >
       <div
-        v-for="{ item, row, key } in drawnRows"
+        v-for="{ index, start, row, key } in drawnRows"
         :key="key"
         :ref="measure"
         role="row"
-        :aria-rowindex="item.index + 2"
-        :data-index="item.index"
-        :class="rowClasses"
-        :style="{ transform: `translateY(${String(item.start - scrollMargin)}px)` }"
+        :aria-rowindex="index + 2"
+        :data-index="index"
+        :class="rowClasses(short)"
+        :style="short ? undefined : { transform: `translateY(${String(start - scrollMargin)}px)` }"
       >
         <div
           v-for="column in columns"
@@ -154,7 +169,10 @@ const headerCellClasses = (numeric: boolean | undefined) =>
           <span v-if="column.value(row) === null" class="text-text-muted">
             <span aria-hidden="true">—</span><span class="sr-only">none</span>
           </span>
-          <span v-else class="wrap-anywhere">{{ column.value(row) }}</span>
+          <span v-else :class="valueClasses(column.changed?.(row))">{{ column.value(row) }}</span>
+          <span v-if="column.changed?.(row) === true" class="text-sm font-bold text-accent">
+            changed
+          </span>
         </div>
       </div>
     </div>
