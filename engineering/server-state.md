@@ -29,13 +29,8 @@ has failed, and shares one request between the components that need it.
   (`no-restricted-globals`, and `no-restricted-properties` for
   `globalThis.fetch`, `window.fetch` and `self.fetch`). Tested in
   `kit-rules.test.ts`.
-- **No retries.** `queries/client.ts` creates the client with `retry: false`.
-  The API's errors, such as a missing library, don't go away by asking again,
-  and three retries would only delay the message by seconds.
-- **No refetch on focus.** The client also sets `refetchOnWindowFocus: false`.
-  The library can be thousands of tracks, and changes only through beets-ui,
-  whose mutations refetch what they affect. A query that must stay current
-  would poll (`refetchInterval`); none does yet.
+- **No retries, and no refetch on focus.** `queries/client.ts` sets both,
+  and says why.
 - **A component reads one state at a time.** A page turns the query's error
   and data into one `computed` union (loading, failed or loaded) and the
   template switches on it, so the type check sees that loaded data is there.

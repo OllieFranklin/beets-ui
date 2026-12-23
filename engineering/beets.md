@@ -22,11 +22,7 @@ The boundary:
   `backend/tests/beets_plugins/` provide the fake metadata source
   ([importing.md](importing.md#tests)). `tests/test_beets_boundary.py`
   fails, naming the file and line, on any other import.
-- Its public interface (`open_library`, `Library.tracks`,
-  `migrate_library`, `create_library`, `Importer`, `configure` and
-  `MusicBrainzServer` ([Configuration](#configuration)), `LibraryCreationError`,
-  and the `LibraryError`, `LibraryCreationRefusedError`,
-  `ImportRefusedError` and `ImportAnswerRefusedError` subclasses) uses only
+- Its public interface, `__all__` in `library/__init__.py`, uses only
   beets-ui's own types: the API's models in `beets_ui.models`
   ([backend.md](backend.md#module-layout)), such as `Track` and the import's
   status and answers. No Beets type or exception, and no `Any`, crosses it.
@@ -77,25 +73,15 @@ Trust rules:
 
 ## Configuration
 
-beets-ui owns its Beets configuration. `config.py` replaces Beets' global
-configuration, before any Beets code reads it, with three layers, each
-winning over the one before:
-
-1. Beets' built-in defaults;
-2. `backend/src/beets_ui/library/beets.yaml`, committed in the repo and built
-   into the image, holding only settings beets-ui uses. It is taken from the
-   owner's own Beets config: the `musicbrainz` plugin with genres,
-   `import: {copy: yes, write: yes}`, and no `paths:` section, so Beets'
-   default path formats apply (`$albumartist/$album%aunique{}/$track $title`
-   and the others). Each story that adds a Beets feature or plugin adds its
-   settings there;
-3. `FORCED` in `config.py`: copy only (`copy` on; `move`, `link`,
-   `hardlink`, `reflink` and `delete` off), plugins only from Beets' own
-   package (`pluginpath` empty), `raise_on_error` on, so that a failed lookup
-   can be reported, `remux_mp3_in_wav` off (see [importing.md](importing.md)),
-   no resumed or incremental imports (their state file lives in Beets' own
-   config folder), and no Beets backups before migrations;
-4. the MusicBrainz server, if `BEETS_UI_MUSICBRAINZ_URL` names one.
+beets-ui owns its Beets configuration, and no settings page exists.
+`config.py` replaces Beets' global configuration, before any Beets code
+reads it, with Beets' defaults, then `backend/src/beets_ui/library/beets.yaml`
+(committed, and built into the image), then the values it forces, then the
+MusicBrainz server, if `BEETS_UI_MUSICBRAINZ_URL` names one. What the file
+holds, and why each value is forced, is in the comments of `beets.yaml` and
+`config.py`. Each story that adds a Beets feature or plugin adds its
+settings to `beets.yaml`. `beets.yaml` has no `paths:` section, so Beets'
+default path formats apply.
 
 **The MusicBrainz server** is the only Beets setting that comes from the
 environment, and only through beets-ui's own variable. `main.py` reads it
@@ -117,11 +103,9 @@ request a second. End-to-end runs point both importing apps at a stub that
 fails every lookup at once ([importing.md](importing.md#tests)).
 
 Nothing else of Beets' comes from the environment: `BEETSDIR`, the home
-directory and the config area are never read; no settings page exists. The library database and the music folder never come
-from the configuration: they come from `Locations`
-([data-locations.md](data-locations.md)) and are given to each Beets
-`Library` that beets-ui opens, because tests build several apps, with
-different folders, in one process. `test_beets_isolation.py` shows that the
+directory and the config area are never read. The library database and the
+music folder come from `Locations` ([data-locations.md](data-locations.md)),
+never from the configuration. `test_beets_isolation.py` shows that the
 forced values and folders win over a file that sets them, while the file's
 other settings apply, that Beets config in `BEETSDIR` or the home
 directory changes nothing, and, starting the app as the image does, that
@@ -185,13 +169,12 @@ always comes first.
 TestClient(app)`). Building a _new_ library (`POST /api/library`, the test
   builder, the seeded development library) is not migration.
 - **The backup** is a file next to `library.db`, named with the UTC time and
-  the Beets version migrated to, such as
-  `library.db.2026-12-21T120000Z.before-beets-2.15.0.bak`. It is written with
+  the Beets version migrated to
+  ([data-locations.md](data-locations.md) has the names). It is written with
   SQLite's backup API from a read-only connection, so it is consistent even
   with a journal present, and has the same contents as the original (not the
   same bytes: the API rewrites the header's change counter). It is created
-  exclusively, so an existing file is never overwritten; a name already
-  taken in the same second gets a number. `backup.py` writes
+  exclusively, so an existing file is never overwritten. `backup.py` writes
   it, as it does the backup before cleaning up a half-imported album
   ([importing.md](importing.md#interrupted-imports)), which runs after the
   migration. Beets' own
@@ -248,9 +231,18 @@ responses: 503
 `library_backup_failed`, 503
 `library_migration_failed`, 503 `library_unreadable`, and 500
 `invalid_library_data` with `item_id` and `field` (each null when unknown).
+The first two mean the variable is unset or empty, and the path does not
+exist, is not a folder, or cannot be listed.
+
+`POST /api/library` refuses with 503 `config_dir_not_configured`,
+`config_dir_not_found`, `config_dir_not_writable`,
+`music_dir_not_configured`, `music_dir_not_found` or
+`music_dir_not_writable`, and 409 `library_exists` or `music_dir_not_empty`
+(when each applies: [data-locations.md](data-locations.md)). A failure while
+building is 500 `library_creation_failed`.
+
 `POST /api/import`'s own refusals are in
-[importing.md](importing.md#api-errors), and `POST /api/library`'s in
-[data-locations.md](data-locations.md). Messages never include a host path, which would reveal the host's
+[importing.md](importing.md#api-errors). Messages never include a host path, which would reveal the host's
 filesystem layout to API clients; the full error is logged on the server.
 
 Verifying a Beets upgrade: bump the pin, run `just verify`, and read the

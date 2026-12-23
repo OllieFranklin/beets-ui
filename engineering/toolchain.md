@@ -60,13 +60,12 @@ that deletes data, and only those volumes' contents. `stop` keeps volumes.
 
 ## The gate
 
-- `just check` is the fast gate for use while working: lint, suppression
-  check, the backend file-length check, type check, unit, component and property tests, the API contract
-  check and the agent docs check.
-- `just verify` is the one authoritative gate before merging. It runs `check`
-  plus a formatting check, the dependency audit, the production image build,
-  the image's container tests (`just test-image`) and the Playwright tests
-  against that image.
+- `just check` is the fast gate for use while working: everything that runs
+  on the host without Docker or the network.
+- `just verify` is the one authoritative gate before merging: `check`, plus
+  the formatting check and the checks that need the network, the production
+  image or a browser. The
+  recipes in `justfile` say what each runs.
 - `just test-image` runs `node --test` on the host against this checkout's
   image, because its tests start, stop and inspect containers, which
   Playwright inside Compose cannot. It uses only Node's built-in test

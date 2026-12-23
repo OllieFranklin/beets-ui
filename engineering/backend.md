@@ -86,7 +86,7 @@ it. Do not copy it. The same goes for knowledge: an error code, a message or
 a rule is written once, and everything else refers to it.
 
 A refactor that a change needs goes in that change's PR, in its own commit,
-before the feature commit ([worker.md](agents/worker.md)).
+before the feature commit.
 
 ## File length
 
@@ -98,10 +98,8 @@ The limits are a tripwire, not the splitting rule: a module that reaches one
 has grown unnoticed. Do not raise a limit to make a change pass. The limits
 are protected policy, and changing them needs the owner's explicit request.
 
-Function size is checked by Ruff's complexity rules on `src/` only
-([lint-rules.md](lint-rules.md#python-ruff--basedpyright)): `C901` (complexity
-over 10), `PLR0911`, `PLR0912` and `PLR0915` (too many returns, branches or
-statements), at Ruff's defaults.
+Function size is checked by Ruff's complexity rules, at Ruff's defaults, on
+`src/` only ([lint-rules.md](lint-rules.md#python-ruff--basedpyright)).
 
 What the limits do not catch, which review has to:
 

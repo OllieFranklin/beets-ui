@@ -2,14 +2,22 @@
 
 Read this before a maintenance run. The owner starts one with
 `/maintenance [area]` in the worker's folder. The rules in
-[AGENTS.md](../../AGENTS.md) apply as well. Why the worker account runs it,
-and when: [agent-workflow.md](../agent-workflow.md#maintenance-runs).
+[AGENTS.md](../../AGENTS.md) apply as well. Why the worker account runs it:
+[agent-workflow.md](../agent-workflow.md#maintenance-runs).
 
 A run reviews one area of the code's health with tools and reading, reports
 findings to the owner, and files the ones the owner picks as issues. It
 serves constitution §8: find dead code, unnecessary dependencies, duplicated
 knowledge and unjustified abstractions that feature PRs, each reviewed only
 for its own diff, do not notice.
+
+## When to start one
+
+The owner's call. As a guide: after five or so merged feature PRs, or before
+a large feature in an area. A scheduled run could follow once the procedure
+has proved itself. Closed run logs are the record: the next run reads them
+to choose an area and to skip findings the owner already declined, so no
+file in the repository is needed.
 
 ## What a run may change
 

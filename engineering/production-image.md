@@ -47,11 +47,16 @@ neither change who owns their folders nor work out `docker run --user`.
   whole number from 1 to 2147483647. 0 is refused, so the app never runs as
   root.
 - It gives a data area's top folder to that user and group only when the
-  folder is as a new named volume starts: empty and owned by the `beets-ui`
-  user. A host folder in that state is given away too; the script cannot
-  tell the two apart. It never changes anything inside a data area
-  ([data-locations.md](data-locations.md)). If the owner cannot be changed,
-  it logs a warning and starts the app anyway.
+  folder is as Docker fills a new named volume from the image: empty and
+  owned by the `beets-ui` user. So `just prod`'s default volumes work with
+  `PUID` set. A host folder in that state is given away too; the script
+  cannot tell the two apart. Any other folder, such as one Docker created
+  as root, keeps its owner, and nothing inside a data area
+  ([data-locations.md](data-locations.md)) changes owner or permissions. The
+  inbox's folder is never given away: the app only reads it, and the
+  image's is readable by anyone. If the owner cannot be changed, it logs a
+  warning and starts the app anyway, which then reports a folder it cannot
+  write.
 - It logs the uid and gid, then `exec`s `setpriv` with those ids and no
   supplementary groups, which `exec`s Uvicorn. Uvicorn therefore replaces
   both as PID 1 and receives SIGTERM from `docker stop`.

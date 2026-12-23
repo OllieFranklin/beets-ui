@@ -231,13 +231,11 @@ running instance.
   network, with no published port, that fails every lookup at once
   ([importing.md](importing.md#tests)). They wait for its health check. The recipe removes its
   containers, networks, images and volumes afterwards, including on failure.
-- State lives only in the data areas ([data-locations.md](data-locations.md)).
-  `just prod` mounts a host folder only when the checkout's own `.env` names
-  it; otherwise each area is a volume namespaced by the project. Host paths
-  are never implicit. The dev and end-to-end libraries are in a separate
-  volume, also namespaced by the project
-  ([Seeded libraries](#seeded-libraries)), so a library belongs to exactly
-  one instance.
+- State lives only in the data areas. `just prod`'s mounts
+  ([data-locations.md](data-locations.md)) and the seeded libraries' volumes
+  ([Seeded libraries](#seeded-libraries)) are namespaced by the project, and
+  host paths are never implicit, so a library belongs to exactly one
+  instance.
 
 Consequences and limitations:
 
