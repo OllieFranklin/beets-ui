@@ -61,9 +61,11 @@ that waits. One import runs at a time; a waiting import counts as running.
   file: it runs `ffprobe` on a file without an extension and writes a copy
   with one, and it writes the MP3 stream of a WAV file holding MP3 audio next
   to it and deletes the WAV. Both would change the inbox, fail on a
-  read-only one, and `ffprobe` is not in the image. `read_tasks` (`inbox.py`) groups files
-  into albums with Beets' own `albums_in_dir` and reads each with
-  `Item.from_path`, which only reads, as listing the inbox will. Every file
+  read-only one, and `ffprobe` is not in the image. `read_albums` in
+  `inbox.py` groups files into albums with Beets' own `albums_in_dir` and
+  reads each with `Item.from_path`, which only reads; the import's
+  `read_tasks` turns each album into a Beets task, and the listing
+  ([inbox-listing.md](inbox-listing.md)) describes it. Every file
   not imported is reported against its album with a reason: `no_extension`,
   `mp3_in_wav` (detected as Beets does, with mutagen), `not_audio`,
   `unreadable`, or `outside_inbox` (a link out of the inbox). Files in a

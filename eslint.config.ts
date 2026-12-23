@@ -221,7 +221,7 @@ export default defineConfig(
   {
     // The frontend is styled only through the tokens in theme.css, and only
     // the kit in components/ui/ may style anything. Rationale and the defects
-    // each rule prevents: engineering/frontend.md and engineering/lint-rules.md.
+    // each rule prevents: engineering/kit-rules.md and engineering/lint-rules.md.
     files: ["frontend/src/**/*.ts", "frontend/src/**/*.vue"],
     plugins: { "better-tailwindcss": betterTailwindcss },
     settings: {
@@ -326,7 +326,7 @@ export default defineConfig(
     // that the virtualizer computes while the page scrolls, which no token can
     // express. So it alone may bind `style`. A static style attribute, and a
     // style bound anywhere else, stay banned. Review checks that it binds only
-    // the virtualizer's numbers (engineering/frontend.md#rules).
+    // the virtualizer's numbers (engineering/kit-rules.md#limits).
     files: ["frontend/src/components/ui/Table.vue"],
     rules: { "vue/no-restricted-v-bind": ["error", ...objectBinding] },
   },

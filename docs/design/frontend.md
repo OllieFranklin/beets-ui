@@ -2,7 +2,8 @@
 
 Status: **partly built**. The tokens, the kit with its layout primitives, the
 enforcement rules, routing, the kit page's screenshot test, server state with
-TanStack Query, and the virtual `Table` are built, and how they work is in
+TanStack Query, the virtual `Table`, Reka UI with the kit's `Tree`, and
+navigation between pages are built, and how they work is in
 [engineering/frontend.md](../../engineering/frontend.md). This note keeps only
 the parts still to come: the rest of the stack, the rest of the kit, and
 icons. The stories that build them are in
@@ -17,20 +18,15 @@ The screens the frontend will need are described in [import.md](import.md).
 still gives the justification
 [dependency-policy.md](../../engineering/dependency-policy.md) requires.
 
-| Library                                | Use                                                                                    | Runtime | Added by                   |
-| -------------------------------------- | -------------------------------------------------------------------------------------- | ------- | -------------------------- |
-| Reka UI                                | Accessible headless parts (dialog, tree, listbox, checkbox, toast) used inside the kit | yes     | first kit part             |
-| Lucide (`@lucide/vue`)                 | Icons, through the named set only                                                      | yes     | first icon                 |
-| TanStack Table (`@tanstack/vue-table`) | Tables whose columns can be sorted or filtered                                         | yes     | deferred                   |
-| TanStack Form (`@tanstack/vue-form`)   | Typed forms with validation                                                            | yes     | deferred                   |
-| `eslint-plugin-vuejs-accessibility`    | Accessibility checks on templates (labels, keyboard access, ARIA, focus)               | dev     | first interactive kit part |
+| Library                                | Use                                                                      | Runtime | Added by                   |
+| -------------------------------------- | ------------------------------------------------------------------------ | ------- | -------------------------- |
+| Lucide (`@lucide/vue`)                 | Icons, through the named set only                                        | yes     | first icon                 |
+| TanStack Table (`@tanstack/vue-table`) | Tables whose columns can be sorted or filtered                           | yes     | deferred                   |
+| TanStack Form (`@tanstack/vue-form`)   | Typed forms with validation                                              | yes     | deferred                   |
+| `eslint-plugin-vuejs-accessibility`    | Accessibility checks on templates (labels, keyboard access, ARIA, focus) | dev     | first interactive kit part |
 
 Why each one:
 
-- **Reka UI** gives dialogs with focus traps, a tree, listboxes and toasts
-  that work with a keyboard and a screen reader. Writing those by hand means
-  writing their accessibility bugs by hand (constitution §8). It is headless,
-  so the tokens decide how everything looks.
 - **eslint-plugin-vuejs-accessibility** checks templates for the common
   accessibility mistakes: a control a screen reader can't name, something
   clickable that a keyboard can't reach, misspelt or incomplete ARIA, a
@@ -41,7 +37,7 @@ Why each one:
   `Button`, because today's layout and text components give it little to
   check. That story turns on its recommended rules as errors and records any
   left off, as for the other plugins
-  ([engineering/frontend.md](../../engineering/frontend.md#rules)). Checked
+  ([engineering/kit-rules.md](../../engineering/kit-rules.md)). Checked
   on 2026-12-22: version 2.6.3, supports ESLint 10, depends only on
   `aria-query` and `vue-eslint-parser`, about 940k downloads a week.
 
@@ -77,10 +73,9 @@ added by the first story that needs it, not ahead of time.
 | Component             | First needed by                                 |
 | --------------------- | ----------------------------------------------- |
 | `Grid`                | the first screen with columns                   |
-| `Button`, `Link`      | the first action                                |
 | `Spinner`, `Progress` | loading and saving                              |
 | `Badge`               | album states (kept, skipped) and change markers |
-| `Tree`, `Checkbox`    | the inbox                                       |
+| `Checkbox`            | choosing several albums in the inbox            |
 | `Listbox`             | the candidate list                              |
 | `TextField`           | search and tag editing                          |
 | `ConfirmDialog`       | removing an album, stopping an import           |
@@ -135,7 +130,6 @@ Each comes with the story that first uses what it guards, in
 
 | Rule                          | Checked by              | Where                 |
 | ----------------------------- | ----------------------- | --------------------- |
-| No import of `reka-ui`        | `no-restricted-imports` | outside the kit       |
 | No import of the icon package | `no-restricted-imports` | outside the icon list |
 
 The accessibility rules came with the kit's `Button` (#41):

@@ -19,7 +19,9 @@ The [constitution](../CONSTITUTION.md) is the authoritative policy, and
 | [backend.md](backend.md)                       | adding code to a backend module or test file, or splitting one, or a backend file is over its length limit                                            |
 | [beets.md](beets.md)                           | changing the library adapter, the Beets version or Beets configuration                                                                                |
 | [importing.md](importing.md)                   | changing imports: the importer, its answers, the cleanup of half-imported albums, their backups, `/api/import`, or the fake metadata source tests use |
+| [inbox-listing.md](inbox-listing.md)           | changing how the inbox is listed, which folders can be imported, or `/api/inbox`                                                                      |
 | [frontend.md](frontend.md)                     | adding or changing a page, a kit component, a design token, a route or the kit page's screenshots                                                     |
+| [kit-rules.md](kit-rules.md)                   | a frontend lint rule about classes, styles, raw elements or kit-only imports blocks you, or before changing those rules                               |
 | [accessibility.md](accessibility.md)           | changing a kit component's markup, or the accessibility lint rules                                                                                    |
 | [server-state.md](server-state.md)             | loading data from the API in the frontend, adding a query or mutation, or changing how API errors become messages                                     |
 | [production-image.md](production-image.md)     | changing the `prod` or `prod-runtime` stages of `Dockerfile`, or how the image is distributed                                                         |

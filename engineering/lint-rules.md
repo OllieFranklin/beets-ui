@@ -183,7 +183,7 @@ boundaries. These wait for real features (§7).
 ## Frontend styling
 
 The rules that keep pages to the kit and the kit to the design tokens, and the
-defects each prevents, are in [frontend.md](frontend.md#rules); the
+defects each prevents, are in [kit-rules.md](kit-rules.md); the
 accessibility rules are in [accessibility.md](accessibility.md).
 
 ## End-to-end tests

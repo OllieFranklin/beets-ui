@@ -97,11 +97,16 @@ function serve(inbox: () => Response, started: () => Response = json({})): Reque
   return requests;
 }
 
-async function show(inbox: Inbox, started?: () => Response): Promise<VueWrapper> {
-  serve(json(inbox), started);
+/** The page, once its requests have been answered. */
+async function mountPage(): Promise<VueWrapper> {
   const wrapper = mountWithQueries(InboxPage);
   await flushPromises();
   return wrapper;
+}
+
+async function show(inbox: Inbox, started?: () => Response): Promise<VueWrapper> {
+  serve(json(inbox), started);
+  return mountPage();
 }
 
 function item(wrapper: VueWrapper, name: string): DOMWrapper<Element> {
@@ -126,10 +131,11 @@ function importButton(wrapper: VueWrapper) {
 /** The text of the section that lists what would be imported. */
 function toImport(wrapper: VueWrapper): string {
   const heading = wrapper.findAll("h2").find((h2) => h2.text() === "To import");
-  if (heading?.element.parentElement == null) {
+  const section = heading?.element.parentElement;
+  if (section === undefined || section === null) {
     throw new Error("No To import section");
   }
-  return heading.element.parentElement.textContent;
+  return section.textContent;
 }
 
 describe("the inbox page", () => {
@@ -159,8 +165,7 @@ describe("the inbox page", () => {
       ),
     );
 
-    const wrapper = mountWithQueries(InboxPage);
-    await flushPromises();
+    const wrapper = await mountPage();
 
     expect(wrapper.get("[role=alert]").text()).toBe(
       "beets-ui can't open its inbox folder. Check that the folder holding the music to import is mounted as /inbox, and that beets-ui's user can read it.",
@@ -171,8 +176,7 @@ describe("the inbox page", () => {
   it("says when the server can't be reached", async () => {
     failToConnect();
 
-    const wrapper = mountWithQueries(InboxPage);
-    await flushPromises();
+    const wrapper = await mountPage();
 
     expect(wrapper.get("[role=alert]").text()).toContain("Couldn't reach the server.");
   });
@@ -261,8 +265,7 @@ describe("the inbox page", () => {
       json(seeded),
       json({ status: "running", folder: WHITE, albums: [], left_out: [] }, 202),
     );
-    const wrapper = mountWithQueries(InboxPage);
-    await flushPromises();
+    const wrapper = await mountPage();
     await choose(wrapper, WHITE);
 
     await importButton(wrapper).trigger("click");
@@ -281,8 +284,7 @@ describe("the inbox page", () => {
       imports += 1;
       return new Promise<never>(() => undefined);
     });
-    const wrapper = mountWithQueries(InboxPage);
-    await flushPromises();
+    const wrapper = await mountPage();
     await choose(wrapper, PASTEL);
 
     await importButton(wrapper).trigger("click");
