@@ -11,11 +11,8 @@ from contextlib import suppress
 from pathlib import Path
 
 from beets_ui.library.beets_db import ScopedBeetsLibrary
-from beets_ui.library.errors import (
-    LibraryCreationError,
-    LibraryError,
-    LibraryExistsError,
-)
+from beets_ui.library.creation_errors import LibraryCreationError, LibraryExistsError
+from beets_ui.library.errors import LibraryError
 from beets_ui.library.reasons import exception_reason, library_reason, os_reason
 from beets_ui.library.schema import pending_changes
 

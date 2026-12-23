@@ -2,8 +2,13 @@
 
 import pytest
 
-from beets_ui.library import ImportAnswerRefusedError, ImportRefusedError, LibraryError
-from beets_ui.library.errors import CodedError, LibraryCreationRefusedError
+from beets_ui.library import (
+    ImportAnswerRefusedError,
+    ImportRefusedError,
+    LibraryCreationRefusedError,
+    LibraryError,
+)
+lazy from beets_ui.library.errors import CodedError
 
 
 @pytest.mark.parametrize(
