@@ -178,8 +178,9 @@ drift a machine can see. It fails when
   names one that does not exist.
 
 It does not see a path written outside backticks, a path relative to a
-subfolder, a path with a pattern in it, or whether a path that exists is
-still the right one.
+subfolder, a path with a pattern in it, a path under a top-level file or
+folder that no longer exists (`doc-refs.ts` lists those as leads), or
+whether a path that exists is still the right one.
 
 ### Leads, not a check
 

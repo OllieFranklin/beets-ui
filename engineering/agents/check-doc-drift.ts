@@ -3,7 +3,7 @@
 // CODEOWNERS disagreeing, the Node and pnpm versions in package.json and
 // mise.toml disagreeing, or backend.md's module table and backend/src
 // disagreeing. Rationale: engineering/agent-instructions.md#the-checks.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, posix, resolve } from "node:path";
 
@@ -42,9 +42,19 @@ const documents = files.filter(
     (file.endsWith(".md") && (file.startsWith("engineering/") || file.startsWith("docs/"))),
 );
 
-function codeSpans(text: string): string[] {
-  const outsideFences = text.replaceAll(/^```[^\n]*\n[\s\S]*?^```/gm, "");
-  return [...outsideFences.matchAll(/(?<!`)`([^`\n]+)`(?!`)/g)].map((match) => match[1] ?? "");
+// Each line of a document, with the lines of fenced code blocks blanked so
+// that line numbers still match.
+function proseLines(text: string): string[] {
+  let fenced = false;
+  return text.split("\n").map((line) => {
+    const fence = line.trimStart().startsWith("```");
+    if (fence) fenced = !fenced;
+    return fence || fenced ? "" : line;
+  });
+}
+
+function codeSpans(line: string): string[] {
+  return [...line.matchAll(/(?<!`)`([^`\n]+)`(?!`)/g)].map((match) => match[1] ?? "");
 }
 
 function repositoryPath(span: string): string | undefined {
@@ -56,7 +66,7 @@ function repositoryPath(span: string): string | undefined {
 const ignored = new Set<string>();
 const missing = new Map<string, string[]>();
 for (const document of documents) {
-  for (const [index, line] of read(document).split("\n").entries()) {
+  for (const [index, line] of proseLines(read(document)).entries()) {
     for (const span of codeSpans(line)) {
       const path = repositoryPath(span);
       if (
@@ -74,18 +84,24 @@ for (const document of documents) {
 }
 if (missing.size > 0) {
   // git check-ignore lists the ignored ones, and exits 1 when there are none.
-  try {
-    const output = execFileSync("git", ["check-ignore", "--no-index", "--", ...missing.keys()], {
-      cwd: root,
-      encoding: "utf8",
-    });
-    for (const path of output.split(/\r?\n/)) ignored.add(path);
-  } catch {
-    // None is ignored.
+  // A folder-only pattern, such as backend/.venv/, matches a folder that does
+  // not exist only when it is asked with the trailing slash, so each path is
+  // asked both ways.
+  const asked = [...missing.keys()].flatMap((path) =>
+    path.endsWith("/") ? [path] : [path, `${path}/`],
+  );
+  const result = spawnSync("git", ["check-ignore", "--no-index", "--", ...asked], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  if (result.status !== 0 && result.status !== 1) {
+    console.error(`git check-ignore failed: ${result.stderr}`);
+    process.exit(1);
   }
+  for (const path of result.stdout.split(/\r?\n/)) ignored.add(path.replace(/\/$/, ""));
 }
 for (const [path, places] of missing) {
-  if (ignored.has(path)) continue;
+  if (ignored.has(path.replace(/\/$/, ""))) continue;
   for (const place of places)
     problems.push(`${place}: \`${path}\` does not exist in the repository`);
 }
