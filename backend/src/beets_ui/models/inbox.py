@@ -27,14 +27,17 @@ class InboxAlbum(StrictModel):
 
 
 class InboxFolder(StrictModel):
-    """A folder of the inbox that holds an album, or files left out."""
+    """A folder of the inbox that holds an album, or files left out, or the
+    inbox itself (path ``.``), which is the tree's top folder."""
 
     path: str = Field(description="Relative to the inbox, with forward slashes.")
     name: str
     importable: bool = Field(
         description=(
             "Whether importing it (POST /api/import) imports only whole albums: "
-            "at least one album lies inside it, and none lies partly outside it."
+            "at least one album lies inside it, and none lies partly outside it. "
+            "The inbox itself, the tree's one top folder, never is: importing all of "
+            "it in one go is a later story."
         )
     )
     album: int | None = Field(

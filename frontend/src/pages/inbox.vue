@@ -77,10 +77,12 @@ const outcome = computed((): Outcome => {
 });
 
 function describe(album: InboxAlbum): string {
+  const discs = formatCount(album.disc_count, "disc");
+  const discFolders = album.folders.slice(1).filter((path) => isWithin(path, album.folders[0]));
   const parts = [
     formatCount(album.track_count, "track"),
     album.formats.join(", "),
-    formatCount(album.disc_count, "disc"),
+    discFolders.length === 0 ? discs : `${discs} (${discFolders.map(lastName).join(", ")})`,
   ];
   if (album.left_out.length > 0) {
     parts.push(`${formatCount(album.left_out.length, "file")} left out`);
@@ -88,10 +90,49 @@ function describe(album: InboxAlbum): string {
   return parts.join(" · ");
 }
 
+function lastName(path: string): string {
+  return path.split("/").at(-1) ?? path;
+}
+
+// Whether a path is below a folder; every path is below the inbox, ".".
+function isWithin(path: string, folder: string | undefined): boolean {
+  return folder === "." ? path !== "." : folder !== undefined && path.startsWith(`${folder}/`);
+}
+
+function albumAt(data: Inbox, folder: InboxFolder): InboxAlbum | undefined {
+  return folder.album === null ? undefined : data.albums[folder.album];
+}
+
+// A folder's name in the tree. An album whose discs are sibling folders
+// (Set Disc 1, Set Disc 2) is one row, named after all of them: the tree
+// leaves out every folder but the first (engineering/inbox-listing.md).
+function rowName(data: Inbox, folder: InboxFolder): string {
+  const album = albumAt(data, folder);
+  const siblings = album?.folders.filter((path) => !isWithin(path, folder.path)) ?? [];
+  return siblings.length > 1 ? siblings.map(lastName).join(", ") : folder.name;
+}
+
 // What the tree says about the album that starts at a folder, if one does.
 function albumSummary(data: Inbox, folder: InboxFolder): string | null {
-  const album = folder.album === null ? undefined : data.albums[folder.album];
+  const album = albumAt(data, folder);
   return album === undefined ? null : `Album · ${describe(album)}`;
+}
+
+// Why a folder can't be chosen. Importing the whole inbox, ".", is a later
+// story, so an album that only the inbox holds can't be imported yet.
+function unchoosableReason(data: Inbox, folder: InboxFolder): string {
+  const album = albumAt(data, folder);
+  if (folder.path === ".") {
+    return album === undefined
+      ? "Importing the whole inbox isn't possible yet: choose a folder in it"
+      : "Importing the whole inbox isn't possible yet: put these tracks in a folder of their own to import them";
+  }
+  if (album === undefined) {
+    return "No album here";
+  }
+  return folder.path.includes("/")
+    ? "Its discs are in separate folders: choose the folder above"
+    : "Its discs are in separate folders: put them in a folder of their own to import them";
 }
 
 function leftOutLine(file: LeftOutFile): string {
@@ -116,8 +157,8 @@ function importChosen(): void {
     </Text>
     <template v-else>
       <Text tone="muted">
-        Choose a folder to import every album in it. A folder that holds part of an album, such as
-        one disc, can't be chosen: choose the folder above it.
+        Choose a folder to import every album in it. An album whose discs are side by side in
+        folders of their own is one row, and is imported by choosing the folder above it.
       </Text>
       <Tree
         v-slot="{ item, choosable }"
@@ -129,11 +170,13 @@ function importChosen(): void {
         :choosable="(folder) => folder.importable"
       >
         <Stack gap="xs">
-          <Text :tone="choosable ? 'default' : 'muted'">{{ item.name }}</Text>
+          <Text :tone="choosable ? 'default' : 'muted'">{{ rowName(view.inbox, item) }}</Text>
           <Text v-if="albumSummary(view.inbox, item) !== null" size="sm" tone="muted">
             {{ albumSummary(view.inbox, item) }}
           </Text>
-          <Text v-if="!choosable" size="sm" tone="muted">Can't be imported on its own</Text>
+          <Text v-if="!choosable" size="sm" tone="muted">
+            {{ unchoosableReason(view.inbox, item) }}
+          </Text>
         </Stack>
       </Tree>
       <Disclosure

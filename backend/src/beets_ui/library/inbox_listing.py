@@ -75,7 +75,11 @@ def _is_within(path: str, folder: str) -> bool:
 
 def _tree(albums: Sequence[InboxAlbum], loose: Sequence[LeftOutFile]) -> list[InboxFolder]:
     """The folders holding an album or a file left out, with the folders
-    above them, as a tree.
+    above them, as a tree under the inbox itself.
+
+    The inbox is the tree's one top folder, ``.``, so an album of tracks
+    loose in it has a place. It can't be imported: importing the whole inbox
+    is a later story.
 
     An album is one item, at the folder where it starts. Its other folders,
     such as a multi-disc album's ``CD1`` and ``CD2`` or its second disc's
@@ -109,4 +113,15 @@ def _tree(albums: Sequence[InboxAlbum], loose: Sequence[LeftOutFile]) -> list[In
     def children(parent: str) -> list[InboxFolder]:
         return [folder(path) for path in sorted(paths) if str(PurePosixPath(path).parent) == parent]
 
-    return children(".")
+    if not albums and not loose:
+        return []
+    return [
+        InboxFolder(
+            path=".",
+            name="Inbox",
+            importable=False,
+            album=starts.get("."),
+            albums=[],
+            folders=children("."),
+        )
+    ]

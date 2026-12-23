@@ -6,7 +6,7 @@ import {
 } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { Inbox } from "../queries/inbox";
+import type { Inbox, InboxFolder } from "../queries/inbox";
 import { failToConnect, json, mountWithQueries, neverRespond, respondTo } from "../testing";
 import InboxPage from "./inbox.vue";
 
@@ -36,47 +36,80 @@ const seeded: Inbox = {
   ],
   left_out: [{ path: "Scans/front.jpg", reason: "not_audio" }],
   folders: [
-    { path: PASTEL, name: PASTEL, importable: true, album: 0, albums: [0], folders: [] },
     {
-      path: "Scans",
-      name: "Scans",
+      path: ".",
+      name: "Inbox",
       importable: false,
       album: null,
       albums: [],
-      folders: [],
-    },
-    {
-      path: WHITE,
-      name: WHITE,
-      importable: true,
-      album: 1,
-      albums: [1],
-      folders: ["CD1", "CD2"].map((disc) => ({
-        path: `${WHITE}/${disc}`,
-        name: disc,
-        importable: false,
-        album: null,
-        albums: [],
-        folders: [],
-      })),
+      folders: [
+        { path: PASTEL, name: PASTEL, importable: true, album: 0, albums: [0], folders: [] },
+        { path: "Scans", name: "Scans", importable: false, album: null, albums: [], folders: [] },
+        // The album's disc folders are not folders of their own.
+        { path: WHITE, name: WHITE, importable: true, album: 1, albums: [1], folders: [] },
+      ],
     },
   ],
 };
+
+/** The inbox itself, holding `folders`, and maybe an album of loose tracks. */
+function root(folders: InboxFolder[], album: number | null = null): InboxFolder {
+  return { path: ".", name: "Inbox", importable: false, album, albums: [], folders };
+}
 
 /** The seeded inbox, with one folder above both albums, which imports them. */
 const withParent: Inbox = {
   ...seeded,
   folders: [
-    {
-      path: "Downloads",
-      name: "Downloads",
-      importable: true,
-      album: null,
-      albums: [0, 1],
-      folders: seeded.folders,
-    },
+    root([
+      {
+        path: "Downloads",
+        name: "Downloads",
+        importable: true,
+        album: null,
+        albums: [0, 1],
+        folders: seeded.folders.flatMap((inbox) => inbox.folders),
+      },
+    ]),
   ],
 };
+
+const SET = { track_count: 2, formats: ["MP3"], disc_count: 2, left_out: [] };
+
+/** An album whose discs are sibling folders, in a folder or at the top. */
+function siblingDiscs(parent: string): Inbox {
+  const discs = ["Set Disc 1", "Set Disc 2"].map((disc) =>
+    parent === "." ? disc : `${parent}/${disc}`,
+  );
+  const first = {
+    path: discs[0] ?? "",
+    name: "Set Disc 1",
+    importable: false,
+    album: 0,
+    albums: [],
+    folders: [],
+  };
+  return {
+    albums: [{ ...SET, folders: discs }],
+    left_out: [],
+    folders: [
+      root(
+        parent === "."
+          ? [first]
+          : [
+              {
+                path: parent,
+                name: parent,
+                importable: true,
+                album: null,
+                albums: [0],
+                folders: [first],
+              },
+            ],
+      ),
+    ],
+  };
+}
 
 type Requests = { body: unknown; path: string }[];
 
@@ -186,13 +219,46 @@ describe("the inbox page", () => {
 
     expect(wrapper.get("[role=tree]").attributes("aria-label")).toBe("Inbox folders");
     expect(wrapper.findAll("[role=treeitem]").map((treeItem) => treeItem.text())).toEqual([
+      "▾InboxImporting the whole inbox isn't possible yet: choose a folder in it",
       `${PASTEL}Album · 2 tracks · FLAC, MP3 · 1 disc · 1 file left out`,
-      "ScansCan't be imported on its own",
-      `▾${WHITE}Album · 3 tracks · FLAC, MP3 · 2 discs`,
-      "CD1Can't be imported on its own",
-      "CD2Can't be imported on its own",
+      "ScansNo album here",
+      `${WHITE}Album · 3 tracks · FLAC, MP3 · 2 discs (CD1, CD2)`,
     ]);
-    expect(item(wrapper, "CD1").attributes("aria-level")).toBe("2");
+    expect(item(wrapper, WHITE).attributes("aria-level")).toBe("2");
+  });
+
+  it("shows an album whose discs are sibling folders as one row, chosen through the folder above", async () => {
+    const wrapper = await show(siblingDiscs("Boxed"));
+
+    expect(item(wrapper, "Set Disc 1, Set Disc 2").text()).toBe(
+      "Set Disc 1, Set Disc 2Album · 2 tracks · MP3 · 2 discsIts discs are in separate folders: choose the folder above",
+    );
+    await choose(wrapper, "Set Disc 1, Set Disc 2");
+    expect(toImport(wrapper)).toContain("Choose a folder above.");
+    await choose(wrapper, "Boxed");
+    expect(toImport(wrapper)).toContain("Boxed: 1 album, 2 tracks");
+  });
+
+  it("says how to import sibling disc folders at the top of the inbox", async () => {
+    const wrapper = await show(siblingDiscs("."));
+
+    expect(item(wrapper, "Set Disc 1, Set Disc 2").text()).toContain(
+      "Its discs are in separate folders: put them in a folder of their own to import them",
+    );
+  });
+
+  it("shows an album of tracks loose in the inbox on the inbox's row, and says how to import it", async () => {
+    const wrapper = await show({
+      albums: [{ ...SET, folders: ["."] }],
+      left_out: [],
+      folders: [root([], 0)],
+    });
+
+    expect(item(wrapper, "Inbox").text()).toBe(
+      "InboxAlbum · 2 tracks · MP3 · 2 discsImporting the whole inbox isn't possible yet: put these tracks in a folder of their own to import them",
+    );
+    await choose(wrapper, "Inbox");
+    expect(item(wrapper, "Inbox").attributes("aria-selected")).toBe("false");
   });
 
   it("lists files in no album, collapsed", async () => {
@@ -243,9 +309,9 @@ describe("the inbox page", () => {
   it("doesn't choose a folder that can't be imported", async () => {
     const wrapper = await show(seeded);
 
-    await choose(wrapper, "CD1");
+    await choose(wrapper, "Scans");
 
-    expect(item(wrapper, "CD1").attributes("aria-selected")).toBe("false");
+    expect(item(wrapper, "Scans").attributes("aria-selected")).toBe("false");
     expect(toImport(wrapper)).toContain("Choose a folder above.");
     expect(importButton(wrapper).attributes("disabled")).toBeDefined();
   });

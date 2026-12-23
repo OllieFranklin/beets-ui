@@ -525,7 +525,8 @@ export interface components {
         };
         /**
          * InboxFolder
-         * @description A folder of the inbox that holds an album, or files left out.
+         * @description A folder of the inbox that holds an album, or files left out, or the
+         *     inbox itself (path ``.``), which is the tree's top folder.
          */
         InboxFolder: {
             /**
@@ -545,7 +546,7 @@ export interface components {
             folders: components["schemas"]["InboxFolder"][];
             /**
              * Importable
-             * @description Whether importing it (POST /api/import) imports only whole albums: at least one album lies inside it, and none lies partly outside it.
+             * @description Whether importing it (POST /api/import) imports only whole albums: at least one album lies inside it, and none lies partly outside it. The inbox itself, the tree's one top folder, never is: importing all of it in one go is a later story.
              */
             importable: boolean;
             /** Name */

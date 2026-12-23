@@ -47,7 +47,7 @@ test("the inbox page shows the demo albums, and doesn't scroll sideways", async 
     await expect(tree.getByRole("treeitem").filter({ hasText: album })).toBeVisible();
   }
   await expect(tree.getByRole("treeitem").filter({ hasText: WHITE_ALBUM }).first()).toContainText(
-    "Album · 3 tracks · FLAC, MP3 · 2 discs",
+    "Album · 3 tracks · FLAC, MP3 · 2 discs (CD1, CD2)",
   );
 
   const overflow = await page.evaluate(
@@ -56,13 +56,15 @@ test("the inbox page shows the demo albums, and doesn't scroll sideways", async 
   expect(overflow).toBe(0);
 });
 
-test("a disc of a multi-disc album can't be chosen", async ({ page }) => {
+test("a multi-disc album is one row, and the inbox itself can't be chosen", async ({ page }) => {
   await page.goto("/inbox");
-  const disc = page.getByRole("treeitem").filter({ hasText: "CD1" });
+  const tree = page.getByRole("tree", { name: "Inbox folders" });
+  await expect(tree.getByRole("treeitem").filter({ hasText: WHITE_ALBUM })).toHaveCount(1);
+  const inbox = tree.getByRole("treeitem", { level: 1 });
 
-  await disc.click();
+  await inbox.click();
 
-  await expect(disc).toHaveAttribute("aria-selected", "false");
+  await expect(inbox).toHaveAttribute("aria-selected", "false");
   await expect(page.getByText("Choose a folder above.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Import" })).toBeDisabled();
 });

@@ -101,26 +101,43 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
     assert inbox.left_out == []
     assert inbox.folders == [
         InboxFolder(
-            path=PASTEL_BLUES, name=PASTEL_BLUES, importable=True, album=0, albums=[0], folders=[]
-        ),
-        InboxFolder(path=DUMMY, name=DUMMY, importable=True, album=1, albums=[1], folders=[]),
-        InboxFolder(
-            path=AGAETIS_BYRJUN,
-            name=AGAETIS_BYRJUN,
-            importable=True,
-            album=2,
-            albums=[2],
-            folders=[],
-        ),
-        InboxFolder(
-            path=WHITE_ALBUM,
-            name=WHITE_ALBUM,
-            importable=True,
-            album=3,
-            albums=[3],
-            # Its discs' folders are part of the album, not folders of their own.
-            folders=[],
-        ),
+            path=".",
+            name="Inbox",
+            # Importing the whole inbox is a later story.
+            importable=False,
+            album=None,
+            albums=[],
+            folders=[
+                InboxFolder(
+                    path=PASTEL_BLUES,
+                    name=PASTEL_BLUES,
+                    importable=True,
+                    album=0,
+                    albums=[0],
+                    folders=[],
+                ),
+                InboxFolder(
+                    path=DUMMY, name=DUMMY, importable=True, album=1, albums=[1], folders=[]
+                ),
+                InboxFolder(
+                    path=AGAETIS_BYRJUN,
+                    name=AGAETIS_BYRJUN,
+                    importable=True,
+                    album=2,
+                    albums=[2],
+                    folders=[],
+                ),
+                InboxFolder(
+                    path=WHITE_ALBUM,
+                    name=WHITE_ALBUM,
+                    importable=True,
+                    album=3,
+                    albums=[3],
+                    # Its discs' folders are part of the album, not folders of their own.
+                    folders=[],
+                ),
+            ],
+        )
     ]
     assert files(areas.inbox) == inbox_before
 
@@ -206,6 +223,40 @@ def test_the_sibling_discs_are_one_album_marked_at_its_first_disc(extended: Area
     assert first.album is not None
     assert inbox.albums[first.album].folders == [f"{DISCS}/Set Disc 1", f"{DISCS}/Set Disc 2"]
     assert inbox.albums[first.album].disc_count == 2
+
+
+def test_an_album_of_tracks_loose_in_the_inbox_is_marked_at_the_inbox(areas: Areas) -> None:
+    empty = areas.inbox.parent / "loose"
+    build_inbox(empty, [InboxFile("01 A.mp3", "mp3", title="A", artist="L", album="Loose")])
+
+    inbox = _inbox(Areas(config=areas.config, music=areas.music, inbox=empty).client())
+
+    [root] = inbox.folders
+    assert (root.path, root.album, root.importable, root.folders) == (".", 0, False, [])
+    assert inbox.albums[0].folders == ["."]
+
+
+def test_sibling_discs_at_the_top_of_the_inbox_are_one_album_that_cannot_be_chosen(
+    areas: Areas,
+) -> None:
+    # Beside another album: alone, Beets would take the inbox for the album's folder.
+    empty = areas.inbox.parent / "discs"
+    build_inbox(
+        empty,
+        [
+            InboxFile("Bonus/01 E.mp3", "mp3", title="E", artist="S", album="Bonus"),
+            InboxFile("Set Disc 1/01 C.mp3", "mp3", title="C", artist="S", album="Set", disc=1),
+            InboxFile("Set Disc 2/01 D.mp3", "mp3", title="D", artist="S", album="Set", disc=2),
+        ],
+    )
+
+    inbox = _inbox(Areas(config=areas.config, music=areas.music, inbox=empty).client())
+
+    [root] = inbox.folders
+    [_, first] = root.folders
+    assert first.album is not None
+    assert (first.path, first.importable) == ("Set Disc 1", False)
+    assert inbox.albums[first.album].folders == ["Set Disc 1", "Set Disc 2"]
 
 
 @pytest.mark.parametrize("folder", [".", VARIOUS, WHITE_ALBUM, DISCS, DUMMY])
