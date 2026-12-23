@@ -24,8 +24,9 @@ Consequences and limitations:
   maintain.
 - uvicorn serves the static assets. That is adequate for a single-user
   self-hosted app, and an operator can put a reverse proxy in front.
-- There is no SPA history fallback, because there is no client-side router.
-  Unknown `/api/*` paths return JSON 404s, which a property test verifies.
+- A page loaded at a path outside `/api` gets `index.html`, for the
+  client-side router ([frontend.md](frontend.md#routing)). Unknown `/api/*`
+  paths return JSON 404s, which a property test verifies.
 
 Deferred until there is a requirement:
 
@@ -101,9 +102,8 @@ Kept, on purpose:
   start compiles in memory: importing the app took a median of 1.07 s instead
   of 0.29 s, and a container took 1.6 s instead of 0.7 s to answer
   `/api/health`.
-- **numpy.** Beets requires it through `lap`, and the importer will need it.
-  beets-ui does not import it today, but excluding it would leave the image
-  inconsistent with the lockfile.
+- **numpy.** Beets' autotagger imports it, with `lap`, to match an album's
+  files to a release's tracks, so every import needs it.
 - **Debug symbols.** The Python that uv installs already has no debug
   sections; of the dependencies, only the `yaml` and `lap` extension modules
   carry some (about 3 MB). Stripping every shared library would save about

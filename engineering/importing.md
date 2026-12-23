@@ -159,7 +159,7 @@ Saving an album takes several steps in Beets 2.15. After the answer,
 originals. `manipulate_files` then copies each file into the music area,
 storing each track's new path straight after its copy, and finally sends
 `import_task_files`, whose handlers (`fetchart`'s `cover.jpg`, `embedart`,
-`scrub`; no plugin is loaded yet) finish the album. A restart, a crash or a
+`scrub`; none of them is loaded yet) finish the album. A restart, a crash or a
 failure anywhere in between leaves the album half-imported, and importing
 it again finds it as a duplicate of the broken one. `beet import` has the
 same gap.

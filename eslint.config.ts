@@ -221,7 +221,7 @@ export default defineConfig(
   {
     // The frontend is styled only through the tokens in theme.css, and only
     // the kit in components/ui/ may style anything. Rationale and the defects
-    // each rule prevents: engineering/kit-rules.md and engineering/lint-rules.md.
+    // each rule prevents: engineering/kit-rules.md.
     files: ["frontend/src/**/*.ts", "frontend/src/**/*.vue"],
     plugins: { "better-tailwindcss": betterTailwindcss },
     settings: {

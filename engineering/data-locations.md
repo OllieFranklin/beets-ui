@@ -32,8 +32,9 @@ downloads folder shared with other tools.
   ([importing.md](importing.md#interrupted-imports)) deletes the copies its
   record lists, and the folders in the music area it leaves empty. It only
   reads the inbox: no file in it is created, changed or deleted, which
-  tests check byte for byte. Only
-  `POST /api/import` validates the music and inbox areas. The Beets config
+  tests check byte for byte. `POST /api/import` and `POST /api/library`
+  validate the music area, and `POST /api/import` and `GET /api/inbox` the
+  inbox area. The Beets config
   file reserved in the config area is not read: beets-ui's Beets
   configuration is committed in the repo
   ([beets.md](beets.md#configuration)).

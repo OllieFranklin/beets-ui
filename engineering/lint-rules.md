@@ -32,7 +32,7 @@ Ruff rule families and what they catch:
 | TID251                                               | banned APIs (below)                                                                |
 | ISC001, ISC003, ISC004                               | a missing comma joining two strings; `+` between string literals                   |
 | C901, PLR0911, PLR0912, PLR0915                      | functions too complex to follow, in `src/` ([backend.md](backend.md#file-length))  |
-| PGH, RUF100                                          | blanket or unused suppressions (moot under `--ignore-noqa`, kept for editors)      |
+| PGH, RUF                                             | Ruff's own checks; blanket or unused `noqa` (moot under `--ignore-noqa`)           |
 | ANN                                                  | missing annotations                                                                |
 | S                                                    | common security issues (bandit)                                                    |
 | ASYNC                                                | blocking calls inside async code                                                   |
@@ -177,8 +177,10 @@ which is its URL, and the kit's names (`Page`, `Text`…) are fixed by the kit.
 Both are used only through an explicit import, which Vue resolves before any
 HTML element. Other components still need multi-word names.
 
-Deliberately not yet restricted: state management patterns and module
-boundaries. These wait for real features (§7).
+Module boundaries are restricted only where a rule has needed it: API calls
+stay in `src/queries/` ([server-state.md](server-state.md)), and only the
+kit imports what it wraps ([kit-rules.md](kit-rules.md)). State management
+patterns are not restricted; they wait for real features (§7).
 
 ## Frontend styling
 

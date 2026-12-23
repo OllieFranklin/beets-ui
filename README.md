@@ -3,8 +3,9 @@
 A web frontend for [Beets](https://beets.io/), the music library manager.
 Intended to run as a single self-hosted Docker container.
 
-> Status: early. The app shows the backend's health and version, and the API
-> lists the tracks of an existing Beets library (`GET /api/tracks`).
+> Status: early. The app lists the library's tracks, creates a library on a
+> new install, and lists the inbox as albums, one folder of which can be
+> imported. Answering an import's questions is still API-only.
 
 Where it is going: [ROADMAP.md](ROADMAP.md). Engineering policy:
 [CONSTITUTION.md](CONSTITUTION.md). Agent instructions:
@@ -58,8 +59,8 @@ reloaded. Changes to dependencies or configuration trigger a rebuild.
 ## Verification
 
 ```sh
-just check    # fast: lint, type check, unit/component/property tests, API contract
-just verify   # full, identical to CI: check + formatting + audit + image build + e2e
+just check    # the fast gate, for use while working
+just verify   # the full gate, identical to CI
 just format   # apply formatting
 just gen-api  # regenerate openapi.json and frontend/src/api/schema.d.ts
 ```

@@ -11,8 +11,8 @@ has failed, and shares one request between the components that need it.
 - **One composable per endpoint,** in `src/queries/`: `useTracks()` for
   `GET /api/tracks`, `useHealth()` for `GET /api/health`, `useInbox()` for
   `GET /api/inbox`. Each owns its query
-  key, which nothing outside its file uses, and its polling interval, if it
-  polls, and returns `useQuery`'s result.
+  key, which nothing outside its file uses, and returns `useQuery`'s
+  result.
 - **One mutation per endpoint that changes something,** also in
   `src/queries/`: `useCreateLibrary()` for `POST /api/library`,
   `useStartImport()` for `POST /api/import`. It returns
@@ -34,8 +34,8 @@ has failed, and shares one request between the components that need it.
   and three retries would only delay the message by seconds.
 - **No refetch on focus.** The client also sets `refetchOnWindowFocus: false`.
   The library can be thousands of tracks, and changes only through beets-ui,
-  whose mutations refetch what they affect. A query that must stay current,
-  such as the import's status, polls instead (`refetchInterval`).
+  whose mutations refetch what they affect. A query that must stay current
+  would poll (`refetchInterval`); none does yet.
 - **A component reads one state at a time.** A page turns the query's error
   and data into one `computed` union (loading, failed or loaded) and the
   template switches on it, so the type check sees that loaded data is there.
@@ -63,8 +63,9 @@ sees, so the same failure reads the same way on every screen.
     shapes, not trusted.
 - `errorMessage(error)` gives the message. It switches over the documented
   error codes, so a code the backend adds fails the type check and
-  `switch-exhaustiveness-check` until it has a message. A list of the
-  `LibraryUnavailable` codes, checked with `satisfies`, fails the same way.
+  `switch-exhaustiveness-check` until it has a message. The list of the
+  codes whose body holds only a message, which `documentedBody` checks a
+  response against, fails the same way (`satisfies`).
 - Each message says what is wrong and, where the owner can act, what to do.
   Where the server's message adds details the owner needs, such as which
   columns differ or a backup's file name, it follows as "Details: …". The

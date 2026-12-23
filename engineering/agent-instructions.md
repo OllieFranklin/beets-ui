@@ -59,7 +59,7 @@ constitution §7: the structure agents find is the one they extend.
 | Commands an agent runs often, one line each                          | `AGENTS.md` (commands table)                                             |
 | A procedure only one role or one kind of task needs                  | a file in `engineering/agents/`                                          |
 | How a subject works now, its rules and their rationale               | the document for that subject in `engineering/`, next to the rule itself |
-| A command longer than one line, or one that must run the same always | a script in `engineering/agents/`, called by a one-line command          |
+| A command longer than one line, or one that must run the same always | a script, called by a one-line command ([where](#commands-and-scripts))  |
 | Anything an agent can find by reading the code or config             | nowhere: leave it out                                                    |
 
 Test each line with: would an agent make a mistake without it? If not, delete
@@ -111,9 +111,11 @@ the question.
 
 Give a command in Markdown only if it fits on one line. Anything longer goes
 in a script, so it can be linted, type-checked and run the same way every
-time. Write scripts in TypeScript, run by Node directly
-(`node engineering/agents/<script>.ts`), with no dependency beyond Node's
-built-in modules. `engineering/tsconfig.json` type-checks them. Running them
+time. A script that a procedure or a check of the documents runs goes in
+`engineering/agents/`; a check that `just` runs on the code, such as
+`check-suppressions.ts`, goes in `engineering/`. Write scripts in
+TypeScript, run by Node directly (`node engineering/agents/<script>.ts`),
+with no dependency beyond Node's built-in modules. `engineering/tsconfig.json` type-checks them. Running them
 relies on Node's type stripping, which needs Node 23.6 or later.
 
 ## The checks
