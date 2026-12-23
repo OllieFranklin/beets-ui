@@ -78,7 +78,8 @@ const outcome = computed((): Outcome => {
 
 function describe(album: InboxAlbum): string {
   const discs = formatCount(album.disc_count, "disc");
-  const discFolders = album.folders.slice(1).filter((path) => isWithin(path, album.folders[0]));
+  const [first] = album.folders;
+  const discFolders = album.folders.filter((path) => path !== first && parentOf(path) === first);
   const parts = [
     formatCount(album.track_count, "track"),
     album.formats.join(", "),
@@ -94,9 +95,22 @@ function lastName(path: string): string {
   return path.split("/").at(-1) ?? path;
 }
 
-// Whether a path is below a folder; every path is below the inbox, ".".
-function isWithin(path: string, folder: string | undefined): boolean {
-  return folder === "." ? path !== "." : folder !== undefined && path.startsWith(`${folder}/`);
+// The folder holding a path; the inbox, ".", holds its top folders.
+function parentOf(path: string): string {
+  const slash = path.lastIndexOf("/");
+  return slash === -1 ? "." : path.slice(0, slash);
+}
+
+// An album's disc folders are either the folders right below its first
+// folder (CD1, CD2), or its first folder and the folders beside it (Set Disc 1,
+// Set Disc 2). Beets also adds every folder below a disc folder, such as
+// CD1/Scans, to the album's folders; those are not discs.
+function siblingDiscs(album: InboxAlbum): string[] {
+  const [first] = album.folders;
+  if (first === undefined || first === ".") {
+    return [];
+  }
+  return album.folders.filter((path) => parentOf(path) === parentOf(first));
 }
 
 function albumAt(data: Inbox, folder: InboxFolder): InboxAlbum | undefined {
@@ -108,7 +122,7 @@ function albumAt(data: Inbox, folder: InboxFolder): InboxAlbum | undefined {
 // leaves out every folder but the first (engineering/inbox-listing.md).
 function rowName(data: Inbox, folder: InboxFolder): string {
   const album = albumAt(data, folder);
-  const siblings = album?.folders.filter((path) => !isWithin(path, folder.path)) ?? [];
+  const siblings = album === undefined ? [] : siblingDiscs(album);
   return siblings.length > 1 ? siblings.map(lastName).join(", ") : folder.name;
 }
 

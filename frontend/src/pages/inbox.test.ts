@@ -239,6 +239,28 @@ describe("the inbox page", () => {
     expect(toImport(wrapper)).toContain("Boxed: 1 album, 2 tracks");
   });
 
+  it("names only an album's disc folders, not the folders inside a disc", async () => {
+    const nested = await show({
+      ...seeded,
+      albums: [{ ...SET, folders: ["Album", "Album/CD1", "Album/CD1/Scans", "Album/CD2"] }],
+      folders: [
+        root([
+          { path: "Album", name: "Album", importable: true, album: 0, albums: [0], folders: [] },
+        ]),
+      ],
+    });
+    expect(item(nested, "Album").text()).toContain("2 discs (CD1, CD2)");
+    nested.unmount();
+
+    const beside = await show({
+      ...siblingDiscs("Boxed"),
+      albums: [
+        { ...SET, folders: ["Boxed/Set Disc 1", "Boxed/Set Disc 2", "Boxed/Set Disc 2/Scans"] },
+      ],
+    });
+    expect(item(beside, "Set Disc 1, Set Disc 2").text()).toContain("· 2 discs");
+  });
+
   it("says how to import sibling disc folders at the top of the inbox", async () => {
     const wrapper = await show(siblingDiscs("."));
 
