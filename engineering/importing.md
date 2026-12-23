@@ -167,8 +167,8 @@ So beets-ui keeps its own record while each album saves.
   rolls the whole add back: the library never holds an album, or part of
   one, that the record does not name. Each copy's source and
   destination are added as Beets reports the copy finished (`item_copied`).
-  `removed_album_ids` has room for albums the duplicate decision removes;
-  there are none yet. The record is deleted when `manipulate_files` returns,
+  The story that lets the duplicate decision remove albums adds them to the
+  record. The record is deleted when `manipulate_files` returns,
   after the last `import_task_files` handler. Each change writes
   `import-saving.json.new` and renames it over the record, so a stopped
   process leaves the old record or the new one, never half of one. Paths

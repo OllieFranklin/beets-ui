@@ -50,8 +50,6 @@ class SavingRecord(_RecordModel):
     album: str | None
     copies: list[SavedCopy]
     """Each copy Beets has finished, in order."""
-    removed_album_ids: list[int]
-    """Albums the duplicate decision removed. None can be yet: duplicates are skipped."""
 
 
 class SavingRecorder:
@@ -77,7 +75,6 @@ class SavingRecorder:
             album_artist=None,
             album=None,
             copies=[],
-            removed_album_ids=[],
         )
         self._write()
 
