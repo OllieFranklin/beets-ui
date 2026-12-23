@@ -15,7 +15,7 @@ changing this file or any of them, read
 | Command         | Purpose                                                                 |
 | --------------- | ----------------------------------------------------------------------- |
 | `just setup`    | install dependencies from lockfiles                                     |
-| `just check`    | fast gate: lint, type check, tests, API contract. Run often.            |
+| `just check`    | fast gate: every check that needs no Docker or network. Run often.      |
 | `just verify`   | full gate, identical to CI. Must pass before you report work as done.   |
 | `just format`   | apply formatting (with `gen-api` and `update-screenshots`, edits files) |
 | `just gen-api`  | regenerate `openapi.json` and frontend API types after changing the API |

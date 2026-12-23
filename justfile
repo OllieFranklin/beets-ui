@@ -180,9 +180,8 @@ update-screenshots:
     }
     exit $code
 
-# Fail if AGENTS.md is over its size limit, a document in engineering/ is not
-# in its index, or AGENTS.md, README.md or engineering/ has a broken link.
-# See engineering/agent-instructions.md.
+# Fail when the agent documents break a rule of their own. What it checks:
+# engineering/agent-instructions.md#the-checks.
 check-agent-docs:
     node engineering/agents/check-agent-docs.ts
 
