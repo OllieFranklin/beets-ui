@@ -139,7 +139,7 @@ request.
 The document limit is a tripwire, not the splitting rule. Agents extend the
 document they find without asking whether it still has one subject, and
 nothing else makes them stop to ask. 300 lines is above any single-subject
-document today ([frontend.md](frontend.md) is the longest), so reaching it
+document today, so reaching it
 means a document has grown unnoticed. A lower limit would force splits that
 the rule does not call for.
 
