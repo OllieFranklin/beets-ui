@@ -70,6 +70,18 @@ const uncheckedClassVariables = [
     "Make a `…Classes` variable a string, an object or an arrow function, so lint checks its classes.",
 }));
 
+// Render functions create elements, classes and styles that no template rule
+// sees. Shared by the two blocks that set no-restricted-imports below.
+const renderFunctionImports = {
+  name: "vue",
+  importNames: ["h", "createVNode", "render"],
+  message: "Build elements in templates, from the kit.",
+};
+
+// Components never call the API: each endpoint has one composable in
+// src/queries/, which owns its query key (engineering/server-state.md).
+const apiMessage = "Call the API only from a composable in src/queries/.";
+
 export default defineConfig(
   {
     ignores: [
@@ -274,24 +286,45 @@ export default defineConfig(
       "vue/no-restricted-syntax": ["error", ...uncheckedClassSources],
       // Render functions create elements, classes and styles that no
       // template rule sees.
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: [
-            {
-              name: "vue",
-              importNames: ["h", "createVNode", "render"],
-              message: "Build elements in templates, from the kit.",
-            },
-          ],
-        },
-      ],
+      "no-restricted-imports": ["error", { paths: [renderFunctionImports] }],
       // Every prop is a TypeScript type, so a style prop can be a union of
       // token names; a runtime declaration (`gap: String`) takes any string.
       "vue/define-props-declaration": ["error", "type-based"],
       // Slots are declared with defineSlots, so their use is type-checked.
       "vue/require-explicit-slots": "error",
       "vue/no-deprecated-html-elements": "error",
+    },
+  },
+  {
+    // The kit's Table is a virtual list: it places its rows at pixel offsets
+    // that the virtualizer computes while the page scrolls, which no token can
+    // express. So it alone may bind `style`. A static style attribute, and a
+    // style bound anywhere else, stay banned. Review checks that it binds only
+    // the virtualizer's numbers (engineering/frontend.md#rules).
+    files: ["frontend/src/components/ui/Table.vue"],
+    rules: { "vue/no-restricted-v-bind": ["error", ...objectBinding] },
+  },
+  {
+    // Server state goes through TanStack Query, in one composable per
+    // endpoint in src/queries/. Anywhere else, the API client and fetch are
+    // out of reach. src/api/ is the client itself.
+    files: ["frontend/src/**/*.ts", "frontend/src/**/*.vue"],
+    ignores: ["frontend/src/queries/**", "frontend/src/api/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [renderFunctionImports, { name: "openapi-fetch", message: apiMessage }],
+          patterns: [{ group: ["**/api/client"], message: apiMessage }],
+        },
+      ],
+      "no-restricted-globals": ["error", { name: "fetch", message: apiMessage }],
+      "no-restricted-properties": [
+        "error",
+        { object: "globalThis", property: "fetch", message: apiMessage },
+        { object: "window", property: "fetch", message: apiMessage },
+        { object: "self", property: "fetch", message: apiMessage },
+      ],
     },
   },
   {
@@ -336,6 +369,11 @@ export default defineConfig(
         },
         { element: ["p"], message: "Use the kit's Text." },
         { element: ["main"], message: "Use the kit's Page." },
+        { element: ["header"], message: "Use the kit's SiteHeader." },
+        {
+          element: ["table", "caption", "thead", "tbody", "tfoot", "tr", "th", "td"],
+          message: "Use the kit's Table.",
+        },
         {
           element: ["component"],
           message: "A dynamic component can render any raw element. Use the kit.",

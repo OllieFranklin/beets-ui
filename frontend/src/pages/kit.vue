@@ -3,7 +3,10 @@ import Alert from "../components/ui/Alert.vue";
 import Cluster from "../components/ui/Cluster.vue";
 import Heading from "../components/ui/Heading.vue";
 import Page from "../components/ui/Page.vue";
+import SiteHeader from "../components/ui/SiteHeader.vue";
 import Stack from "../components/ui/Stack.vue";
+import Table from "../components/ui/Table.vue";
+import type { Column } from "../components/ui/table";
 import Text from "../components/ui/Text.vue";
 import TokenSample from "../components/ui/TokenSample.vue";
 import { colors, radii, spaces, textSizes, weights } from "../components/ui/tokens";
@@ -11,6 +14,25 @@ import { colors, radii, spaces, textSizes, weights } from "../components/ui/toke
 // Every kit component in every variant, and every token. Not linked from the
 // app: its screenshot test is how a visual change to the kit gets reviewed.
 // See engineering/frontend.md.
+
+type SampleRow = { id: number; name: string; note: string | null; count: string };
+
+const sampleColumns: Column<SampleRow>[] = [
+  { label: "Name", value: (row) => row.name },
+  { label: "Note", value: (row) => row.note },
+  { label: "Count", value: (row) => row.count, numeric: true },
+];
+
+const sampleRows: SampleRow[] = [
+  { id: 1, name: "A short value", note: "Text", count: "4:44" },
+  { id: 2, name: "A row with no note", note: null, count: "12:03" },
+  {
+    id: 3,
+    name: "A long value that wraps onto more lines on a narrow screen, and on a wide one too",
+    note: "More text",
+    count: "1:02:05",
+  },
+];
 </script>
 
 <template>
@@ -62,6 +84,26 @@ import { colors, radii, spaces, textSizes, weights } from "../components/ui/toke
         <Alert tone="success">A success alert: the change was saved.</Alert>
         <Alert tone="warning">A warning alert: check this before going on.</Alert>
         <Alert tone="danger">A danger alert: something failed.</Alert>
+      </Stack>
+
+      <Stack>
+        <Heading :level="2">Site header</Heading>
+        <SiteHeader name="beets-ui">
+          <Text size="sm" tone="muted">What every page shows beside the name</Text>
+        </SiteHeader>
+      </Stack>
+
+      <Stack>
+        <Heading :level="2">Table</Heading>
+        <Text tone="muted">
+          Columns on a wide screen, a block per row on a narrow one. A missing value is a dash.
+        </Text>
+        <Table
+          label="Sample table"
+          :columns="sampleColumns"
+          :rows="sampleRows"
+          :row-key="(row) => row.id"
+        />
       </Stack>
 
       <Stack>

@@ -219,7 +219,8 @@ vue-tsc runs with `strictTemplates` (unknown props, events, components and
 directives, and wrongly typed `v-model`, are type errors) and
 `strictCssModules` (unknown CSS module classes), set in
 `frontend/tsconfig.app.json`. `data-*` attributes are allowed only as listed
-in `dataAttributes`: `data-testid`, used as a test selector.
+in `dataAttributes`: `data-testid`, used as a test selector, and `data-index`,
+which TanStack Virtual reads to measure a drawn row in the kit's `Table`.
 
 `vue/multi-word-component-names` is off in `frontend/src/pages/` and
 `frontend/src/components/ui/`. The rule keeps a component's name from

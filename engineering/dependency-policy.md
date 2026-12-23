@@ -74,3 +74,7 @@ can be removed. Current exceptions:
   widened.
 - Dependabot ignores `@playwright/test` and the Playwright image, which are
   bumped together by hand.
+- `vue-demi`'s install script is declined in `allowBuilds` (`vue-demi: false`).
+  `@tanstack/vue-query` depends on it. The script only switches its build
+  between Vue 2 and Vue 3, and the published build is already Vue 3's.
+  Remove the entry when nothing depends on `vue-demi`.

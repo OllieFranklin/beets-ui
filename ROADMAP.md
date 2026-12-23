@@ -32,14 +32,11 @@ each story teaches us more.
 The building blocks every screen uses: a closed set of design tokens, a kit
 of components that pages are built from, and lint rules that reject anything
 outside them, so that screens written by different agents stay consistent.
-What is built is in [engineering/frontend.md](engineering/frontend.md), and
-the rest of the stack and of the kit is in
-[docs/design/frontend.md](docs/design/frontend.md).
-
-One story left, independent of the import stories:
-
-- #39: the library screen: the tracks from `GET /api/tracks`, with TanStack
-  Query
+What is built, including the library screen (#39), is in
+[engineering/frontend.md](engineering/frontend.md) and
+[engineering/server-state.md](engineering/server-state.md). The rest of the
+stack and of the kit is in [docs/design/frontend.md](docs/design/frontend.md),
+and each part comes with the first story that needs it.
 
 ### Import
 

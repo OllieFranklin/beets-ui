@@ -1,23 +1,10 @@
 import { expect, test } from "@playwright/test";
 
+import { SEEDED_TRACKS } from "../seeded-library";
 import { OFFLINE_IMPORT_TEST_TIMEOUT, OFFLINE_LOOKUP_TIMEOUT } from "./offline-lookup";
 
-// The demo library and inbox defined in backend/tests/seed.py, which
-// `just test-e2e` seeds into fresh volumes for each run. The inbox is mounted
-// read-only.
-//
 // The tests in this file run in order, in one worker: the import adds tracks
-// to the library the first test reads.
-const SEEDED_TRACKS = [
-  { id: 1, title: "Airbag", artist: "Radiohead", album: "OK Computer", length: 284 },
-  { id: 2, title: "Paranoid Android", artist: "Radiohead", album: "OK Computer", length: 383 },
-  { id: 3, title: "Jóga", artist: "Björk", album: "Homogenic", length: 305 },
-  { id: 4, title: "Bachelorette", artist: "Björk", album: "Homogenic", length: 312 },
-  { id: 5, title: "Hoppípolla", artist: "Sigur Rós", album: "Takk...", length: 268 },
-  { id: 6, title: "So What", artist: "Miles Davis", album: "Kind of Blue", length: 562 },
-  { id: 7, title: "Hey Jude", artist: "The Beatles", album: null, length: 431 },
-];
-
+// to the library the first test reads. The inbox is mounted read-only.
 const INBOX_ALBUM = "Nina Simone - Pastel Blues";
 
 test("the API serves the seeded library's tracks", async ({ request }) => {
