@@ -2,7 +2,6 @@
 
 from fastapi import APIRouter, status
 
-from beets_ui.locations import IMPORT_RECORD
 from beets_ui.models.errors import AnswerRefused, ImportRefused, ImportUnavailable
 lazy from beets_ui.api.context import AppContext
 lazy from beets_ui.models.imports import Answer, ImportRequest, ImportRunning, ImportStatus
@@ -26,14 +25,7 @@ def router(context: AppContext) -> APIRouter:
         Returns at once; ``GET /api/import`` follows it. Each album is looked
         up, and then waits for an answer: ``POST /api/import/answer``.
         """
-        areas = context.import_areas()
-        return context.importer.start(
-            library=areas.library,
-            record=areas.library.parent / IMPORT_RECORD,
-            music_dir=areas.music_dir,
-            inbox_dir=areas.inbox_dir,
-            folder=request.folder,
-        )
+        return context.importer.start(context.import_areas(), request.folder)
 
     @routes.get("/api/import")
     def import_status() -> ImportStatus | None:

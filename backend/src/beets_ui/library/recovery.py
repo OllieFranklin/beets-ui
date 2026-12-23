@@ -21,7 +21,7 @@ from beets_ui.library.errors import LibraryError, LibraryNotFoundError
 from beets_ui.library.fields import AlbumArt, ItemAlbum, ItemPath
 from beets_ui.library.paths import relative_report
 from beets_ui.library.reasons import exception_reason, library_reason
-from beets_ui.library.saving import SavingRecord, new_record_path
+from beets_ui.library.saving import SavingRecord, new_record_path, record_path
 from beets_ui.library.schema import pending_changes
 from beets_ui.models.imports import InterruptedAlbum
 
@@ -36,9 +36,9 @@ class _CleanupError(Exception):
 
 
 def clean_up_interrupted(
-    *, record: Path, library: Path, music_dir: Path | None, inbox_dir: Path | None
+    *, library: Path, music_dir: Path | None, inbox_dir: Path | None
 ) -> InterruptedAlbum | None:
-    """Clean up the album named by the record file ``record``, if there is one.
+    """Clean up the album named by the record next to ``library``, if there is one.
 
     Returns None, without writing anything, when there is no record. Otherwise
     backs the library up, removes the album and its tracks from it, deletes
@@ -50,6 +50,7 @@ def clean_up_interrupted(
     Never raises: a failure is logged and returned, and the record and the
     backup are kept.
     """
+    record = record_path(library)
     try:
         saved = SavingRecord.model_validate_json(record.read_bytes())
     except FileNotFoundError:

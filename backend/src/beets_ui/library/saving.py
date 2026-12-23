@@ -13,6 +13,16 @@ lazy from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
+RECORD_NAME = "import-saving.json"
+"""The record's file name. It sits next to the library database, and is
+written as ``import-saving.json.new`` and then renamed.
+"""
+
+
+def record_path(library: Path) -> Path:
+    """The record of the album an import is saving into ``library``."""
+    return library.with_name(RECORD_NAME)
+
 
 class _RecordModel(BaseModel):
     # Paths are stored as their bytes, in base64: a name may not be valid UTF-8.

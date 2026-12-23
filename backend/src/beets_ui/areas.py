@@ -12,7 +12,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from beets_ui.library import LibraryExistsError, MusicDirNotEmptyError
+from beets_ui.library import ImportAreas, LibraryExistsError, MusicDirNotEmptyError
 from beets_ui.locations import (
     CONFIG_DIR_VARIABLE,
     INBOX_DIR_VARIABLE,
@@ -51,15 +51,6 @@ class _Area:
 _CONFIG = _Area("config", CONFIG_DIR_VARIABLE, "config_dir_not_configured", "config_dir_not_found")
 _MUSIC = _Area("music", MUSIC_DIR_VARIABLE, "music_dir_not_configured", "music_dir_not_found")
 _INBOX = _Area("inbox", INBOX_DIR_VARIABLE, "inbox_dir_not_configured", "inbox_dir_not_found")
-
-
-@dataclass(frozen=True)
-class ImportAreas:
-    """The areas an import uses, each checked."""
-
-    library: Path
-    music_dir: Path
-    inbox_dir: Path
 
 
 def library_database(locations: Locations) -> Path:

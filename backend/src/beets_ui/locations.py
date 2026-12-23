@@ -16,11 +16,6 @@ INBOX_DIR_VARIABLE = "BEETS_UI_INBOX_DIR"
 LIBRARY_DATABASE = "library.db"
 """The library database's file name inside the config area."""
 
-IMPORT_RECORD = "import-saving.json"
-"""The record of the album an import is saving, next to the library database.
-It is written as ``import-saving.json.new`` and then renamed.
-"""
-
 
 @dataclass(frozen=True)
 class Locations:
