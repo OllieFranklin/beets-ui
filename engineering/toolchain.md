@@ -57,7 +57,7 @@ that deletes data, and only those volumes' contents. `stop` keeps volumes.
 ## The gate
 
 - `just check` is the fast gate for use while working: lint, suppression
-  check, type check, unit, component and property tests, the API contract
+  check, the backend file-length check, type check, unit, component and property tests, the API contract
   check and the agent docs check.
 - `just verify` is the one authoritative gate before merging. It runs `check`
   plus a formatting check, the dependency audit, the production image build,

@@ -22,11 +22,12 @@ The boundary:
   `backend/tests/beets_plugins/` provide the fake metadata source
   ([importing.md](importing.md#tests)). `tests/test_beets_boundary.py`
   fails, naming the file and line, on any other import.
-- Its public interface (`open_library`, `Library.tracks`, `Track`,
-  `migrate_library`, `Importer` and its status and answer models, and the
-  `LibraryError`, `ImportRefusedError` and `ImportAnswerRefusedError`
-  subclasses) uses only beets-ui's own types. No Beets type or exception, and
-  no `Any`, crosses it.
+- Its public interface (`open_library`, `Library.tracks`,
+  `migrate_library`, `Importer`, and the `LibraryError`,
+  `ImportRefusedError` and `ImportAnswerRefusedError` subclasses) uses only
+  beets-ui's own types: the API's models in `beets_ui.models`
+  ([backend.md](backend.md#module-layout)), such as `Track` and the import's
+  status and answers. No Beets type or exception, and no `Any`, crosses it.
 - `beets_db.py` holds the Beets-facing database code. Importing it sets
   Beets' global configuration to beets-ui's own
   ([Configuration](#configuration)). Plugins are loaded only when an import
@@ -148,7 +149,7 @@ migration splits an old `genre` on `"; "`, `", "` and `" / "`), so a backup
 always comes first.
 
 - **When.** Starting the app (its FastAPI lifespan, `migrate_on_startup` in
-  `main.py`) checks the library in the config area. If the pinned Beets would
+  `startup.py`) checks the library in the config area. If the pinned Beets would
   change it, `migrate_library` (`migration.py`) backs it up and then opens it
   with Beets for writing once, which creates missing tables, columns and
   indexes and runs unrecorded data migrations. It then checks the schema

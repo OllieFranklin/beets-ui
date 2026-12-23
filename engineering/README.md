@@ -16,6 +16,7 @@ The [constitution](../CONSTITUTION.md) is the authoritative policy, and
 | [agent-workflow.md](agent-workflow.md)         | changing the PR workflow, roles, tokens, local agent setup or the ruleset                                                                             |
 | [architecture.md](architecture.md)             | changing the stack, the API contract, the development environment, `compose.yaml`, instance isolation or the seeded libraries                         |
 | [data-locations.md](data-locations.md)         | changing where data lives: the data areas and their variables, their mounts, or host-folder checks                                                    |
+| [backend.md](backend.md)                       | adding code to a backend module or test file, or splitting one, or a backend file is over its length limit                                            |
 | [beets.md](beets.md)                           | changing the library adapter, the Beets version or Beets configuration                                                                                |
 | [importing.md](importing.md)                   | changing imports: the importer, its answers, the cleanup of half-imported albums, their backups, `/api/import`, or the fake metadata source tests use |
 | [frontend.md](frontend.md)                     | adding or changing a page, a kit component, a design token, a route or the kit page's screenshots                                                     |

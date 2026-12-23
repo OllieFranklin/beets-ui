@@ -262,7 +262,7 @@ a file, so that loading `/kit` works. Any other missing file is a 404: after a
 redeploy, a tab still running the old build asks for scripts that no longer
 exist, and a 404 makes that failure obvious, where HTML in their place would
 fail as a wrong MIME type. An unknown `/api` path is always a JSON 404
-(`FrontendFiles` in `backend/src/beets_ui/main.py`).
+(`FrontendFiles` in `backend/src/beets_ui/api/frontend.py`).
 
 ## Screen widths
 

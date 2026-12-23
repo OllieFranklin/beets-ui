@@ -1,0 +1,96 @@
+# Backend layout
+
+Where each kind of backend code lives, when to split a module, and the limits
+that check it. Read this before adding code to a module in `backend/src`, or
+a test file in `backend/tests`. What the library adapter may do with Beets is
+in [beets.md](beets.md), and the import's design in
+[importing.md](importing.md).
+
+## Module layout
+
+Paths are relative to `backend/src/beets_ui/`.
+
+| Code                                                                  | Lives in                                         |
+| --------------------------------------------------------------------- | ------------------------------------------------ |
+| The ASGI entry point, configured from the environment                 | `main.py`                                        |
+| Building the app: lifespan, routers, exception handlers, the frontend | `app.py`                                         |
+| What runs at startup, before the first request: migration and cleanup | `startup.py`                                     |
+| Where the data areas are, from their variables                        | `locations.py`                                   |
+| Whether a data area can be used, raised as `AreaUnavailableError`     | `areas.py`                                       |
+| Exporting and checking `openapi.json`                                 | `openapi.py`                                     |
+| Every request and response body in `openapi.json`                     | `models/`, one module per area of the API        |
+| Routes                                                                | `api/`, one `APIRouter` per area of the API      |
+| What the routes share (data areas, importer, startup outcome)         | `api/context.py`                                 |
+| Turning exceptions into error responses, and each one's status code   | `api/errors.py`                                  |
+| Serving the built frontend                                            | `api/frontend.py`                                |
+| Everything that touches Beets: the library adapter                    | `library/`                                       |
+| The adapter's errors, each with its error code and path-free message  | `library/errors.py`                              |
+| Reading tracks                                                        | `library/reader.py`                              |
+| Migration, its backups, and the schema comparison                     | `library/migration.py`, `backup.py`, `schema.py` |
+| Starting an import, one at a time                                     | `library/importer.py`                            |
+| One import's progress and question: the state machine, with no Beets  | `library/import_run.py`                          |
+| The Beets import session, and the album task with its copy listener   | `library/session.py`, `album_task.py`            |
+| Reading the folder an import names in the inbox                       | `library/inbox.py`                               |
+| The saving record, and cleaning up after an interrupted import        | `library/saving.py`, `recovery.py`               |
+| Strict models of the attributes read from Beets' objects              | `library/fields.py`                              |
+| A read-only connection to a library database                          | `library/sqlite.py`                              |
+| A path-free reason for an OS or other error                           | `library/reasons.py`                             |
+
+Two rules keep the layers apart:
+
+- `models/` imports nothing else from `beets_ui`. Both the routes and the
+  library adapter use its models, so a model in `openapi.json` has one home
+  whichever side produces it. If it is in the HTTP contract, it is in
+  `models/`.
+- A route does not catch the adapter's errors. It lets them propagate to the
+  handlers in `api/errors.py`, where each error code's status is an exhaustive
+  `match` ending in `assert_never`, so a new code without a status is a type
+  error.
+
+Tests follow the subject they test: `test_api_<area>.py` for an endpoint,
+split by subject when one grows (for example `test_api_import_answers.py`
+and `test_api_import_answer_refusals.py`). Helpers that two test files need
+go in a shared module (`tests/importing.py`) or a fixture in
+`tests/conftest.py`.
+
+## Splitting a module
+
+A module has one reason to change. Split it when
+
+- its docstring has to list unrelated jobs to say what it does; or
+- a section of it has callers of its own, which use nothing else in the
+  module.
+
+Move the section to the module this document names for it. If no row fits,
+add a module and a row in the same PR. Name the new module after its job,
+never `importer_2.py` or `utils.py`.
+
+A helper that a second module needs moves to a shared module, and both use
+it. Do not copy it. The same goes for knowledge: an error code, a message or
+a rule is written once, and everything else refers to it.
+
+A refactor that a change needs goes in that change's PR, in its own commit,
+before the feature commit ([worker.md](agents/worker.md)).
+
+## File length
+
+`just check` runs `node engineering/check-file-length.ts`. It fails when a
+`.py` file under `backend/src` is longer than 300 lines, or one under
+`backend/tests` is longer than 500, and points to the splitting rule above.
+
+The limits are a tripwire, not the splitting rule: a module that reaches one
+has grown unnoticed. Do not raise a limit to make a change pass. The limits
+are protected policy, and changing them needs the owner's explicit request.
+
+Function size is checked by Ruff's complexity rules on `src/` only
+([lint-rules.md](lint-rules.md#python-ruff--basedpyright)): `C901` (complexity
+over 10), `PLR0911`, `PLR0912` and `PLR0915` (too many returns, branches or
+statements), at Ruff's defaults.
+
+What the limits do not catch, which review has to:
+
+- A file can meet its limit with an arbitrary split or crammed lines. This
+  layout gives each split a home, and the reviewer checks that a split
+  follows it.
+- A short module can still do two jobs, or duplicate code or knowledge held
+  elsewhere.
