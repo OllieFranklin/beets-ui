@@ -14,11 +14,12 @@ configuration: beets-ui passes them to each Beets ``Library`` it opens,
 because tests build several apps, with different folders, in one process.
 """
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Lock
 from typing import Self
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 lazy from collections.abc import Mapping
 
 import beets
@@ -59,6 +60,15 @@ MUSICBRAINZ_URL_VARIABLE = "BEETS_UI_MUSICBRAINZ_URL"
 musicbrainz.org."""
 
 
+_HOST_NAME = re.compile(r"[a-z0-9_-]+(\.[a-z0-9_-]+)*\.?")
+"""A host name, or an IPv4 address: dot-separated labels of letters, digits,
+hyphens and underscores (Compose service names may hold them). ``urlsplit``
+lowercases it, and checks a bracketed IPv6 address itself."""
+
+
+_BAD_PORT = "its port is not a number from 1 to 65535"
+
+
 class MusicBrainzURLError(ValueError):
     """The variable holds a value Beets could not build working URLs from."""
 
@@ -82,14 +92,9 @@ class MusicBrainzServer:
             parts = urlsplit(url)
         except ValueError:
             raise _invalid(url, "it is not a URL") from None
-        try:
-            port = parts.port
-        except ValueError:
-            raise _invalid(url, "its port is not a number from 0 to 65535") from None
         if parts.scheme not in {"http", "https"}:
             raise _invalid(url, "it must start with http:// or https://")
-        if not parts.hostname:
-            raise _invalid(url, "it has no host")
+        host = _host(url, parts)
         if parts.username is not None or parts.password is not None:
             raise _invalid(url, "it must not hold credentials")
         if parts.path not in {"", "/"}:
@@ -98,11 +103,7 @@ class MusicBrainzServer:
             raise _invalid(url, "it must not have a fragment")
         if "?" in url:
             raise _invalid(url, "it must not have a query")
-        host = f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname
-        return cls(
-            host=host if port is None else f"{host}:{port}",
-            https=parts.scheme == "https",
-        )
+        return cls(host=host, https=parts.scheme == "https")
 
     @classmethod
     def from_environment(cls, environ: Mapping[str, str]) -> Self | None:
@@ -111,6 +112,25 @@ class MusicBrainzServer:
         """
         value = environ.get(MUSICBRAINZ_URL_VARIABLE)
         return cls.from_url(value) if value else None
+
+
+def _host(url: str, parts: SplitResult) -> str:
+    """The URL's host, with its port if it gives one, as Beets' ``host``."""
+    try:
+        port = parts.port
+    except ValueError:
+        raise _invalid(url, _BAD_PORT) from None
+    if port == 0:
+        raise _invalid(url, _BAD_PORT)
+    if not parts.hostname:
+        raise _invalid(url, "it has no host")
+    if ":" in parts.hostname:
+        host = f"[{parts.hostname}]"
+    elif _HOST_NAME.fullmatch(parts.hostname):
+        host = parts.hostname
+    else:
+        raise _invalid(url, "its host is not a host name or an IP address")
+    return host if port is None else f"{host}:{port}"
 
 
 def _invalid(url: str, reason: str) -> MusicBrainzURLError:

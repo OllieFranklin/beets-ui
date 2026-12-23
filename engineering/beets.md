@@ -107,7 +107,8 @@ client reads its server once, when it is first used). A base URL such as
 scheme). Unset or empty, nothing is set, and Beets uses
 `https://musicbrainz.org` at one request a second. A value that is not an
 `http` or `https` URL with a host, or that has a path other than `/`, a
-query, a fragment, credentials or a bad port, raises `MusicBrainzURLError`,
+query, a fragment, credentials, a host that is not a host name or an IP
+address, or a port outside 1 to 65535, raises `MusicBrainzURLError`,
 naming the variable, so the app stops at startup: Beets would otherwise build
 lookup URLs from it that never work. Only the form is checked: a well-formed
 URL of the wrong server fails at the first lookup, reported on the album's

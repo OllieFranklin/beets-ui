@@ -24,6 +24,7 @@ def test_unset_or_empty_leaves_beets_default(value: str | None) -> None:
         ("https://mb.example.org:8443/", MusicBrainzServer("mb.example.org:8443", https=True)),
         ("HTTP://MB.Example.org", MusicBrainzServer("mb.example.org", https=False)),
         ("http://192.168.1.20:5000", MusicBrainzServer("192.168.1.20:5000", https=False)),
+        ("http://e2e_musicbrainz.:8080", MusicBrainzServer("e2e_musicbrainz.:8080", https=False)),
         ("http://[::1]:5000/", MusicBrainzServer("[::1]:5000", https=False)),
     ],
 )
@@ -48,9 +49,14 @@ def test_a_url_gives_beets_host_with_its_port_and_scheme(
         ("https://musicbrainz.example.org?", "it must not have a query"),
         ("https://musicbrainz.example.org/#top", "it must not have a fragment"),
         ("https://musicbrainz.example.org#", "it must not have a fragment"),
-        ("http://musicbrainz.example.org:port", "its port is not a number from 0 to 65535"),
+        ("http://exa mple.org", "its host is not a host name or an IP address"),
+        ("http://musicbrainz..example.org", "its host is not a host name or an IP address"),
+        ("http://.example.org", "its host is not a host name or an IP address"),
+        ("http://mb.example.org%2f", "its host is not a host name or an IP address"),
+        ("http://musicbrainz.example.org:port", "its port is not a number from 1 to 65535"),
         ("http://[::1", "it is not a URL"),
-        ("http://musicbrainz.example.org:70000", "its port is not a number from 0 to 65535"),
+        ("http://musicbrainz.example.org:0", "its port is not a number from 1 to 65535"),
+        ("http://musicbrainz.example.org:70000", "its port is not a number from 1 to 65535"),
     ],
 )
 def test_a_malformed_url_is_refused_naming_the_variable(url: str, reason: str) -> None:
