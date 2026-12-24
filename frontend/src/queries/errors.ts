@@ -95,6 +95,8 @@ const messageBodyCodes = {
   not_waiting: true,
   album_not_current: true,
   candidate_not_found: true,
+  duplicate_action_required: true,
+  duplicate_action_not_needed: true,
 } satisfies Record<MessageBody["error"], true>;
 
 function isMessageBodyCode(code: string): code is MessageBody["error"] {
@@ -206,6 +208,10 @@ function bodyMessage(body: ErrorBody): string {
       return "That album no longer waits for an answer: it may have been answered in another tab. The import is shown as it is now.";
     case "candidate_not_found":
       return "That release is no longer offered for the album. The import is shown as it is now: choose again.";
+    case "duplicate_action_required":
+      return "The library already has this album. Choose whether to replace it or keep both, then add it again.";
+    case "duplicate_action_not_needed":
+      return "The library doesn't have this album any more, so there is nothing to replace or keep. The import is shown as it is now: add it again.";
     case "library_not_found":
       return "There is no library in the config folder. Check that the folder holding your library.db is mounted as /config.";
     case "library_exists":

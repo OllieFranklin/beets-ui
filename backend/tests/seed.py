@@ -49,6 +49,11 @@ DUMMY = "Portishead - Dummy"
 and a WAV file holding MP3 audio."""
 MEZZANINE = "Massive Attack - Mezzanine"
 """A plain album, for the end-to-end tests to import at one screen width."""
+LOADED = "The Velvet Underground - Loaded"
+"""A plain album, for the end-to-end tests to import twice at one screen
+width: the second time, the first is already in the library."""
+PAINFUL = "Yo La Tengo - Painful"
+"""As ``LOADED``, at the other screen width."""
 
 INBOX_FILES = (
     InboxFile(
@@ -161,6 +166,42 @@ INBOX_FILES = (
         album="Mezzanine",
         track=2,
         year=1998,
+    ),
+    InboxFile(
+        f"{LOADED}/01 Who Loves the Sun.mp3",
+        "mp3",
+        title="Who Loves the Sun",
+        artist="The Velvet Underground",
+        album="Loaded",
+        track=1,
+        year=1970,
+    ),
+    InboxFile(
+        f"{LOADED}/02 Sweet Jane.flac",
+        "flac",
+        title="Sweet Jane",
+        artist="The Velvet Underground",
+        album="Loaded",
+        track=2,
+        year=1970,
+    ),
+    InboxFile(
+        f"{PAINFUL}/01 Big Day Coming.flac",
+        "flac",
+        title="Big Day Coming",
+        artist="Yo La Tengo",
+        album="Painful",
+        track=1,
+        year=1993,
+    ),
+    InboxFile(
+        f"{PAINFUL}/02 From a Motel 6.mp3",
+        "mp3",
+        title="From a Motel 6",
+        artist="Yo La Tengo",
+        album="Painful",
+        track=2,
+        year=1993,
     ),
 )
 """The demo inbox: albums of generated audio files, waiting to be imported."""

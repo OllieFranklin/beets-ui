@@ -44,8 +44,9 @@
   --font-weight-regular: 400;
   --font-weight-bold: 700;
 
-  /* The widest a page's content grows. */
+  /* The widest a page's content, and a dialog, grow. */
   --container-page: 64rem;
+  --container-dialog: 32rem;
 
   /* Corners and elevation. */
   --radius-sm: 0.25rem;

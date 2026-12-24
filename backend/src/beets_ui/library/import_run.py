@@ -13,10 +13,12 @@ lazy from pathlib import Path
 from beets_ui.library.import_errors import (
     AlbumNotCurrentError,
     CandidateNotFoundError,
+    DuplicateActionNotNeededError,
+    DuplicateActionRequiredError,
     NotWaitingError,
 )
 from beets_ui.library.paths import relative_report
-from beets_ui.models.import_requests import Answer, ApplyAnswer, StopAnswer
+from beets_ui.models.import_requests import Answer, ApplyAnswer, AsIsAnswer, StopAnswer
 from beets_ui.models.imports import (
     AlbumQuestion,
     Candidate,
@@ -30,6 +32,7 @@ from beets_ui.models.imports import (
     InterruptedAlbum,
     LeftOutFile,
 )
+lazy from beets_ui.models.duplicates import ExistingAlbum
 lazy from beets_ui.models.match_detail import MatchDetail
 
 
@@ -93,13 +96,17 @@ class ImportRun:
         self,
         folders: list[str],
         left_out: list[LeftOutFile],
+        formats: list[str],
         candidates: list[Candidate],
         own_tags: MatchDetail,
+        own_tags_duplicates: list[ExistingAlbum],
         lookup_error: str | None,
     ) -> Answer | None:
         """Wait for the answer about an album, on Beets' thread. None if the
         import is stopping, whether before or while it waits. An ``apply``
-        answer names one of ``candidates`` by its index.
+        answer names one of ``candidates`` by its index, and an ``apply`` or
+        ``as_is`` answer has a duplicate action if, and only if, the option it
+        chooses has duplicates.
         """
         with self._lock:
             if self._stopping:
@@ -109,8 +116,10 @@ class ImportRun:
                     album=next(self.numbers),
                     folders=folders,
                     left_out=left_out,
+                    formats=formats,
                     candidates=candidates,
                     own_tags=own_tags,
+                    own_tags_duplicates=own_tags_duplicates,
                     lookup_error=lookup_error,
                 )
             )
@@ -129,9 +138,7 @@ class ImportRun:
             current = waiting.question.album
             if answer.album != current:
                 raise AlbumNotCurrentError(answer.album, current)
-            count = len(waiting.question.candidates)
-            if isinstance(answer, ApplyAnswer) and answer.candidate >= count:
-                raise CandidateNotFoundError(answer.candidate, count)
+            _check_answer(waiting.question, answer)
             if isinstance(answer, StopAnswer):
                 self._stopping = True
             waiting.answer = answer
@@ -190,3 +197,23 @@ class ImportRun:
             return ImportFinished(
                 status="finished", folder=folder, albums=albums, left_out=left_out
             )
+
+
+def _check_answer(question: AlbumQuestion, answer: Answer) -> None:
+    """Refuse an answer that names a candidate ``question`` does not have, or
+    whose duplicate action does not fit the duplicates of the option it chooses.
+    """
+    match answer:
+        case ApplyAnswer(candidate=index):
+            count = len(question.candidates)
+            if index >= count:
+                raise CandidateNotFoundError(index, count)
+            duplicates = question.candidates[index].duplicates
+        case AsIsAnswer():
+            duplicates = question.own_tags_duplicates
+        case _:
+            return
+    if duplicates and answer.duplicate_action is None:
+        raise DuplicateActionRequiredError(len(duplicates))
+    if not duplicates and answer.duplicate_action is not None:
+        raise DuplicateActionNotNeededError

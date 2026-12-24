@@ -47,8 +47,8 @@ that waits. One import runs at a time; a waiting import counts as running.
   leaving the library and the file disagreeing, so the reader's
   `_ImportedItem` overrides it to raise. With its own tags, the files are
   copied unchanged.
-  Duplicates (an album with the same album artist and album in the library,
-  by the chosen tags) are skipped: `get_duplicate_action` answers `SKIP`.
+  An album already in the library is replaced, kept beside, or skipped, as
+  the answer decides ([import-duplicates.md](import-duplicates.md)).
 - **Looking up.** Beets asks each metadata source plugin for releases, and
   sorts them by distance, best first. A source that fails raises, because
   `raise_on_error` is forced on: `AlbumTask.lookup_candidates` logs it, and
@@ -112,6 +112,9 @@ this import or an earlier one, is refused rather than applied to another
 album. `apply` with a candidate's index returns that `AlbumMatch` (Beets'
 `APPLY`), `as_is` returns `ASIS`, `skip` returns `SKIP`. Each answer is checked and handed over under one lock,
 so a refused answer changes nothing.
+
+An `apply` or `as_is` answer also decides about the chosen option's
+duplicates, if it has any ([import-duplicates.md](import-duplicates.md)).
 
 **Stop** answers `SKIP` for the waiting album and for every album after it,
 which are not looked up any more, so each is reported as `not_imported` and
@@ -183,7 +186,9 @@ So beets-ui keeps its own record while each album saves.
   album artist and title. Beets commits a transaction even when an
   exception leaves it, so any failure in the add or in updating the record
   rolls the whole add back: the library never holds an album, or part of
-  one, that the record does not name. Each copy's source and
+  one, that the record does not name. The albums it replaces are added
+  before Beets removes them ([import-duplicates.md](import-duplicates.md)); a record written
+  before replacing was possible has none. Each copy's source and
   destination are added as Beets reports the copy finished (`item_copied`).
   The record is deleted when `manipulate_files` returns,
   after the last `import_task_files` handler. Each change writes a new file
@@ -219,7 +224,9 @@ So beets-ui keeps its own record while each album saves.
   `"status": "interrupted"`, until the next import starts; a failed import
   reports it as `interrupted`. Either names its inbox folders (to import
   again), its album artist and title, whether the cleanup was done or failed
-  and why, and the folders that may hold a copy cut off half-way.
+  and why, the folders that may hold a copy cut off half-way, and the albums
+  it was replacing. Their files are gone, or partly gone: the cleanup does
+  not touch them, and cannot bring them back.
 - **Failure is safe.** A failed cleanup is logged and reported; the app
   starts, and the record and any backup are kept. While the record exists,
   `POST /api/import` is refused with 409 `cleanup_pending`, because the
@@ -240,15 +247,18 @@ So beets-ui keeps its own record while each album saves.
 `music_dir_not_configured`, `music_dir_not_found`, `music_dir_not_writable`,
 `inbox_dir_not_configured`, `inbox_dir_not_found` or `library_not_writable`,
 400 `invalid_folder`, 404 `folder_not_found`, and 409 `import_running` or
-`cleanup_pending`. `POST /api/import/answer` refuses with 409 `not_waiting`
-or `album_not_current`, 404 `candidate_not_found`, and 422 for a malformed
-answer. Messages never include a host path.
+`cleanup_pending`. `POST /api/import/answer` refuses with 409 `not_waiting`,
+`album_not_current`, `duplicate_action_required` or
+`duplicate_action_not_needed`, 404 `candidate_not_found`, and 422 for a
+malformed answer. Messages never include a host path.
 
 ## Consequences and limitations
 
 - The import relies on Beets internals beyond the plugin surface: its
   pipeline stages, `ImportTask.add`, `lookup_candidates`,
-  `manipulate_files` and `finalize`, `ImportSession.choose_match`,
+  `manipulate_files`, `finalize`, `set_choice`, `find_duplicates` and
+  `remove_duplicates`, `ImportSession.choose_match` and
+  `get_duplicate_action`,
   `albums_in_dir`, and the listener registry. A Beets upgrade must be checked
   against the `test_api_import*.py` and `test_import_recovery*.py` tests.
 - Albums are looked up one at a time, after the album before them is
@@ -265,8 +275,11 @@ answer. Messages never include a host path.
   synced after the rename.
 - Removing empty folders can remove an empty folder that was there before
   the import. A folder holding only clutter such as `.DS_Store` is kept.
-- If the duplicate decision had removed an older album, its files would be
-  gone. The backup holds its library rows only. Duplicates are skipped for
-  now, so this cannot happen yet.
+- Replacing deletes the old album's files for good. If saving the new album
+  is interrupted after that, the cleanup removes the new album too, and the
+  old one is already gone: the backup it takes holds library rows only, and
+  is taken after the removal. The report names the album replaced. Beets
+  removes it a track at a time, so one interrupted part-way is left partly
+  in the library.
 - Plugin import stages, and Beets' `import_begin` event, are not run: no
   loaded plugin has any.

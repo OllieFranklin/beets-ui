@@ -147,8 +147,8 @@ tree pattern: `role="tree"` with a name, and `treeitem`s that carry their
 level, whether they are open and whether they are chosen. Up and Down move,
 Right and Left open and close, Enter or Space chooses, and a click chooses
 and opens or closes. Reka UI is a runtime dependency for this, and only the
-kit imports it: writing a tree, or the dialogs, listboxes and toasts still
-to come, by hand would mean writing their keyboard and screen-reader bugs by
+kit imports it: writing a tree or a dialog, or the listboxes and toasts
+still to come, by hand would mean writing their keyboard and screen-reader bugs by
 hand (constitution §8), and it is headless, so the tokens decide how it
 looks.
 
@@ -222,7 +222,8 @@ timeouts are in `e2e/tests/shared-imports.ts`.
 ## Screenshots
 
 `e2e/tests/kit.spec.ts` compares a full-page screenshot of `/kit` at both
-widths with the baselines in `e2e/tests/kit.spec.ts-snapshots/`. Any visual
+widths, and one with its confirm dialog open, which a full page can't show,
+with the baselines in `e2e/tests/kit.spec.ts-snapshots/`. Any visual
 change to the kit or the tokens fails it until new baselines are committed.
 
 To accept a change:

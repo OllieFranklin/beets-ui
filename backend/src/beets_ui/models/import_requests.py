@@ -8,6 +8,19 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from beets_ui.models.base import StrictModel
 
+type DuplicateChoice = Literal["replace", "keep_both"]
+"""What to do with the albums already in the library that the album duplicates."""
+
+_DUPLICATE_ACTION = Field(
+    default=None,
+    description=(
+        "Required when the chosen option has duplicates, and refused when it has none. "
+        "replace removes them from the library, and deletes their files and art in "
+        "the music area for good; keep_both adds the album beside them. To leave the "
+        "album out, answer skip."
+    ),
+)
+
 
 class ApplyAnswer(StrictModel):
     """Add the album to the library with a candidate's tags (Beets' ``APPLY``)."""
@@ -15,6 +28,7 @@ class ApplyAnswer(StrictModel):
     action: Literal["apply"]
     album: int
     candidate: int = Field(ge=0, description="The candidate's index in the question.")
+    duplicate_action: DuplicateChoice | None = _DUPLICATE_ACTION
 
 
 class AsIsAnswer(StrictModel):
@@ -22,6 +36,7 @@ class AsIsAnswer(StrictModel):
 
     action: Literal["as_is"]
     album: int
+    duplicate_action: DuplicateChoice | None = _DUPLICATE_ACTION
 
 
 class SkipAnswer(StrictModel):

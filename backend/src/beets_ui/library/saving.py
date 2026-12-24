@@ -11,7 +11,9 @@ import os
 from typing import ClassVar
 lazy from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+lazy from beets_ui.models.duplicates import AlbumName
 
 RECORD_NAME = "import-saving.json"
 """The record's file name. It sits next to the library database, and is
@@ -40,6 +42,14 @@ class SavedCopy(_RecordModel):
     destination: bytes
 
 
+class ReplacedAlbum(_RecordModel):
+    """An album already in the library that the album being saved replaces."""
+
+    album_id: int
+    album_artist: str
+    album: str
+
+
 class SavingRecord(_RecordModel):
     """The record of the album being saved, as stored in the record file."""
 
@@ -50,6 +60,10 @@ class SavingRecord(_RecordModel):
     album: str | None
     copies: list[SavedCopy]
     """Each copy Beets has finished, in order."""
+    replaced: list[ReplacedAlbum] = Field(default_factory=list)
+    """The albums Beets removes, or has removed, because this one replaces
+    them. Missing from a record written before replacing was possible.
+    """
 
 
 class SavingRecorder:
@@ -83,6 +97,20 @@ class SavingRecorder:
         self._record = self._record.model_copy(
             update={"album_id": album_id, "album_artist": album_artist, "album": album}
         )
+        self._write()
+
+    def replacing(self, albums: list[AlbumName]) -> None:
+        """Beets is about to remove ``albums``, which the album replaces."""
+        replaced = [
+            *self._record.replaced,
+            *(
+                ReplacedAlbum(
+                    album_id=album.album_id, album_artist=album.album_artist, album=album.album
+                )
+                for album in albums
+            ),
+        ]
+        self._record = self._record.model_copy(update={"replaced": replaced})
         self._write()
 
     def copied(self, source: bytes, destination: bytes) -> None:

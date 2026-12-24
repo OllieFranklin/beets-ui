@@ -2,13 +2,15 @@
 import { computed, ref, watch } from "vue";
 
 import { formatCount } from "../format";
-import type { AlbumQuestion, Answer, Candidate } from "../queries/imports";
+import type { AlbumQuestion, Answer, Candidate, DuplicateChoice } from "../queries/imports";
+import DuplicateChoiceView from "./DuplicateChoice.vue";
 import LeftOutFiles from "./LeftOutFiles.vue";
 import MatchDetail from "./MatchDetail.vue";
 import ActionBar from "./ui/ActionBar.vue";
 import Alert from "./ui/Alert.vue";
 import Button from "./ui/Button.vue";
 import ChoiceList from "./ui/ChoiceList.vue";
+import ConfirmDialog from "./ui/ConfirmDialog.vue";
 import Heading from "./ui/Heading.vue";
 import Stack from "./ui/Stack.vue";
 import Text from "./ui/Text.vue";
@@ -19,6 +21,11 @@ import Text from "./ui/Text.vue";
 // the chosen option. Skipping the album and
 // stopping the import are the ways out, apart from it. While an answer is
 // being sent, `answering` stops another being given.
+//
+// When the chosen option would duplicate albums already in the library, they
+// are shown next to it, and Add to library waits until replacing them or
+// keeping both is chosen. Replacing deletes their files, so it is confirmed
+// first; cancelling sends nothing.
 const { question, answering } = defineProps<{ question: AlbumQuestion; answering: boolean }>();
 const emit = defineEmits<{ answer: [answer: Answer] }>();
 
@@ -46,6 +53,14 @@ watch(
   },
 );
 
+// What to do with the chosen option's duplicates. Each option has its own,
+// so choosing another starts again with nothing chosen.
+const duplicateChoice = ref<DuplicateChoice | undefined>();
+const confirmingReplace = ref(false);
+watch([() => question.album, chosen], () => {
+  duplicateChoice.value = undefined;
+});
+
 function title(candidate: Candidate): string {
   return `${candidate.artist ?? "Unknown artist"} – ${candidate.album ?? "Unknown album"}`;
 }
@@ -68,17 +83,46 @@ function details(candidate: Candidate): string {
 
 const chosenOption = computed(() => options.value.find(({ key }) => key === chosen.value));
 
-function addToLibrary(): void {
+const duplicates = computed(() => {
+  const option = chosenOption.value;
+  if (option === undefined) {
+    return [];
+  }
+  return option.candidate?.duplicates ?? question.own_tags_duplicates;
+});
+
+const canAdd = computed(
+  () =>
+    chosenOption.value !== undefined &&
+    (duplicates.value.length === 0 || duplicateChoice.value !== undefined),
+);
+
+function send(): void {
   const option = chosenOption.value;
   if (option === undefined) {
     return;
   }
+  const action = duplicateChoice.value;
+  const decided =
+    duplicates.value.length === 0 || action === undefined ? {} : { duplicate_action: action };
   emit(
     "answer",
     option.candidate === null
-      ? { action: "as_is", album: question.album }
-      : { action: "apply", album: question.album, candidate: option.index },
+      ? { action: "as_is", album: question.album, ...decided }
+      : { action: "apply", album: question.album, candidate: option.index, ...decided },
   );
+}
+
+function addToLibrary(): void {
+  if (duplicates.value.length > 0 && duplicateChoice.value === "replace") {
+    confirmingReplace.value = true;
+    return;
+  }
+  send();
+}
+
+function names(): string {
+  return duplicates.value.map((album) => `${album.album_artist} – ${album.album}`).join(", ");
 }
 </script>
 
@@ -130,6 +174,31 @@ function addToLibrary(): void {
         :penalties="chosenOption.candidate?.penalties ?? null"
       />
     </Stack>
+    <Stack v-if="chosenOption !== undefined && duplicates.length > 0" gap="sm">
+      <Heading :level="3">Already in the library</Heading>
+      <DuplicateChoiceView
+        v-model:chosen="duplicateChoice"
+        :existing="duplicates"
+        :detail="chosenOption.candidate?.detail ?? question.own_tags"
+        :formats="question.formats"
+        :disabled="answering"
+      />
+    </Stack>
+    <ConfirmDialog
+      v-model:open="confirmingReplace"
+      :title="`Replace ${names()}?`"
+      confirm-label="Replace and add"
+      @confirm="send"
+    >
+      <Text>
+        {{
+          duplicates.length === 1
+            ? "The album already in the library will be removed, and its files deleted"
+            : "The albums already in the library will be removed, and their files deleted"
+        }}
+        from the music folder. They can't be brought back.
+      </Text>
+    </ConfirmDialog>
     <ActionBar>
       <template #start>
         <Button
@@ -149,9 +218,7 @@ function addToLibrary(): void {
       </template>
       <template #end>
         <Text v-if="answering" status>Sending the answer…</Text>
-        <Button :disabled="answering || chosen === undefined" @click="addToLibrary">
-          Add to library
-        </Button>
+        <Button :disabled="answering || !canAdd" @click="addToLibrary"> Add to library </Button>
       </template>
     </ActionBar>
   </Stack>

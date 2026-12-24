@@ -119,3 +119,33 @@ class CandidateNotFoundError(ImportAnswerRefusedError):
 
     def __init__(self, candidate: int, count: int) -> None:
         super().__init__(f"The album has no candidate {candidate}; it has {count}.")
+
+
+@final
+class DuplicateActionRequiredError(ImportAnswerRefusedError):
+    """The chosen option has albums already in the library as duplicates, and
+    the answer does not say whether to replace them or keep both.
+    """
+
+    code = "duplicate_action_required"
+
+    def __init__(self, count: int) -> None:
+        albums = "an album" if count == 1 else f"{count} albums"
+        super().__init__(
+            f"The library already has {albums} this option duplicates. "
+            "Give duplicate_action: replace or keep_both, or skip the album."
+        )
+
+
+@final
+class DuplicateActionNotNeededError(ImportAnswerRefusedError):
+    """The answer gives a duplicate action, but the chosen option has no
+    albums already in the library as duplicates.
+    """
+
+    code = "duplicate_action_not_needed"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The library has no album this option duplicates, so it takes no duplicate_action."
+        )

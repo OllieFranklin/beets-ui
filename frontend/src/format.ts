@@ -18,6 +18,18 @@ export function formatCount(count: number, singular: string, plural = `${singula
   return `${String(count)} ${count === 1 ? singular : plural}`;
 }
 
+const dateFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/** A moment the server gives (ISO 8601) as its day, such as `24 Dec 2026`, in UTC. */
+export function formatDate(moment: string): string {
+  return dateFormat.format(new Date(moment));
+}
+
 type LeftOutReason = components["schemas"]["LeftOutFile"]["reason"];
 
 /** Why the import leaves a file out, as the owner reads it. */

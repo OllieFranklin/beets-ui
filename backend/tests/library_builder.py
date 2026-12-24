@@ -41,3 +41,21 @@ def build_library(path: Path, tracks: Sequence[TrackSpec]) -> list[int]:
         return ids
     finally:
         library.close()
+
+
+def add_album(path: Path, albumartist: str, album: str, titles: Sequence[str]) -> int:
+    """Add an album of ``titles`` to the library at ``path``, as Beets adds one,
+    with no files, and return its id.
+    """
+    library = ScopedBeetsLibrary(path, mode="rw")
+    try:
+        items = [
+            Item(title=title, artist=albumartist, albumartist=albumartist, album=album)
+            for title in titles
+        ]
+        with library.transaction():
+            added = library.add_album(items)
+        assert added.id is not None
+        return added.id
+    finally:
+        library.close()

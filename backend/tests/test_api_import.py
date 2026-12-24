@@ -17,7 +17,6 @@ from beets_ui.models.imports import (
     ImportFailed,
     ImportStatus,
     LeftOutFile,
-    SkippedAlbum,
 )
 from tests.importing import (
     LIBRARY_AS_READ,
@@ -35,7 +34,9 @@ from tests.inbox_builder import InboxFile, build_inbox
 from tests.seed import (
     AGAETIS_BYRJUN,
     DUMMY,
+    LOADED,
     MEZZANINE,
+    PAINFUL,
     PASTEL_BLUES,
     WHITE_ALBUM,
 )
@@ -70,6 +71,7 @@ def test_imports_an_album_of_flac_and_mp3_files_with_their_own_tags(areas: Areas
             tags="own",
             album_id=1,
             track_count=2,
+            duplicates=None,
             left_out=[LeftOutFile(path=f"{PASTEL_BLUES}/cover.jpg", reason="not_audio")],
         )
     ]
@@ -108,6 +110,8 @@ def test_each_album_beets_finds_in_a_folder_is_imported_and_reported(areas: Area
         ([AGAETIS_BYRJUN], "imported"),
         # The discs' folders are one album.
         ([WHITE_ALBUM, f"{WHITE_ALBUM}/CD1", f"{WHITE_ALBUM}/CD2"], "imported"),
+        ([LOADED], "imported"),
+        ([PAINFUL], "imported"),
     ]
     assert [album.track_count for album in status.albums if album.result == "imported"] == [
         2,
@@ -115,12 +119,14 @@ def test_each_album_beets_finds_in_a_folder_is_imported_and_reported(areas: Area
         1,
         2,
         3,
+        2,
+        2,
     ]
     assert status.left_out == []
     tracks_read = tracks(client)
     assert ("Starálfur", "Sigur Rós", "Ágætis byrjun") in tracks_read
     assert ("Birthday", "The Beatles", "The Beatles") in tracks_read
-    assert len(tracks_read) == 1 + 10
+    assert len(tracks_read) == 1 + 14
     assert "Sigur Rós/Ágætis byrjun/02 Starálfur.mp3" in files(areas.music)
     assert files(areas.inbox) == inbox_before
 
@@ -142,6 +148,7 @@ def test_files_beets_would_write_into_the_inbox_are_left_out_and_reported(areas:
             tags="own",
             album_id=1,
             track_count=1,
+            duplicates=None,
             left_out=[
                 LeftOutFile(path=f"{DUMMY}/02 Sour Times", reason="no_extension"),
                 LeftOutFile(path=f"{DUMMY}/03 Strangers.wav", reason="mp3_in_wav"),
@@ -186,26 +193,6 @@ def test_files_reached_through_a_link_out_of_the_inbox_are_left_out(
         LeftOutFile(path=f"{PASTEL_BLUES}/extras/01 Secret.mp3", reason="outside_inbox")
     ]
     assert "Secret" not in [title for title, _, _ in tracks(client)]
-
-
-def test_an_album_already_in_the_library_is_skipped_as_a_duplicate(areas: Areas) -> None:
-    client = areas.client()
-    _ = import_as_is(client, PASTEL_BLUES)
-    tracks_read = tracks(client)
-    music = files(areas.music)
-
-    status = import_as_is(client, PASTEL_BLUES)
-
-    assert status.status == "finished"
-    assert status.albums == [
-        SkippedAlbum(
-            result="skipped_duplicate",
-            folders=[PASTEL_BLUES],
-            left_out=[LeftOutFile(path=f"{PASTEL_BLUES}/cover.jpg", reason="not_audio")],
-        )
-    ]
-    assert tracks(client) == tracks_read
-    assert files(areas.music) == music
 
 
 def test_the_last_import_is_forgotten_on_restart(areas: Areas) -> None:
@@ -268,7 +255,7 @@ def test_tracks_can_be_read_while_an_import_writes(areas: Areas) -> None:
     assert set(reads) == {200}
     assert statuses[-1] is not None
     assert statuses[-1].status == "finished"
-    assert len(after) == 1 + 10
+    assert len(after) == 1 + 14
 
 
 def test_names_that_are_not_utf8_are_reported_escaped(tmp_path: Path) -> None:

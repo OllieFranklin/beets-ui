@@ -17,7 +17,15 @@ from beets_ui.models.imports import LeftOutFile
 from beets_ui.models.inbox import Inbox, InboxAlbum, InboxFolder
 from tests.importing import Areas, files, import_as_is, make_areas
 from tests.inbox_builder import InboxFile, build_inbox
-from tests.seed import AGAETIS_BYRJUN, DUMMY, MEZZANINE, PASTEL_BLUES, WHITE_ALBUM
+from tests.seed import (
+    AGAETIS_BYRJUN,
+    DUMMY,
+    LOADED,
+    MEZZANINE,
+    PAINFUL,
+    PASTEL_BLUES,
+    WHITE_ALBUM,
+)
 
 # Added to the demo inbox: a folder of two albums with a folder of scans, and
 # an album whose discs are sibling folders, beside another album (alone, Beets
@@ -110,6 +118,18 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
             disc_count=2,
             left_out=[],
         ),
+        # Two plain albums, alike.
+        *(
+            InboxAlbum(
+                folders=[folder],
+                disc_folders=[],
+                track_count=2,
+                formats=["FLAC", "MP3"],
+                disc_count=1,
+                left_out=[],
+            )
+            for folder in (LOADED, PAINFUL)
+        ),
     ]
     assert inbox.left_out == []
     assert inbox.folders == [
@@ -167,6 +187,18 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
                     albums=[4],
                     # Its discs' folders are part of the album, not folders of their own.
                     folders=[],
+                ),
+                *(
+                    InboxFolder(
+                        path=folder,
+                        name=folder,
+                        importable=True,
+                        not_importable=None,
+                        album=album,
+                        albums=[album],
+                        folders=[],
+                    )
+                    for album, folder in enumerate((LOADED, PAINFUL), start=5)
                 ),
             ],
         )
@@ -451,7 +483,7 @@ def test_an_inbox_that_does_not_exist_is_refused_without_its_path(
 def test_the_inbox_is_listed_without_a_library(areas: Areas) -> None:
     areas.library.unlink()
 
-    assert len(_inbox(areas.client()).albums) == 5
+    assert len(_inbox(areas.client()).albums) == 7
 
 
 def test_an_empty_inbox_has_no_albums_or_folders(tmp_path: Path) -> None:

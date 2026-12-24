@@ -23,6 +23,7 @@ from beets_ui.library.paths import relative_report
 from beets_ui.library.reasons import exception_reason, library_reason
 from beets_ui.library.saving import SavingRecord, new_record_path, record_path
 from beets_ui.library.schema import pending_changes
+from beets_ui.models.duplicates import AlbumName
 from beets_ui.models.imports import InterruptedAlbum
 
 logger = logging.getLogger(__name__)
@@ -129,7 +130,15 @@ def _failed(saved: SavingRecord | None, message: str) -> InterruptedAlbum:
         cleanup="failed",
         message=message,
         leftover_folders=[],
+        replaced=[] if saved is None else _replaced(saved),
     )
+
+
+def _replaced(saved: SavingRecord) -> list[AlbumName]:
+    return [
+        AlbumName(album_id=album.album_id, album_artist=album.album_artist, album=album.album)
+        for album in saved.replaced
+    ]
 
 
 def _clean_up(
@@ -170,6 +179,14 @@ def _clean_up(
         leftovers or "none",
         backup,
     )
+    if saved.replaced:
+        logger.warning(
+            (
+                "The album was replacing %s, which Beets had begun removing: their files in "
+                "the music area are gone, or partly gone, and cannot be brought back"
+            ),
+            [(album.album_artist, album.album, album.album_id) for album in saved.replaced],
+        )
     return InterruptedAlbum(
         folders=saved.folders,
         album_artist=saved.album_artist,
@@ -177,6 +194,7 @@ def _clean_up(
         cleanup="done",
         message=None,
         leftover_folders=leftovers,
+        replaced=_replaced(saved),
     )
 
 

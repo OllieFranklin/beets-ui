@@ -2,7 +2,8 @@
 
 Status: **partly built**. The API imports a folder of the inbox, album by
 album, waits for an answer about each (a release, the files' own tags, or
-skip), and cleans up an album an interrupted import left half-imported. The
+skip, and whether to replace an album already in the library or keep both),
+and cleans up an album an interrupted import left half-imported. The
 inbox page lists the inbox as albums and starts an import of one folder.
 How those work is in [importing.md](../../engineering/importing.md) and
 [inbox-listing.md](../../engineering/inbox-listing.md). This note keeps only
@@ -73,10 +74,9 @@ the files' own tags, skip, and stop), are in
 [importing.md](../../engineering/importing.md#waiting-for-an-answer). Still
 to come:
 
-| You choose                         | Beets' answer                                   |
-| ---------------------------------- | ----------------------------------------------- |
-| the files' own tags, edited        | `RETAG` to `choose_match`                       |
-| replace or keep both, as duplicate | the action, to `resolve_duplicate` (question 3) |
+| You choose                  | Beets' answer             |
+| --------------------------- | ------------------------- |
+| the files' own tags, edited | `RETAG` to `choose_match` |
 
 ## Stage by stage
 
@@ -163,7 +163,10 @@ which file goes to which track with disc, number and title changes, the
 release's tracks with no file, and the files not on the release, with each
 changed value marked. Add to library, the one forward action, adds the
 chosen option; Skip and Stop sit apart from it. A failed lookup is
-explained. Still to come:
+explained. When the chosen option would duplicate an album already in the
+library, it is shown next to the album being imported, and Add to library
+waits until you choose to replace it, after confirming, or keep both
+([importing.md](../../engineering/import-duplicates.md)). Still to come:
 
 - **You see:**
   - For each candidate, where it came from when that isn't a plain
@@ -182,13 +185,8 @@ explained. Still to come:
     needed, so it is a secondary action.
   - Leave through the ways out in stage 2.
 
-  **If the album may already be in your library**, this is shown here, with
-  the existing album's details (format, track count, when it was added) next
-  to what you are importing. You decide before adding: **replace** it,
-  **keep both** or **merge** them. Add to library waits until you have
-  chosen. Skipping is the fourth answer. Whether this can happen before
-  adding is question 3; if not, the same question comes straight after Add
-  to library. Today a duplicate is skipped.
+  For an album already in your library, whether to offer **merge**, and
+  Beets' **upgrade**, beside replace and keep both: questions 11 and 17.
 
 - **Underneath:** the import waits in `choose_match`
   ([importing.md](../../engineering/importing.md#waiting-for-an-answer)).
@@ -198,11 +196,6 @@ explained. Still to come:
   - Editing the files' own tags changes the fields you edited and answers
     `RETAG`: "import these tags exactly as they are now". This is how Beets'
     own `edit` plugin works.
-  - Duplicates: Beets looks for the album in the library only after
-    `choose_match` returns, then calls `resolve_duplicate`. To ask on this
-    screen instead, beets-ui would run the same check for the selected
-    option itself, and later answer `resolve_duplicate` with the choice you
-    already made.
   - **Later:** reordering files by hand, so a file can go to a different
     track. beets-ui would build the file-to-track mapping from your order,
     rescore it with Beets' own scoring function, and return it as the match.
@@ -239,11 +232,11 @@ explained. Still to come:
   ([importing.md](../../engineering/importing.md#interrupted-imports))
   covers these plugin steps once they are loaded: those between adding and
   copying only change the album's rows, which the cleanup removes, and those
-  on the copies change only files the cleanup deletes. When the duplicate
-  decision replaces or merges an older album, the record will list the
-  album removed, and the cleanup's report says it is gone: the backup holds
-  its library rows but not its files. Question 11 decides whether beets-ui
-  should do better.
+  on the copies change only files the cleanup deletes. An album being
+  replaced is in the record, and the cleanup's report says it is gone
+  ([importing.md](../../engineering/import-duplicates.md)); a merge, if
+  offered, would need the same. Question 11 decides whether beets-ui should
+  do better.
 
   Stop, pressed while an album is saving, takes effect when saving has
   finished, at the review, so beets-ui itself never leaves an album
@@ -422,16 +415,9 @@ valid.
    that waits at the end of saving holds the next album's lookup and
    question until it ends. If lookups later run ahead (question 1), only the
    question is held.
-3. Asking about duplicates before Add to library: running Beets' duplicate
-   check for the selected option while `choose_match` waits, then answering
-   `resolve_duplicate` automatically. If this can't be done cleanly, the
-   duplicate question comes straight after Add to library. From the spike
-   (#32): Beets checks for duplicates right after `choose_match` returns, on
-   the same thread, with `task.find_duplicates`. It uses the chosen option's
-   tags (for a candidate, the release's album artist and album), so the
-   result depends on the option selected, not only on the files. Running it
-   while waiting needs the task's choice set to that option first, because
-   `find_duplicates` reads `chosen_info()`.
+3. **Answered (#52):** duplicates are found for each option while the album
+   waits, and decided before Add to library
+   ([importing.md](../../engineering/import-duplicates.md)).
 4. Dropping albums you didn't choose that sit under a folder handed to Beets.
    Beets' `import_task_created` event lets a plugin replace a task, so
    probably with nothing; check that this works and that nothing else sees
@@ -473,5 +459,6 @@ valid.
     ([importing.md](../../engineering/importing.md#running-an-import)).
 17. Beets 2.15 has a fourth duplicate action, **upgrade**, as well as replace,
     keep both and merge. It keeps whichever tracks are better and removes the
-    ones they supersede. Decide, in the duplicates story, whether to offer it,
-    and how it fits with removal in the review (question 11).
+    ones they supersede. The duplicates story (#52) left it out, with merge.
+    Decide whether to offer it, and how it fits with removal in the review
+    (question 11).

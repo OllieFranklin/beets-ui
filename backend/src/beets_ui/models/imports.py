@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from beets_ui.models.base import StrictModel
+lazy from beets_ui.models.duplicates import AlbumDuplicates, AlbumName, DuplicateOutcome
 lazy from beets_ui.models.match_detail import MatchDetail, Penalty
 
 type LeftOutReason = Literal[
@@ -69,10 +70,15 @@ class ImportedAlbum(StrictModel):
     album_id: int
     track_count: int
     left_out: AlbumLeftOut
+    duplicates: DuplicateOutcome | None = Field(
+        description="Null if the library had no album it duplicated."
+    )
 
 
 class SkippedAlbum(StrictModel):
-    """An album not imported because the library already has it.
+    """An album not imported because the library already has it, and the
+    answer did not decide about every album Beets found: one was added to the
+    library after the question was asked.
 
     Beets finds it by album artist and album title. The library is unchanged.
     """
@@ -127,6 +133,7 @@ class Candidate(StrictModel):
     catalog_number: str | None
     penalties: list[Penalty] = Field(description="Largest first. Empty for a perfect match.")
     detail: MatchDetail
+    duplicates: AlbumDuplicates
 
 
 class AlbumQuestion(StrictModel):
@@ -143,10 +150,14 @@ class AlbumQuestion(StrictModel):
     left_out: list[LeftOutFile] = Field(
         description="Files in its folders that will not be imported, whatever the answer."
     )
+    formats: list[str] = Field(
+        description="Its files' formats, such as FLAC, each once, sorted, as for an ExistingAlbum."
+    )
     candidates: list[Candidate] = Field(description="Best first. An answer names one by index.")
     own_tags: MatchDetail = Field(
         description="What adding the album with its files' own tags would store: nothing changed."
     )
+    own_tags_duplicates: AlbumDuplicates
     lookup_error: str | None = Field(
         description=(
             "Why looking the album up failed, such as ConnectionError, or null. "
@@ -176,6 +187,13 @@ class InterruptedAlbum(StrictModel):
         description=(
             "Folders in the music area, relative to it, with forward slashes, that "
             "may hold a copy cut off half-way. They were left as they are."
+        )
+    )
+    replaced: list[AlbumName] = Field(
+        description=(
+            "Albums already in the library that this album was replacing. Removing "
+            "them had begun, so their files in the music area are gone, or partly "
+            "gone, for good: the cleanup cannot bring them back."
         )
     )
 

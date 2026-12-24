@@ -22,12 +22,15 @@ from beets.util import pipeline
 lazy from beets.importer.stages import StageCoro, StageMessage
 
 from beets_ui.library.album_task import AlbumTask, ImportTarget
+from beets_ui.library.duplicates import DuplicateDecision, duplicates_if_chosen, formats
 from beets_ui.library.inbox import read_tasks
 from beets_ui.library.match_detail import own_tags_detail, release_candidate
 from beets_ui.library.reasons import exception_reason
 from beets_ui.library.recovery import clean_up_interrupted
 from beets_ui.models.import_requests import ApplyAnswer, AsIsAnswer, SkipAnswer, StopAnswer
 lazy from beets_ui.library.import_run import ImportRun
+lazy from beets_ui.models.duplicates import ExistingAlbum
+lazy from beets_ui.models.import_requests import DuplicateChoice
 
 logger = logging.getLogger(__name__)
 
@@ -101,17 +104,26 @@ class _Session(ImportSession):
             raise TypeError(msg)
         matches = [match for match in task.candidates or () if isinstance(match, AlbumMatch)]
         relative = self.import_run.relative
+        duplicates = [duplicates_if_chosen(task, self.lib, match) for match in matches]
+        own_tags_duplicates = duplicates_if_chosen(task, self.lib, Action.ASIS)
         answer = self.import_run.ask(
             task.folders(),
             task.left_out(),
-            [release_candidate(match, task.items, relative) for match in matches],
+            formats(task.items),
+            [
+                release_candidate(match, task.items, relative, albums)
+                for match, albums in zip(matches, duplicates, strict=True)
+            ],
             own_tags_detail(task.items, relative),
+            own_tags_duplicates,
             task.lookup_error,
         )
         match answer:
-            case ApplyAnswer(candidate=candidate):
+            case ApplyAnswer(candidate=candidate, duplicate_action=action):
+                task.duplicate_decision = _decision(action, duplicates[candidate])
                 return matches[candidate]
-            case AsIsAnswer():
+            case AsIsAnswer(duplicate_action=action):
+                task.duplicate_decision = _decision(action, own_tags_duplicates)
                 return Action.ASIS
             case SkipAnswer():
                 return Action.SKIP
@@ -123,7 +135,24 @@ class _Session(ImportSession):
     def get_duplicate_action(
         self, task: ImportTask, found_duplicates: Sequence[object]
     ) -> DuplicateAction:
-        """Albums already in the library are skipped. Deciding about them is a
-        later story.
+        """The action the answer decided for the albums Beets found as
+        duplicates, on this thread straight after ``choose_match``. Albums
+        the answer did not decide about are skipped as duplicates.
         """
-        return DuplicateAction.SKIP
+        if not isinstance(task, AlbumTask):
+            msg = f"beets-ui imports only its own album tasks, not {type(task).__name__}"
+            raise TypeError(msg)
+        return task.resolve_duplicates(found_duplicates)
+
+
+def _decision(
+    action: DuplicateChoice | None, duplicates: list[ExistingAlbum]
+) -> DuplicateDecision | None:
+    """What the answer decided about the albums its option duplicates. The
+    answer has an action if, and only if, there are any (``ImportRun.answer``).
+    """
+    if action is None:
+        return None
+    return DuplicateDecision(
+        action=action, album_ids=frozenset(album.album_id for album in duplicates)
+    )

@@ -1,6 +1,31 @@
 {
   "components": {
     "schemas": {
+      "AlbumName": {
+        "additionalProperties": false,
+        "description": "An album in the library, by its ID, album artist and title.",
+        "properties": {
+          "album": {
+            "title": "Album",
+            "type": "string"
+          },
+          "album_artist": {
+            "title": "Album Artist",
+            "type": "string"
+          },
+          "album_id": {
+            "title": "Album Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "album_id",
+          "album_artist",
+          "album"
+        ],
+        "title": "AlbumName",
+        "type": "object"
+      },
       "AlbumQuestion": {
         "additionalProperties": false,
         "description": "An album waiting for an answer: ``POST /api/import/answer``.",
@@ -26,6 +51,14 @@
             "title": "Folders",
             "type": "array"
           },
+          "formats": {
+            "description": "Its files' formats, such as FLAC, each once, sorted, as for an ExistingAlbum.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Formats",
+            "type": "array"
+          },
           "left_out": {
             "description": "Files in its folders that will not be imported, whatever the answer.",
             "items": {
@@ -49,14 +82,24 @@
           "own_tags": {
             "$ref": "#/components/schemas/MatchDetail",
             "description": "What adding the album with its files' own tags would store: nothing changed."
+          },
+          "own_tags_duplicates": {
+            "description": "Albums already in the library that Beets would find as duplicates if this option were chosen. If there are any, an answer choosing it needs a duplicate_action.",
+            "items": {
+              "$ref": "#/components/schemas/ExistingAlbum"
+            },
+            "title": "Own Tags Duplicates",
+            "type": "array"
           }
         },
         "required": [
           "album",
           "folders",
           "left_out",
+          "formats",
           "candidates",
           "own_tags",
+          "own_tags_duplicates",
           "lookup_error"
         ],
         "title": "AlbumQuestion",
@@ -150,7 +193,9 @@
             "enum": [
               "not_waiting",
               "album_not_current",
-              "candidate_not_found"
+              "candidate_not_found",
+              "duplicate_action_required",
+              "duplicate_action_not_needed"
             ],
             "title": "Error",
             "type": "string"
@@ -185,6 +230,17 @@
             "minimum": 0.0,
             "title": "Candidate",
             "type": "integer"
+          },
+          "duplicate_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DuplicateChoice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required when the chosen option has duplicates, and refused when it has none. replace removes them from the library, and deletes their files and art in the music area for good; keep_both adds the album beside them. To leave the album out, answer skip."
           }
         },
         "required": [
@@ -207,6 +263,17 @@
           "album": {
             "title": "Album",
             "type": "integer"
+          },
+          "duplicate_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DuplicateChoice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required when the chosen option has duplicates, and refused when it has none. replace removes them from the library, and deletes their files and art in the music area for good; keep_both adds the album beside them. To leave the album out, answer skip."
           }
         },
         "required": [
@@ -280,6 +347,14 @@
           "detail": {
             "$ref": "#/components/schemas/MatchDetail"
           },
+          "duplicates": {
+            "description": "Albums already in the library that Beets would find as duplicates if this option were chosen. If there are any, an answer choosing it needs a duplicate_action.",
+            "items": {
+              "$ref": "#/components/schemas/ExistingAlbum"
+            },
+            "title": "Duplicates",
+            "type": "array"
+          },
           "label": {
             "anyOf": [
               {
@@ -347,7 +422,8 @@
           "media",
           "catalog_number",
           "penalties",
-          "detail"
+          "detail",
+          "duplicates"
         ],
         "title": "Candidate",
         "type": "object"
@@ -357,6 +433,105 @@
         "description": "Create a library: no options.",
         "properties": {},
         "title": "CreateLibraryRequest",
+        "type": "object"
+      },
+      "DuplicateChoice": {
+        "enum": [
+          "replace",
+          "keep_both"
+        ],
+        "type": "string"
+      },
+      "DuplicateOutcome": {
+        "additionalProperties": false,
+        "description": "What became of the albums already in the library that an imported\nalbum duplicated, by the answer's ``duplicate_action``.\n\n- ``replace``: they were removed from the library, and their files and\n  art in the music area deleted for good.\n- ``keep_both``: they stay, and the album was added beside them.",
+        "properties": {
+          "action": {
+            "enum": [
+              "replace",
+              "keep_both"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "albums": {
+            "items": {
+              "$ref": "#/components/schemas/AlbumName"
+            },
+            "title": "Albums",
+            "type": "array"
+          }
+        },
+        "required": [
+          "action",
+          "albums"
+        ],
+        "title": "DuplicateOutcome",
+        "type": "object"
+      },
+      "ExistingAlbum": {
+        "additionalProperties": false,
+        "description": "An album already in the library that Beets finds as a duplicate of the\nalbum being imported, if it is added with an option: one with the same\nalbum artist and album title as the option gives it.",
+        "properties": {
+          "added": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was added to the library, if known.",
+            "title": "Added"
+          },
+          "album": {
+            "title": "Album",
+            "type": "string"
+          },
+          "album_artist": {
+            "title": "Album Artist",
+            "type": "string"
+          },
+          "album_id": {
+            "title": "Album Id",
+            "type": "integer"
+          },
+          "formats": {
+            "description": "Its tracks' formats, such as FLAC, each once, sorted.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Formats",
+            "type": "array"
+          },
+          "track_count": {
+            "title": "Track Count",
+            "type": "integer"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "album_id",
+          "album_artist",
+          "album",
+          "year",
+          "track_count",
+          "formats",
+          "added"
+        ],
+        "title": "ExistingAlbum",
         "type": "object"
       },
       "FileChange": {
@@ -803,6 +978,17 @@
             "title": "Album Id",
             "type": "integer"
           },
+          "duplicates": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DuplicateOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null if the library had no album it duplicated."
+          },
           "folders": {
             "description": "Relative to the inbox, with forward slashes.",
             "items": {
@@ -843,7 +1029,8 @@
           "tags",
           "album_id",
           "track_count",
-          "left_out"
+          "left_out",
+          "duplicates"
         ],
         "title": "ImportedAlbum",
         "type": "object"
@@ -1107,6 +1294,14 @@
             ],
             "description": "Why the cleanup failed. Null when it is done.",
             "title": "Message"
+          },
+          "replaced": {
+            "description": "Albums already in the library that this album was replacing. Removing them had begun, so their files in the music area are gone, or partly gone, for good: the cleanup cannot bring them back.",
+            "items": {
+              "$ref": "#/components/schemas/AlbumName"
+            },
+            "title": "Replaced",
+            "type": "array"
           }
         },
         "required": [
@@ -1115,7 +1310,8 @@
           "album",
           "cleanup",
           "message",
-          "leftover_folders"
+          "leftover_folders",
+          "replaced"
         ],
         "title": "InterruptedAlbum",
         "type": "object"
@@ -1533,7 +1729,7 @@
       },
       "SkippedAlbum": {
         "additionalProperties": false,
-        "description": "An album not imported because the library already has it.\n\nBeets finds it by album artist and album title. The library is unchanged.",
+        "description": "An album not imported because the library already has it, and the\nanswer did not decide about every album Beets found: one was added to the\nlibrary after the question was asked.\n\nBeets finds it by album artist and album title. The library is unchanged.",
         "properties": {
           "folders": {
             "description": "Relative to the inbox, with forward slashes.",
