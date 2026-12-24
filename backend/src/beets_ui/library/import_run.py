@@ -10,21 +10,27 @@ from threading import Event, Lock
 lazy from collections.abc import Callable, Iterator, Sequence
 lazy from pathlib import Path
 
+lazy from pydantic import MISSING
+
 from beets_ui.library.import_errors import (
     AlbumNotCurrentError,
     BlankSearchError,
+    BlankTagError,
     CandidateNotFoundError,
     DuplicateActionNotNeededError,
     DuplicateActionRequiredError,
+    InvalidNumberError,
     InvalidReleaseIdError,
     NotWaitingError,
     RevisionNotCurrentError,
+    TrackNotFoundError,
 )
 from beets_ui.library.paths import relative_report
 from beets_ui.models.import_requests import (
     Answer,
     ApplyAnswer,
     AsIsAnswer,
+    EditOwnTagsAnswer,
     ReleaseIdAnswer,
     RescanAnswer,
     SearchAnswer,
@@ -70,6 +76,7 @@ class ImportRun:
     _left_out: list[LeftOutFile] = field(default_factory=list)
     _waiting: _Waiting | None = None
     _looking_up: AlbumQuestion | None = None
+    _editing: AlbumQuestion | None = None
     _stopping: bool = False
     _ended: bool = False
     _failure: str | None = None
@@ -114,6 +121,7 @@ class ImportRun:
         """
         with self._lock:
             self._looking_up = None
+            self._editing = None
             if self._stopping:
                 return None
             waiting = _Waiting(question=question)
@@ -138,16 +146,22 @@ class ImportRun:
                 self._stopping = True
             if isinstance(answer, SearchAnswer | ReleaseIdAnswer | RescanAnswer):
                 self._looking_up = question
+            if isinstance(answer, EditOwnTagsAnswer):
+                self._editing = question
             waiting.answer = answer
             self._waiting = None
             waiting.answered.set()
-            return ImportRunning(
-                status="running",
-                folder=self.folder,
-                albums=list(self._albums),
-                left_out=list(self._left_out),
-                looking_up=self._looking_up,
-            )
+            return self._running()
+
+    def _running(self) -> ImportRunning:
+        return ImportRunning(
+            status="running",
+            folder=self.folder,
+            albums=list(self._albums),
+            left_out=list(self._left_out),
+            looking_up=self._looking_up,
+            editing=self._editing,
+        )
 
     def stop(self) -> None:
         """Stop the import: the album waiting, if any, and every album after
@@ -166,6 +180,7 @@ class ImportRun:
             self._ended = True
             self._waiting = None
             self._looking_up = None
+            self._editing = None
             self._failure = failure
             self._interrupted = interrupted
 
@@ -183,13 +198,7 @@ class ImportRun:
                         left_out=left_out,
                         question=self._waiting.question,
                     )
-                return ImportRunning(
-                    status="running",
-                    folder=folder,
-                    albums=albums,
-                    left_out=left_out,
-                    looking_up=self._looking_up,
-                )
+                return self._running()
             if self._failure is not None:
                 return ImportFailed(
                     status="failed",
@@ -213,6 +222,8 @@ def _check(answer: Answer, question: AlbumQuestion, is_release_id: Callable[[str
     match answer:
         case ApplyAnswer() | AsIsAnswer():
             _check_adding(answer, question)
+        case EditOwnTagsAnswer():
+            _check_edits(answer, question)
         case SearchAnswer(search_artist=artist, search_album=album):
             if not artist.strip() or not album.strip():
                 raise BlankSearchError
@@ -241,3 +252,34 @@ def _check_adding(answer: ApplyAnswer | AsIsAnswer, question: AlbumQuestion) -> 
         raise DuplicateActionRequiredError(len(duplicates))
     if not duplicates and answer.duplicate_action is not None:
         raise DuplicateActionNotNeededError
+
+
+def _check_edits(answer: EditOwnTagsAnswer, question: AlbumQuestion) -> None:
+    """Refuse edits unless they are for the question's current revision, name
+    only the album's files, leave no required tag blank, and give only
+    positive numbers.
+    """
+    if answer.revision != question.revision:
+        raise RevisionNotCurrentError(answer.revision, question.revision)
+    album = answer.album_tags
+    _check_text("album artist", album.albumartist, None)
+    _check_text("album title", album.album, None)
+    _check_number("year", album.year, None)
+    paths = {file.path for file in question.own_tags.files}
+    for path, track in answer.tracks.items():
+        if path not in paths:
+            raise TrackNotFoundError(path)
+        _check_text("title", track.title, path)
+        _check_text("artist", track.artist, path)
+        _check_number("track number", track.track, path)
+        _check_number("disc number", track.disc, path)
+
+
+def _check_text(tag: str, value: str | MISSING, path: str | None) -> None:
+    if value is not MISSING and not value.strip():
+        raise BlankTagError(tag, path)
+
+
+def _check_number(tag: str, value: int | MISSING | None, path: str | None) -> None:
+    if isinstance(value, int) and value < 1:
+        raise InvalidNumberError(tag, path)

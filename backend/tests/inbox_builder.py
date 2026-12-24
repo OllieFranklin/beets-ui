@@ -129,6 +129,8 @@ class FileTags(BaseModel):
     artist: str
     album: str
     albumartist: str
+    track: int
+    disc: int
     year: int
     label: str
     mb_albumid: str

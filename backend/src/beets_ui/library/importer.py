@@ -98,7 +98,12 @@ class Importer:
             self._thread = thread
             self._interrupted = None
             return ImportRunning(
-                status="running", folder=folder, albums=[], left_out=[], looking_up=None
+                status="running",
+                folder=folder,
+                albums=[],
+                left_out=[],
+                looking_up=None,
+                editing=None,
             )
 
     def status(self) -> ImportStatus | None:
@@ -116,12 +121,15 @@ class Importer:
 
         Raises :class:`NotWaitingError` if no album is waiting,
         :class:`AlbumNotCurrentError` if the answer names another album,
-        :class:`RevisionNotCurrentError` if it applies a candidate from an
-        earlier list, :class:`CandidateNotFoundError` if it names a candidate
-        the album does not have, :class:`BlankSearchError` for a search
-        without both an artist and an album, and
-        :class:`InvalidReleaseIdError` for a release ID no metadata source can
-        read. A refused answer changes nothing.
+        :class:`RevisionNotCurrentError` if it adds the album, or edits its
+        tags, as an earlier revision showed them,
+        :class:`CandidateNotFoundError` if it names a candidate the album does
+        not have, :class:`BlankSearchError` for a search with a blank artist
+        or album, :class:`InvalidReleaseIdError` for a release ID no metadata
+        source can read, and :class:`BlankTagError`,
+        :class:`InvalidNumberError` or :class:`TrackNotFoundError` for edits
+        that leave a required tag blank, give a number below 1, or name a file
+        the album does not have. A refused answer changes nothing.
         """
         with self._lock:
             if self._run is None:

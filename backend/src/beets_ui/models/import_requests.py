@@ -4,7 +4,7 @@ import, and the answers to an album's question.
 
 from typing import Annotated, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import MISSING, BaseModel, ConfigDict, Field
 
 from beets_ui.models.base import StrictModel
 
@@ -35,14 +35,16 @@ class ApplyAnswer(StrictModel):
 
 
 class AsIsAnswer(StrictModel):
-    """Add the album to the library with its files' own tags (Beets' ``ASIS``)."""
+    """Add the album to the library with its files' own tags (Beets' ``ASIS``),
+    or with them as edited, if they were (``RETAG``).
+    """
 
     action: Literal["as_is"]
     album: int
     revision: int = Field(
         description=(
             "The question's revision, so that the files' own tags as an earlier "
-            "revision showed them, before a rescan, are refused."
+            "revision showed them, before a rescan or an edit, are refused."
         )
     )
     duplicate_action: DuplicateChoice | None = _DUPLICATE_ACTION
@@ -95,12 +97,59 @@ class RescanAnswer(StrictModel):
     album: int
 
 
+_NUMBER = "A positive whole number, or null for none. Left out, it is unchanged."
+
+
+class AlbumTagEdits(StrictModel):
+    """The album's tags to change. Each applies to every track. One left out
+    is unchanged.
+    """
+
+    albumartist: str | MISSING = Field(
+        default=MISSING, description="The album artist. Can't be blank."
+    )
+    album: str | MISSING = Field(default=MISSING, description="The album's title. Can't be blank.")
+    year: int | MISSING | None = Field(default=MISSING, description=_NUMBER)
+
+
+class TrackTagEdits(StrictModel):
+    """One track's tags to change. One left out is unchanged."""
+
+    title: str | MISSING = Field(default=MISSING, description="Can't be blank.")
+    artist: str | MISSING = Field(
+        default=MISSING, description="The track's artist. Can't be blank."
+    )
+    track: int | MISSING | None = Field(default=MISSING, description=_NUMBER)
+    disc: int | MISSING | None = Field(default=MISSING, description=_NUMBER)
+
+
+class EditOwnTagsAnswer(StrictModel):
+    """Change the files' own tags the album would be added with, before
+    adding it. Nothing is written: the album waits again, with a new
+    revision whose ``own_tags`` shows the edits. Edits add to earlier ones.
+    An ``as_is`` answer then adds the album with them, and writes them into
+    the copies in the music area. The inbox is never written.
+    """
+
+    action: Literal["edit_own_tags"]
+    album: int
+    revision: int = Field(
+        description="The question's revision, so that edits to tags it no longer shows are refused."
+    )
+    album_tags: AlbumTagEdits = Field(default_factory=AlbumTagEdits)
+    tracks: dict[str, TrackTagEdits] = Field(
+        default_factory=dict[str, TrackTagEdits],
+        description="Each track's edits, by its file's path as own_tags reports it.",
+    )
+
+
 type LookupAnswer = SearchAnswer | ReleaseIdAnswer | RescanAnswer
 """An answer that looks the album up again rather than deciding about it."""
 
 type Answer = Annotated[
     ApplyAnswer
     | AsIsAnswer
+    | EditOwnTagsAnswer
     | SkipAnswer
     | StopAnswer
     | SearchAnswer

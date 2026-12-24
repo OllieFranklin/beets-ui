@@ -188,3 +188,41 @@ class InvalidReleaseIdError(ImportAnswerRefusedError):
             "That is not a MusicBrainz release ID or link, such as "
             "https://musicbrainz.org/release/<ID>."
         )
+
+
+def _tag_place(path: str | None) -> str:
+    return "the album" if path is None else f"the track of {path!r}"
+
+
+@final
+class BlankTagError(ImportAnswerRefusedError):
+    """An edit leaves blank a tag that can't be: the album artist, the
+    album's title, or a track's title or artist.
+    """
+
+    code = "blank_tag"
+
+    def __init__(self, tag: str, path: str | None) -> None:
+        super().__init__(f"The {tag} of {_tag_place(path)} can't be blank.")
+
+
+@final
+class InvalidNumberError(ImportAnswerRefusedError):
+    """An edit gives a year, track or disc number that is not positive."""
+
+    code = "invalid_number"
+
+    def __init__(self, tag: str, path: str | None) -> None:
+        super().__init__(
+            f"The {tag} of {_tag_place(path)} must be a whole number above 0, or empty."
+        )
+
+
+@final
+class TrackNotFoundError(ImportAnswerRefusedError):
+    """An edit names a file the waiting album does not have."""
+
+    code = "track_not_found"
+
+    def __init__(self, path: str) -> None:
+        super().__init__(f"The album has no track from the file {path!r}.")

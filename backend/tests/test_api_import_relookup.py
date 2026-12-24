@@ -69,6 +69,7 @@ def test_a_search_replaces_the_candidates_with_what_it_finds(areas: Areas) -> No
             albums=[],
             left_out=[],
             looking_up=before.question,
+            editing=None,
         )
         assert (after.question.album, after.question.revision) == (1, 2)
         assert offered(after.question) == AGAETIS_OFFERED
