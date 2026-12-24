@@ -14,10 +14,8 @@ import pytest
 
 from beets_ui.library import backup, saving
 from beets_ui.library.saving import RECORD_NAME
-from beets_ui.models.imports import (
-    ImportFailed,
-    InterruptedAlbum,
-)
+from beets_ui.models.imports import ImportFailed
+from beets_ui.models.interrupted import InterruptedAlbum
 from tests.importing import (
     LIBRARY_AS_READ,
     PASTEL_BLUES_COPIES,

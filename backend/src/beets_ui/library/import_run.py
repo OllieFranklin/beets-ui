@@ -44,10 +44,10 @@ from beets_ui.models.imports import (
     ImportStatus,
     ImportStopped,
     ImportWaiting,
-    InterruptedAlbum,
     LeftOutFile,
 )
 lazy from beets_ui.models.imports import AlbumQuestion
+lazy from beets_ui.models.interrupted import InterruptedAlbum
 
 
 @dataclass

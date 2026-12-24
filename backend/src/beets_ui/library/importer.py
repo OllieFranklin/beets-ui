@@ -24,9 +24,10 @@ from beets_ui.library.relookup import is_release_id
 from beets_ui.library.saving import has_record
 from beets_ui.library.schema import require_current
 from beets_ui.library.session import run_import
-from beets_ui.models.imports import ImportInterrupted, ImportRunning, ImportStatus
+from beets_ui.models.imports import ImportRunning, ImportStatus
+from beets_ui.models.interrupted import ImportInterrupted
 lazy from beets_ui.models.import_requests import Answer
-lazy from beets_ui.models.imports import InterruptedAlbum
+lazy from beets_ui.models.interrupted import InterruptedAlbum
 
 logger = logging.getLogger(__name__)
 

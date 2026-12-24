@@ -18,13 +18,8 @@ from beets_ui.app import create_app
 from beets_ui.library import saving
 from beets_ui.library.sqlite import read_only_connection
 from beets_ui.locations import Locations
-from beets_ui.models.imports import (
-    ImportInterrupted,
-    ImportStatus,
-    ImportWaiting,
-    InterruptedAlbum,
-    LeftOutFile,
-)
+from beets_ui.models.imports import ImportStatus, ImportWaiting, LeftOutFile
+from beets_ui.models.interrupted import ImportInterrupted, InterruptedAlbum
 from tests.inbox_builder import build_inbox
 from tests.library_builder import TrackSpec, build_library
 from tests.seed import INBOX_FILES
