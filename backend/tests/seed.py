@@ -290,6 +290,10 @@ UNREACHABLE_ARTIST = "Unreachable"
 """Looking up an album by this artist fails in the fake metadata source, as
 when MusicBrainz cannot be reached."""
 
+UNREACHABLE_RELEASE_ID = "fake-unreachable"
+"""Looking up this release ID fails in the fake metadata source, as when
+MusicBrainz cannot be reached."""
+
 RELEASES = (
     PASTEL_BLUES_RELEASE,
     PASTEL_BLUES_EXPANDED_RELEASE,

@@ -36,7 +36,7 @@ beets-ui pins.
 - **Copy only.** The inbox originals are never changed, which is what makes
   the review and removal possible.
 - **Restarts work like `beet`,** apart from the cleanup of a half-imported
-  album ([importing.md](../../engineering/importing.md#interrupted-imports)).
+  album ([import-recovery.md](../../engineering/import-recovery.md)).
 - **Settings come from a fixed YAML file** committed in the repo
   ([beets.md](../../engineering/beets.md#configuration)). The Beets config
   file that [data-locations.md](../../engineering/data-locations.md) reserves
@@ -166,13 +166,16 @@ chosen option; Skip and Stop sit apart from it. A failed lookup is
 explained. When the chosen option would duplicate an album already in the
 library, it is shown next to the album being imported, and Add to library
 waits until you choose to replace it, after confirming, or keep both
-([import-duplicates.md](../../engineering/import-duplicates.md)). Still to come:
+([import-duplicates.md](../../engineering/import-duplicates.md)).
+Below, "Not the right release?" offers two forms, a search by
+artist and album and a MusicBrainz release link or ID, and Rescan files,
+a secondary action for files changed on disk. They are two forms, not the
+one field this note first planned, because Beets cannot search free text:
+it needs the artist and the album apart. A candidate says how it was found
+when that was your search or a release ID. Still to come:
 
 - **You see:**
-  - For each candidate, where it came from when that isn't a plain
-    MusicBrainz search (an audio fingerprint, your search, a release ID).
-  - "Not the right release?": one field that takes either search terms or a
-    MusicBrainz release link or ID.
+  - For a candidate found by an audio fingerprint, that it was.
 
   You can:
   - **Add to library**, the one forward action. Once the review can remove
@@ -181,8 +184,6 @@ waits until you choose to replace it, after confirming, or keep both
     from, the files' tags are the album's identity, and lyrics and art are
     looked up with them, so they need fixing before the album is added.
     Your edits show in the from → to comparison.
-  - **Rescan** the folder after changing files on disk. This is rarely
-    needed, so it is a secondary action.
   - Leave through the ways out in stage 2.
 
   For an album already in your library, whether to offer **merge**, and
@@ -191,8 +192,6 @@ waits until you choose to replace it, after confirming, or keep both
 - **Underneath:** the import waits in `choose_match`
   ([importing.md](../../engineering/importing.md#waiting-for-an-answer)).
   Still to come:
-  - Search and release ID call the autotagger again with your terms, then
-    update the candidate list.
   - Editing the files' own tags changes the fields you edited and answers
     `RETAG`: "import these tags exactly as they are now". This is how Beets'
     own `edit` plugin works.
@@ -229,7 +228,7 @@ waits until you choose to replace it, after confirming, or keep both
   against the album.
 
   The cleanup of an album stopped while it saves
-  ([importing.md](../../engineering/importing.md#interrupted-imports))
+  ([import-recovery.md](../../engineering/import-recovery.md))
   covers these plugin steps once they are loaded: those between adding and
   copying only change the album's rows, which the cleanup removes, and those
   on the copies change only files the cleanup deletes. An album being
@@ -449,7 +448,7 @@ valid.
     you edited in the review. Decide whether beets-ui needs to remember which
     fields you changed, or just warn.
 14. **Answered (#31):** an album left half-imported is cleaned up
-    ([importing.md](../../engineering/importing.md#interrupted-imports)).
+    ([import-recovery.md](../../engineering/import-recovery.md)).
 15. Whether listing the inbox needs a cache, for example refreshed when the
     inbox's folders change. Listing opens every file
     ([inbox-listing.md](../../engineering/inbox-listing.md#how-long-it-takes)).

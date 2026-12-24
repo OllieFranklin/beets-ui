@@ -7,21 +7,30 @@ Updated from Beets' pipeline thread (``session.py``, ``album_task.py``,
 
 from dataclasses import dataclass, field
 from threading import Event, Lock
-lazy from collections.abc import Iterator, Sequence
+lazy from collections.abc import Callable, Iterator, Sequence
 lazy from pathlib import Path
 
 from beets_ui.library.import_errors import (
     AlbumNotCurrentError,
+    BlankSearchError,
     CandidateNotFoundError,
     DuplicateActionNotNeededError,
     DuplicateActionRequiredError,
+    InvalidReleaseIdError,
     NotWaitingError,
+    RevisionNotCurrentError,
 )
 from beets_ui.library.paths import relative_report
-from beets_ui.models.import_requests import Answer, ApplyAnswer, AsIsAnswer, StopAnswer
+from beets_ui.models.import_requests import (
+    Answer,
+    ApplyAnswer,
+    AsIsAnswer,
+    ReleaseIdAnswer,
+    RescanAnswer,
+    SearchAnswer,
+    StopAnswer,
+)
 from beets_ui.models.imports import (
-    AlbumQuestion,
-    Candidate,
     FinishedAlbum,
     ImportFailed,
     ImportFinished,
@@ -32,8 +41,7 @@ from beets_ui.models.imports import (
     InterruptedAlbum,
     LeftOutFile,
 )
-lazy from beets_ui.models.duplicates import ExistingAlbum
-lazy from beets_ui.models.match_detail import MatchDetail
+lazy from beets_ui.models.imports import AlbumQuestion
 
 
 @dataclass
@@ -55,10 +63,13 @@ class ImportRun:
     folder: str
     numbers: Iterator[int]
     """Numbers the albums asked about. Shared with every other import."""
+    is_release_id: Callable[[str], bool]
+    """Whether a metadata source can read the text as a release ID or link."""
     _lock: Lock = field(default_factory=Lock)
     _albums: list[FinishedAlbum] = field(default_factory=list)
     _left_out: list[LeftOutFile] = field(default_factory=list)
     _waiting: _Waiting | None = None
+    _looking_up: AlbumQuestion | None = None
     _stopping: bool = False
     _ended: bool = False
     _failure: str | None = None
@@ -92,58 +103,51 @@ class ImportRun:
         with self._lock:
             return list(self._left_out)
 
-    def ask(
-        self,
-        folders: list[str],
-        left_out: list[LeftOutFile],
-        formats: list[str],
-        candidates: list[Candidate],
-        own_tags: MatchDetail,
-        own_tags_duplicates: list[ExistingAlbum],
-        lookup_error: str | None,
-    ) -> Answer | None:
-        """Wait for the answer about an album, on Beets' thread. None if the
+    def new_album(self) -> int:
+        """The number of the next album to be asked about."""
+        return next(self.numbers)
+
+    def ask(self, question: AlbumQuestion) -> Answer | None:
+        """Wait for the answer to ``question``, on Beets' thread. None if the
         import is stopping, whether before or while it waits. An ``apply``
-        answer names one of ``candidates`` by its index, and an ``apply`` or
-        ``as_is`` answer has a duplicate action if, and only if, the option it
-        chooses has duplicates.
+        answer names one of its candidates by its index.
         """
         with self._lock:
+            self._looking_up = None
             if self._stopping:
                 return None
-            waiting = _Waiting(
-                question=AlbumQuestion(
-                    album=next(self.numbers),
-                    folders=folders,
-                    left_out=left_out,
-                    formats=formats,
-                    candidates=candidates,
-                    own_tags=own_tags,
-                    own_tags_duplicates=own_tags_duplicates,
-                    lookup_error=lookup_error,
-                )
-            )
+            waiting = _Waiting(question=question)
             self._waiting = waiting
         waiting.answered.wait()
         return waiting.answer
 
-    def answer(self, answer: Answer) -> None:
-        """Hand ``answer`` to the album waiting. Raises the errors of
+    def answer(self, answer: Answer) -> ImportRunning:
+        """Hand ``answer`` to the album waiting, and return the import's status
+        as it goes on. Raises the errors of
         :meth:`Importer.answer <beets_ui.library.importer.Importer.answer>`.
         """
         with self._lock:
             waiting = self._waiting
             if waiting is None:
                 raise NotWaitingError
-            current = waiting.question.album
-            if answer.album != current:
-                raise AlbumNotCurrentError(answer.album, current)
-            _check_answer(waiting.question, answer)
+            question = waiting.question
+            if answer.album != question.album:
+                raise AlbumNotCurrentError(answer.album, question.album)
+            _check(answer, question, self.is_release_id)
             if isinstance(answer, StopAnswer):
                 self._stopping = True
+            if isinstance(answer, SearchAnswer | ReleaseIdAnswer | RescanAnswer):
+                self._looking_up = question
             waiting.answer = answer
             self._waiting = None
             waiting.answered.set()
+            return ImportRunning(
+                status="running",
+                folder=self.folder,
+                albums=list(self._albums),
+                left_out=list(self._left_out),
+                looking_up=self._looking_up,
+            )
 
     def stop(self) -> None:
         """Stop the import: the album waiting, if any, and every album after
@@ -161,6 +165,7 @@ class ImportRun:
         with self._lock:
             self._ended = True
             self._waiting = None
+            self._looking_up = None
             self._failure = failure
             self._interrupted = interrupted
 
@@ -179,7 +184,11 @@ class ImportRun:
                         question=self._waiting.question,
                     )
                 return ImportRunning(
-                    status="running", folder=folder, albums=albums, left_out=left_out
+                    status="running",
+                    folder=folder,
+                    albums=albums,
+                    left_out=left_out,
+                    looking_up=self._looking_up,
                 )
             if self._failure is not None:
                 return ImportFailed(
@@ -199,20 +208,35 @@ class ImportRun:
             )
 
 
-def _check_answer(question: AlbumQuestion, answer: Answer) -> None:
-    """Refuse an answer that names a candidate ``question`` does not have, or
-    whose duplicate action does not fit the duplicates of the option it chooses.
-    """
+def _check(answer: Answer, question: AlbumQuestion, is_release_id: Callable[[str], bool]) -> None:
+    """Refuse ``answer`` if it cannot answer ``question``, the one waiting."""
     match answer:
-        case ApplyAnswer(candidate=index):
-            count = len(question.candidates)
-            if index >= count:
-                raise CandidateNotFoundError(index, count)
-            duplicates = question.candidates[index].duplicates
-        case AsIsAnswer():
-            duplicates = question.own_tags_duplicates
+        case ApplyAnswer() | AsIsAnswer():
+            _check_adding(answer, question)
+        case SearchAnswer(search_artist=artist, search_album=album):
+            if not artist.strip() or not album.strip():
+                raise BlankSearchError
+        case ReleaseIdAnswer(release_id=release_id):
+            if not is_release_id(release_id.strip()):
+                raise InvalidReleaseIdError
         case _:
-            return
+            pass
+
+
+def _check_adding(answer: ApplyAnswer | AsIsAnswer, question: AlbumQuestion) -> None:
+    """Refuse an answer that adds the album unless it is for the question's
+    current revision, names a candidate it has, and has a duplicate action if,
+    and only if, the option it chooses has duplicates.
+    """
+    if answer.revision != question.revision:
+        raise RevisionNotCurrentError(answer.revision, question.revision)
+    if isinstance(answer, ApplyAnswer):
+        count = len(question.candidates)
+        if answer.candidate >= count:
+            raise CandidateNotFoundError(answer.candidate, count)
+        duplicates = question.candidates[answer.candidate].duplicates
+    else:
+        duplicates = question.own_tags_duplicates
     if duplicates and answer.duplicate_action is None:
         raise DuplicateActionRequiredError(len(duplicates))
     if not duplicates and answer.duplicate_action is not None:

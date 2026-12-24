@@ -4,7 +4,7 @@ Beets adds an album to the library before it copies the album's files, and
 plugins act on the copies after that. While each album saves, the importer
 keeps a record of it in a file next to the library (:class:`SavingRecorder`),
 so that an album a restart or a failure leaves half-imported can be cleaned
-up (``recovery.py``). See engineering/importing.md#interrupted-imports.
+up (``recovery.py``). See engineering/import-recovery.md.
 """
 
 import os

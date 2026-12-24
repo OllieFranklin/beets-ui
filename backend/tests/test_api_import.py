@@ -62,6 +62,7 @@ def test_imports_an_album_of_flac_and_mp3_files_with_their_own_tags(areas: Areas
         "folder": PASTEL_BLUES,
         "albums": [],
         "left_out": [],
+        "looking_up": None,
     }
     assert status.status == "finished"
     assert status.albums == [
@@ -236,7 +237,7 @@ def test_tracks_can_be_read_while_an_import_writes(areas: Areas) -> None:
     assert first.status == "waiting"
     with closing(sqlite3.connect(areas.library)) as writer:
         writer.execute("BEGIN IMMEDIATE")
-        _ = answer(client, {"action": "as_is", "album": first.question.album})
+        _ = answer(client, {"action": "as_is", "album": first.question.album, "revision": 1})
         while_waiting = tracks(client)
         writer.rollback()
     statuses: list[ImportStatus | None] = []
@@ -248,7 +249,7 @@ def test_tracks_can_be_read_while_an_import_writes(areas: Areas) -> None:
         statuses.append(current(client))
         last = statuses[-1]
         if last is not None and last.status == "waiting":
-            _ = answer(client, {"action": "as_is", "album": last.question.album})
+            _ = answer(client, {"action": "as_is", "album": last.question.album, "revision": 1})
     after = tracks(client)
 
     assert while_waiting == [("Hey Jude", "The Beatles", "Single")]

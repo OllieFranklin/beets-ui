@@ -132,6 +132,18 @@ class AlbumTask(ImportTask):
             self._no_candidates()
             self.lookup_error = exception_reason(error)
 
+    def reread(self, items: Sequence[Item], left_out: Sequence[LeftOutFile]) -> None:
+        """The album's files, read again from its folders (a rescan), in place
+        of those first read. Look it up again next.
+        """
+        self.items = list(items)
+        self._left_out = tuple(left_out)
+        self.lookup_error = None
+        # Beets works out the files' tags for a lookup once, in the cached
+        # property ``source``, from the files first read.
+        if "source" in vars(self):
+            del self.source
+
     def _no_candidates(self) -> None:
         self.candidates = []
         self.rec = None

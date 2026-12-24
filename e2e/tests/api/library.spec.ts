@@ -34,7 +34,7 @@ test("an inbox album imported through the API joins the library", async ({ reque
     });
 
     const answered = await request.post("/api/import/answer", {
-      data: { action: "as_is", album },
+      data: { action: "as_is", album, revision: 1 },
     });
     expect(answered.status()).toBe(202);
 

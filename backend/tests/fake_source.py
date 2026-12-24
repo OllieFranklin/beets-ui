@@ -4,11 +4,18 @@
 Allowed to import Beets, like the builders (see test_beets_boundary.py).
 """
 
+import threading
 from pathlib import Path
 
 import beets
 
 FAKE_SOURCE_DIR = Path(__file__).with_name("beets_plugins")
+
+searches_open = threading.Event()
+"""Each search of the fake source waits, for up to 30 s, until this is set. A
+test clears it to hold a search while it runs.
+"""
+searches_open.set()
 
 
 def use_fake_source() -> None:

@@ -258,6 +258,8 @@ describe("outside the kit", () => {
     ["a raw main", `<main>Hi</main>`, "vue/no-restricted-html-elements"],
     ["a raw header", `<header>Hi</header>`, "vue/no-restricted-html-elements"],
     ["a raw button", `<button type="button">Hi</button>`, "vue/no-restricted-html-elements"],
+    ["a raw input", `<input type="text" />`, "vue/no-restricted-html-elements"],
+    ["a raw label", `<label>Hi</label>`, "vue/no-restricted-html-elements"],
     ["a raw link", `<a href="/inbox">Hi</a>`, "vue/no-restricted-html-elements"],
     [
       "a raw details",

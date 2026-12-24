@@ -7,6 +7,7 @@ import type {
   AlbumQuestion,
   AlbumResult,
   ExistingAlbum,
+  Candidate,
   ImportStatus,
   InterruptedAlbum,
   MatchDetail,
@@ -105,8 +106,27 @@ const POOR: MatchDetail = {
   files_without_track: [MYSTERONS],
 };
 
+const POOR_CANDIDATE: Candidate = {
+  artist: null,
+  album: null,
+  year: null,
+  track_count: 3,
+  match: 40,
+  data_source: null,
+  label: null,
+  country: null,
+  media: null,
+  catalog_number: null,
+  // A penalty a plugin adds, which beets-ui has no words for.
+  penalties: [{ name: "plugin_mood", value: 60 }],
+  detail: POOR,
+  duplicates: [],
+  origin: "lookup",
+};
+
 const QUESTION: AlbumQuestion = {
   album: 3,
+  revision: 1,
   folders: [DUMMY],
   left_out: [
     { path: `${DUMMY}/02 Sour Times`, reason: "no_extension" },
@@ -130,31 +150,24 @@ const QUESTION: AlbumQuestion = {
       ],
       detail: BEST,
       duplicates: [],
+      origin: "lookup",
     },
-    {
-      artist: null,
-      album: null,
-      year: null,
-      track_count: 3,
-      match: 40,
-      data_source: null,
-      label: null,
-      country: null,
-      media: null,
-      catalog_number: null,
-      // A penalty a plugin adds, which beets-ui has no words for.
-      penalties: [{ name: "plugin_mood", value: 60 }],
-      detail: POOR,
-      duplicates: [],
-    },
+    POOR_CANDIDATE,
   ],
   own_tags: OWN_TAGS,
   own_tags_duplicates: [],
   formats: ["FLAC"],
   lookup_error: null,
+  kept: null,
 };
 
-const running: ImportStatus = { status: "running", folder: FOLDER, albums: [], left_out: [] };
+const running: ImportStatus = {
+  status: "running",
+  folder: FOLDER,
+  albums: [],
+  left_out: [],
+  looking_up: null,
+};
 
 function waiting(question: Partial<AlbumQuestion> = {}): ImportStatus {
   return {
@@ -221,12 +234,17 @@ function serve(
   return { sent, fetches: () => fetches };
 }
 
+/**
+ * Mounts the page without waiting for anything it fetches, with `queryClient`
+ * for a test that loads the status again itself.
+ */
+async function mountUnsettled(queryClient = createQueryClient()): Promise<VueWrapper> {
+  return mountWithQueries(ImportPage, { queryClient, router: await routerAt("/import") });
+}
+
 /** Mounts the page, with `queryClient` for a test that loads the status again itself. */
 async function mountPage(queryClient = createQueryClient()): Promise<VueWrapper> {
-  const wrapper = mountWithQueries(ImportPage, {
-    queryClient,
-    router: await routerAt("/import"),
-  });
+  const wrapper = await mountUnsettled(queryClient);
   await flushPromises();
   return wrapper;
 }
@@ -326,6 +344,9 @@ describe("the import page", () => {
       "Skip this album",
       "Stop the import",
       "Add to library",
+      "Search",
+      "Look up",
+      "Rescan files",
     ]);
     expect(wrapper.text()).toContain("Finished so far");
     expect(wrapper.text()).toContain(PASTEL);
@@ -566,13 +587,17 @@ describe("answering the album an import waits on", () => {
   });
 
   it.each([
-    ["the best release, chosen to begin with", null, { action: "apply", album: 3, candidate: 0 }],
+    [
+      "the best release, chosen to begin with",
+      null,
+      { action: "apply", album: 3, revision: 1, candidate: 0 },
+    ],
     [
       "another release, by its index in the question",
       1,
-      { action: "apply", album: 3, candidate: 1 },
+      { action: "apply", album: 3, revision: 1, candidate: 1 },
     ],
-    ["the files' own tags", 2, { action: "as_is", album: 3 }],
+    ["the files' own tags", 2, { action: "as_is", album: 3, revision: 1 }],
   ])("Add to library adds %s", async (_, option, expected) => {
     const { sent, fetches } = serve([json(waiting()), json(running)]);
     const wrapper = await mountPage();
@@ -609,8 +634,8 @@ describe("answering the album an import waits on", () => {
     await flushPromises();
 
     expect(sent).toEqual([
-      { action: "as_is", album: 3 },
-      { action: "apply", album: 4, candidate: 0 },
+      { action: "as_is", album: 3, revision: 1 },
+      { action: "apply", album: 4, revision: 1, candidate: 0 },
     ]);
   });
 
@@ -784,7 +809,7 @@ describe("an album already in the library", () => {
     await button(wrapper, "Add to library").trigger("click");
     await flushPromises();
 
-    expect(sent).toEqual([{ action: "apply", album: 3, candidate: 1 }]);
+    expect(sent).toEqual([{ action: "apply", album: 3, revision: 1, candidate: 1 }]);
   });
 
   it("must be decided about again after choosing another option", async () => {
@@ -810,7 +835,7 @@ describe("an album already in the library", () => {
 
     expect(dialog()).toBeNull();
     expect(sent).toEqual([
-      { action: "apply", album: 3, candidate: 0, duplicate_action: "keep_both" },
+      { action: "apply", album: 3, revision: 1, candidate: 0, duplicate_action: "keep_both" },
     ]);
   });
 
@@ -836,7 +861,7 @@ describe("an album already in the library", () => {
     await pressInDialog("Replace and add");
 
     expect(dialog()).toBeNull();
-    expect(sent).toEqual([{ action: "as_is", album: 3, duplicate_action: "replace" }]);
+    expect(sent).toEqual([{ action: "as_is", album: 3, revision: 1, duplicate_action: "replace" }]);
   });
 
   it("closes the confirmation, sending nothing, when the next album waits before it is answered", async () => {
@@ -893,5 +918,232 @@ describe("an album already in the library", () => {
       "It was replacing these albums, which Beets had begun removing. Their files in the music folder are deleted, or partly deleted, and can't be brought back:",
     );
     expect(text).toContain("Portishead – Dummy");
+});
+
+describe("looking a waiting album up again", () => {
+  function field(wrapper: VueWrapper, label: string) {
+    const [found] = wrapper
+      .findAll("label")
+      .filter((each) => each.find("span").text() === label)
+      .map((each) => each.get("input"));
+    if (found === undefined) {
+      throw new Error(`No field ${label}`);
+    }
+    return found;
+  }
+
+  async function type(wrapper: VueWrapper, label: string, text: string): Promise<void> {
+    await field(wrapper, label).setValue(text);
+  }
+
+  const FOUND: Candidate = { ...POOR_CANDIDATE, album: "Dummy (Deluxe)", origin: "search" };
+
+  it.each([
+    [
+      "Search sends the artist and album",
+      async (wrapper: VueWrapper) => {
+        await type(wrapper, "Artist", " Portishead ");
+        await type(wrapper, "Album", "Dummy");
+        await button(wrapper, "Search").trigger("click");
+      },
+      { action: "search", album: 3, search_artist: "Portishead", search_album: "Dummy" },
+    ],
+    [
+      "Enter in a search field searches",
+      async (wrapper: VueWrapper) => {
+        await type(wrapper, "Artist", "Portishead");
+        await type(wrapper, "Album", "Dummy");
+        await field(wrapper, "Album").trigger("keydown", { key: "Enter" });
+      },
+      { action: "search", album: 3, search_artist: "Portishead", search_album: "Dummy" },
+    ],
+    [
+      "Look up sends the release link or ID",
+      async (wrapper: VueWrapper) => {
+        await type(wrapper, "MusicBrainz release link or ID", "https://musicbrainz.org/release/x ");
+        await button(wrapper, "Look up").trigger("click");
+      },
+      { action: "release_id", album: 3, release_id: "https://musicbrainz.org/release/x" },
+    ],
+    [
+      "Rescan files sends a rescan",
+      async (wrapper: VueWrapper) => {
+        await button(wrapper, "Rescan files").trigger("click");
+      },
+      { action: "rescan", album: 3 },
+    ],
+  ])("%s", async (_, act, expected) => {
+    const { sent } = serve([json(waiting()), json(running)]);
+    const wrapper = await mountPage();
+
+    await act(wrapper);
+    await flushPromises();
+
+    expect(sent).toEqual([expected]);
+  });
+
+  it.each([
+    ["no artist", "", "Dummy"],
+    ["no album", "Portishead", ""],
+    ["a blank artist", "  ", "Dummy"],
+  ])("can't search with %s", async (_, artist, album) => {
+    const { sent } = serve([json(waiting())]);
+    const wrapper = await mountPage();
+    await type(wrapper, "Artist", artist);
+    await type(wrapper, "Album", album);
+
+    await field(wrapper, "Album").trigger("keydown", { key: "Enter" });
+    await flushPromises();
+
+    expect(button(wrapper, "Search").attributes("disabled")).toBeDefined();
+    expect(sent).toEqual([]);
+  });
+
+  it("can't look up a blank release link or ID", async () => {
+    serve([json(waiting())]);
+    const wrapper = await mountPage();
+
+    await type(wrapper, "MusicBrainz release link or ID", "  ");
+
+    expect(button(wrapper, "Look up").attributes("disabled")).toBeDefined();
+  });
+
+  it("shows the album with no answer allowed while it is looked up again", async () => {
+    await show({ ...running, looking_up: QUESTION });
+    const wrapper = await mountPage();
+
+    expect(wrapper.get("h2").text()).toBe(DUMMY);
+    expect(statuses(wrapper)).toContain("Looking the album up again…");
+    for (const each of [...buttons(wrapper), ...options(wrapper), ...wrapper.findAll("input")]) {
+      expect(each.attributes("disabled")).toBeDefined();
+    }
+  });
+
+  it("keeps what was typed while the album is looked up, and after", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    serve([
+      json(waiting()),
+      json({ ...running, looking_up: QUESTION }),
+      json(waiting({ kept: { answer: "search", reason: "nothing_found", lookup_error: null } })),
+    ]);
+    const wrapper = await mountUnsettled();
+    await vi.advanceTimersByTimeAsync(0);
+    await type(wrapper, "Artist", "Sigur Ros");
+    await type(wrapper, "Album", "Agaetis byrjun");
+
+    await button(wrapper, "Search").trigger("click");
+    await vi.advanceTimersByTimeAsync(0);
+    await nextTick();
+
+    expect(statuses(wrapper)).toContain("Looking the album up again…");
+    expect(field(wrapper, "Artist").element.value).toBe("Sigur Ros");
+
+    await vi.advanceTimersByTimeAsync(RUNNING_POLL_INTERVAL);
+    await nextTick();
+
+    expect(statuses(wrapper)).not.toContain("Looking the album up again…");
+    expect(wrapper.text()).toContain("Your search found no release");
+    expect(field(wrapper, "Artist").element.value).toBe("Sigur Ros");
+    expect(field(wrapper, "Album").element.value).toBe("Agaetis byrjun");
+  });
+
+  it("keeps the chosen release when a search leaves the list as it was", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    serve([
+      json(waiting()),
+      json({ ...running, looking_up: QUESTION }),
+      json(waiting({ kept: { answer: "search", reason: "nothing_found", lookup_error: null } })),
+    ]);
+    const wrapper = await mountUnsettled();
+    await vi.advanceTimersByTimeAsync(0);
+    await options(wrapper)[1]?.trigger("click");
+    await type(wrapper, "Artist", "Portishead");
+    await type(wrapper, "Album", "Dummy");
+
+    await button(wrapper, "Search").trigger("click");
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(RUNNING_POLL_INTERVAL);
+    await nextTick();
+
+    expect(wrapper.text()).toContain("Your search found no release");
+    expect(options(wrapper).map((option) => option.attributes("aria-checked"))).toEqual([
+      "false",
+      "true",
+      "false",
+    ]);
+  });
+
+  it("shows new results in place of the list, with how they were found, the best chosen", async () => {
+    const { sent } = serve([json(waiting()), json(waiting({ revision: 2, candidates: [FOUND] }))]);
+    const wrapper = await mountPage();
+    await choose(wrapper, 1);
+    await button(wrapper, "Rescan files").trigger("click");
+    await flushPromises();
+
+    expect(options(wrapper).map((option) => option.text())).toEqual([
+      expect.stringContaining("Unknown artist – Dummy (Deluxe)"),
+      expect.stringContaining("The files' own tags"),
+    ]);
+    expect(options(wrapper)[0]?.text()).toContain("Found by your search");
+    expect(options(wrapper)[0]?.attributes("aria-checked")).toBe("true");
+
+    await button(wrapper, "Add to library").trigger("click");
+    await flushPromises();
+
+    expect(sent).toEqual([
+      { action: "rescan", album: 3 },
+      { action: "apply", album: 3, revision: 2, candidate: 0 },
+    ]);
+  });
+
+  it.each([
+    [
+      { answer: "search", reason: "nothing_found", lookup_error: null },
+      "Your search found no release, so the releases offered before are still shown.",
+    ],
+    [
+      { answer: "release_id", reason: "lookup_failed", lookup_error: "ConnectionError" },
+      "That release ID couldn't be looked up (ConnectionError), so the releases offered before are still shown. Try again later.",
+    ],
+    [
+      {
+        answer: "rescan",
+        reason: "no_audio",
+        left_out: [{ path: `${DUMMY}/cover.jpg`, reason: "not_audio" }],
+      },
+      "Rescanning found no file that can be imported in the album's folders, so the album is shown as it was.",
+    ],
+  ] satisfies [AlbumQuestion["kept"], string][])(
+    "says why a lookup kept the releases shown: %o",
+    async (kept, message) => {
+      const wrapper = await show(waiting({ kept }));
+
+      const [shown] = statuses(wrapper).filter((each) => each.startsWith(message));
+      expect(shown).toBeDefined();
+      if (kept.answer === "rescan") {
+        expect(shown).toContain(`1 file found${DUMMY}/cover.jpg: not audio`);
+      }
+      expect(options(wrapper)).toHaveLength(3);
+    },
+  );
+
+  it.each([
+    [
+      "invalid_release_id",
+      "That isn't a MusicBrainz release ID or link. Copy the link of the release's page on musicbrainz.org, or the ID at its end.",
+    ],
+    [
+      "revision_not_current",
+      "The releases offered for the album have changed, so nothing was added. They are shown as they are now: choose again.",
+    ],
+  ])("shows why %s refused the answer", async (code, message) => {
+    serve([json(waiting())], () => Promise.resolve(json({ error: code, message: "No." }, 400)()));
+    const wrapper = await mountPage();
+    await type(wrapper, "MusicBrainz release link or ID", "nonsense");
+
+    await button(wrapper, "Look up").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.get("[role=alert]").text()).toBe(message);
   });
 });

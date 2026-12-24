@@ -51,7 +51,7 @@ test("an import by an app run with PUID and PGID writes files owned by that user
       question: { album: 1, candidates: [], lookup_error: expect.any(String) },
     });
   const answered = await request.post("/api/import/answer", {
-    data: { action: "as_is", album: 1 },
+    data: { action: "as_is", album: 1, revision: 1 },
   });
   expect(answered.status()).toBe(202);
   await expect

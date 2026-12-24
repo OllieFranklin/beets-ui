@@ -407,6 +407,7 @@ export default defineConfig(
         { element: ["main"], message: "Use the kit's Page." },
         { element: ["header"], message: "Use the kit's SiteHeader." },
         { element: ["button"], message: "Use the kit's Button." },
+        { element: ["input", "label"], message: "Use the kit's TextField." },
         { element: ["a"], message: "Use the kit's Link." },
         { element: ["details", "summary"], message: "Use the kit's Disclosure." },
         {

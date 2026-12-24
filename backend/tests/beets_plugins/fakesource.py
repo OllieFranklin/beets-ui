@@ -6,6 +6,10 @@ adding this folder to Beets' ``pluginpath``. Beets loads it as the plugin
 ``fakesource``, through the same loader as ``musicbrainz``. The production
 image contains ``backend/src`` alone, so it cannot load it.
 
+Release IDs are read as ``fake-…``, bare or at the end of a link to
+``fake.invalid/release/``, through Beets' own ID extraction, with a pattern
+added for this source.
+
 It also refuses to write tags into a file in :data:`FULL_DISK_RELEASE`'s
 folder, through Beets' ``write`` event, as a full disk would.
 
@@ -14,6 +18,7 @@ Allowed to import Beets, like the builders (see test_beets_boundary.py).
 
 import errno
 import os
+import re
 from pathlib import Path
 from typing import Unpack, override
 lazy from collections.abc import Iterable, Sequence
@@ -22,21 +27,36 @@ from beets.autotag import AlbumInfo, TrackInfo
 from beets.library import WriteError
 from beets.metadata_plugins import MetadataSourcePlugin
 from beets.plugins import BeetsPlugin
+from beets.util.id_extractors import PATTERN_BY_SOURCE, extract_release_id
 lazy from beets.events import WriteEventArgs
 lazy from beets.library import Item
 
-from tests.seed import FULL_DISK_RELEASE, RELEASES, UNREACHABLE_ARTIST, Release
+from tests.fake_source import searches_open
+from tests.seed import (
+    FULL_DISK_RELEASE,
+    RELEASES,
+    UNREACHABLE_ARTIST,
+    UNREACHABLE_RELEASE_ID,
+    Release,
+)
+
+# Beets reads an ID only by the patterns of the sources it knows. Without one,
+# any text would be read as an ID of this source.
+PATTERN_BY_SOURCE["fakesource"] = re.compile(r"(?:^|fake\.invalid/release/)(fake-[a-z-]+)$")
 
 
 class FakeSourcePlugin(MetadataSourcePlugin):
     """Data source ``FakeSource``. Offers every release by the artist Beets
-    searches for, whatever the album. Fails for :data:`UNREACHABLE_ARTIST`.
+    searches for, whatever the album, and a release by its ID. Fails for
+    :data:`UNREACHABLE_ARTIST` and :data:`UNREACHABLE_RELEASE_ID`. A search
+    waits while a test holds it (:data:`tests.fake_source.searches_open`).
     """
 
     @override
     def candidates(
         self, items: Sequence[Item], artist: str, album: str, va_likely: bool
     ) -> Iterable[AlbumInfo]:
+        _ = searches_open.wait(30)
         if artist == UNREACHABLE_ARTIST:
             msg = "The fake source cannot be reached for this artist"
             raise ConnectionError(msg)
@@ -52,7 +72,12 @@ class FakeSourcePlugin(MetadataSourcePlugin):
 
     @override
     def album_for_id(self, album_id: str) -> AlbumInfo | None:
-        return next((_album_info(release) for release in RELEASES if release.id == album_id), None)
+        # As the musicbrainz plugin does, the ID may be given as a link.
+        release_id = extract_release_id(self.data_source, album_id)
+        if release_id == UNREACHABLE_RELEASE_ID:
+            msg = "The fake source cannot be reached for this release"
+            raise ConnectionError(msg)
+        return next((_album_info(r) for r in RELEASES if r.id == release_id), None)
 
     @override
     def track_for_id(self, track_id: str) -> TrackInfo | None:

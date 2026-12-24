@@ -97,6 +97,9 @@ const messageBodyCodes = {
   candidate_not_found: true,
   duplicate_action_required: true,
   duplicate_action_not_needed: true,
+  revision_not_current: true,
+  blank_search: true,
+  invalid_release_id: true,
 } satisfies Record<MessageBody["error"], true>;
 
 function isMessageBodyCode(code: string): code is MessageBody["error"] {
@@ -212,6 +215,12 @@ function bodyMessage(body: ErrorBody): string {
       return "The library already has this album. Choose whether to replace it or keep both, then add it again.";
     case "duplicate_action_not_needed":
       return "The library doesn't have this album any more, so there is nothing to replace or keep. The import is shown as it is now: add it again.";
+    case "revision_not_current":
+      return "The releases offered for the album have changed, so nothing was added. They are shown as they are now: choose again.";
+    case "blank_search":
+      return "Give both an artist and an album to search for.";
+    case "invalid_release_id":
+      return "That isn't a MusicBrainz release ID or link. Copy the link of the release's page on musicbrainz.org, or the ID at its end.";
     case "library_not_found":
       return "There is no library in the config folder. Check that the folder holding your library.db is mounted as /config.";
     case "library_exists":

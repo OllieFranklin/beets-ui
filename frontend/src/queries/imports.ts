@@ -11,6 +11,7 @@ export type Candidate = components["schemas"]["Candidate"];
 export type ExistingAlbum = components["schemas"]["ExistingAlbum"];
 export type AlbumName = components["schemas"]["AlbumName"];
 export type DuplicateChoice = NonNullable<components["schemas"]["AsIsAnswer"]["duplicate_action"]>;
+export type KeptCandidates = NonNullable<AlbumQuestion["kept"]>;
 export type MatchDetail = components["schemas"]["MatchDetail"];
 export type Penalty = components["schemas"]["Penalty"];
 export type AlbumTagChange = components["schemas"]["AlbumTagChange"];
@@ -22,7 +23,10 @@ export type Answer =
   | components["schemas"]["ApplyAnswer"]
   | components["schemas"]["AsIsAnswer"]
   | components["schemas"]["SkipAnswer"]
-  | components["schemas"]["StopAnswer"];
+  | components["schemas"]["StopAnswer"]
+  | components["schemas"]["SearchAnswer"]
+  | components["schemas"]["ReleaseIdAnswer"]
+  | components["schemas"]["RescanAnswer"];
 
 const importKey = ["import"] as const;
 

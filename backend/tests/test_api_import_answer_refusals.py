@@ -45,7 +45,7 @@ def test_an_answer_when_no_import_has_started_is_refused(areas: Areas) -> None:
     with areas.client() as client:
         _assert_refused(
             client,
-            {"action": "as_is", "album": 1},
+            {"action": "as_is", "album": 1, "revision": 1},
             409,
             {"error": "not_waiting", "message": "No import is waiting for an answer."},
         )
@@ -58,7 +58,7 @@ def test_an_answer_after_the_import_has_finished_is_refused(areas: Areas) -> Non
 
         _assert_refused(
             client,
-            {"action": "as_is", "album": 1},
+            {"action": "as_is", "album": 1, "revision": 1},
             409,
             {"error": "not_waiting", "message": "No import is waiting for an answer."},
         )
@@ -69,15 +69,24 @@ def test_an_answer_after_the_import_has_finished_is_refused(areas: Areas) -> Non
     ]
 
 
-@pytest.mark.parametrize("action", ["apply", "as_is", "skip", "stop"])
+_FIELDS: dict[str, dict[str, str | int]] = {
+    "apply": {"revision": 1, "candidate": 0},
+    "as_is": {"revision": 1},
+    "search": {"search_artist": "Nina Simone", "search_album": "Pastel Blues"},
+    "release_id": {"release_id": "fake-pastel-blues"},
+}
+"""What each answer needs besides its action and album."""
+
+
+@pytest.mark.parametrize(
+    "action", ["apply", "as_is", "skip", "stop", "search", "release_id", "rescan"]
+)
 def test_an_answer_for_an_album_that_is_not_waiting_is_refused(areas: Areas, action: str) -> None:
     two = albums_folder(areas, "Two", [PASTEL_BLUES, AGAETIS_BYRJUN])
     with areas.client() as client:
         _ = start_waiting(client, two)
-        second = answer_settled(client, {"action": "as_is", "album": 1})
-        body: dict[str, str | int] = {"action": action, "album": 1}
-        if action == "apply":
-            body["candidate"] = 0
+        second = answer_settled(client, {"action": "as_is", "album": 1, "revision": 1})
+        body: dict[str, str | int] = {"action": action, "album": 1, **_FIELDS.get(action, {})}
 
         _assert_refused(
             client,
@@ -102,7 +111,7 @@ def test_an_answer_meant_for_an_earlier_import_is_refused(areas: Areas) -> None:
 
         _assert_refused(
             client,
-            {"action": "apply", "album": first.question.album, "candidate": 0},
+            {"action": "apply", "album": first.question.album, "revision": 1, "candidate": 0},
             409,
             {
                 "error": "album_not_current",
@@ -120,7 +129,12 @@ def test_a_candidate_the_album_does_not_have_is_refused(areas: Areas) -> None:
 
         _assert_refused(
             client,
-            {"action": "apply", "album": 1, "candidate": len(waiting.question.candidates)},
+            {
+                "action": "apply",
+                "album": 1,
+                "revision": 1,
+                "candidate": len(waiting.question.candidates),
+            },
             404,
             {"error": "candidate_not_found", "message": "The album has no candidate 3; it has 3."},
         )
@@ -131,11 +145,13 @@ def test_a_candidate_the_album_does_not_have_is_refused(areas: Areas) -> None:
 @pytest.mark.parametrize(
     "body",
     [
-        {"action": "apply", "album": 1},
-        {"action": "apply", "album": 1, "candidate": -1},
+        {"action": "apply", "album": 1, "revision": 1},
+        {"action": "apply", "album": 1, "revision": 1, "candidate": -1},
         {"action": "maybe", "album": 1},
         {"action": "as_is"},
-        {"action": "as_is", "album": "1"},
+        {"action": "as_is", "album": "1", "revision": 1},
+        {"action": "search", "album": 1, "search_artist": "Nina Simone"},
+        {"action": "release_id", "album": 1},
     ],
 )
 def test_a_malformed_answer_is_refused(areas: Areas, body: dict[str, str | int]) -> None:

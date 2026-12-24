@@ -23,7 +23,7 @@ from beets_ui.library.fields import (
     ItemPath,
     TrackPlace,
 )
-from beets_ui.models.imports import Candidate
+from beets_ui.models.candidates import Candidate
 from beets_ui.models.match_detail import (
     AlbumTag,
     AlbumTagChange,
@@ -34,6 +34,7 @@ from beets_ui.models.match_detail import (
     ReleaseTrack,
     TextChange,
 )
+lazy from beets_ui.models.candidates import CandidateOrigin
 lazy from beets_ui.models.duplicates import ExistingAlbum
 
 type Relative = Callable[[bytes], str]
@@ -57,11 +58,15 @@ def own_tags_detail(items: Sequence[Item], relative: Relative) -> MatchDetail:
 
 
 def release_candidate(
-    match: AlbumMatch, items: Sequence[Item], relative: Relative, duplicates: list[ExistingAlbum]
+    match: AlbumMatch,
+    items: Sequence[Item],
+    relative: Relative,
+    origin: CandidateOrigin,
+    duplicates: list[ExistingAlbum],
 ) -> Candidate:
-    """A release offered for the album whose files are ``items``, with what
-    adding the album with it (``APPLY``) would store, and the albums already
-    in the library it would duplicate.
+    """A release offered for the album whose files are ``items``, found as
+    ``origin`` says, with what adding the album with it (``APPLY``) would
+    store, and the albums already in the library it would duplicate.
     """
     info = AlbumInfo.model_validate(match.info)
     distance = Distance.model_validate(match.distance).distance
@@ -81,6 +86,7 @@ def release_candidate(
             for name, value in match.distance.items()
         ],
         detail=_candidate_detail(match, items, relative),
+        origin=origin,
         duplicates=duplicates,
     )
 

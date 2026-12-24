@@ -27,6 +27,9 @@ class ApplyAnswer(StrictModel):
 
     action: Literal["apply"]
     album: int
+    revision: int = Field(
+        description="The question's revision, so that a candidate from an earlier list is refused."
+    )
     candidate: int = Field(ge=0, description="The candidate's index in the question.")
     duplicate_action: DuplicateChoice | None = _DUPLICATE_ACTION
 
@@ -36,6 +39,12 @@ class AsIsAnswer(StrictModel):
 
     action: Literal["as_is"]
     album: int
+    revision: int = Field(
+        description=(
+            "The question's revision, so that the files' own tags as an earlier "
+            "revision showed them, before a rescan, are refused."
+        )
+    )
     duplicate_action: DuplicateChoice | None = _DUPLICATE_ACTION
 
 
@@ -55,8 +64,49 @@ class StopAnswer(StrictModel):
     album: int
 
 
+class SearchAnswer(StrictModel):
+    """Look the album up again by artist and album, as ``beet``'s "Enter
+    search" does. Neither may be blank. The album waits again once it has
+    been looked up.
+    """
+
+    action: Literal["search"]
+    album: int
+    search_artist: str
+    search_album: str
+
+
+class ReleaseIdAnswer(StrictModel):
+    """Look the album up again as one release, as ``beet``'s "enter Id" does.
+    The album waits again once it has been looked up.
+    """
+
+    action: Literal["release_id"]
+    album: int
+    release_id: str = Field(description="A MusicBrainz release ID, or a link to the release.")
+
+
+class RescanAnswer(StrictModel):
+    """Read the album's files from its folders again, and look it up again
+    with their tags. The album waits again once it has been looked up.
+    """
+
+    action: Literal["rescan"]
+    album: int
+
+
+type LookupAnswer = SearchAnswer | ReleaseIdAnswer | RescanAnswer
+"""An answer that looks the album up again rather than deciding about it."""
+
 type Answer = Annotated[
-    ApplyAnswer | AsIsAnswer | SkipAnswer | StopAnswer, Field(discriminator="action")
+    ApplyAnswer
+    | AsIsAnswer
+    | SkipAnswer
+    | StopAnswer
+    | SearchAnswer
+    | ReleaseIdAnswer
+    | RescanAnswer,
+    Field(discriminator="action"),
 ]
 
 

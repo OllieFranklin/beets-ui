@@ -36,7 +36,7 @@ test("the import page loads directly, and is linked from the header", async ({ p
   await expect(page.getByRole("heading", { level: 1, name: "Import" })).toBeVisible();
 });
 
-test("an album imported from the inbox with its files' own tags, shown with nothing changed and without scrolling sideways, joins the library", async ({
+test("an album imported from the inbox with its files' own tags, after its release ID fails to look up, shown with nothing changed and without scrolling sideways, joins the library", async ({
   page,
 }, testInfo) => {
   const { folder, tracks } = albumFor(testInfo.project.name);
@@ -63,6 +63,14 @@ test("an album imported from the inbox with its files' own tags, shown with noth
     }
     await expect(page.getByRole("table", { name: "The album's tags" })).toBeVisible();
     await expect(page.getByText("changed", { exact: true })).toHaveCount(0);
+    // Looking it up by release ID fails at once too, and the album still
+    // waits with its own tags.
+    await page
+      .getByLabel("MusicBrainz release link or ID")
+      .fill("https://musicbrainz.org/release/f5093c06-23e3-404f-aeaa-40f72885ee3a");
+    await page.getByRole("button", { name: "Look up" }).click();
+    await expect(page.getByText(/That release ID couldn't be looked up \(\w+\)/)).toBeVisible();
+    await expect(page.getByRole("radio", { name: /The files' own tags/ })).toBeChecked();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );

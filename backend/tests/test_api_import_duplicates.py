@@ -126,6 +126,7 @@ def test_replace_leaves_only_the_new_album_and_deletes_the_old_albums_files(
             {
                 "action": "apply",
                 "album": waiting.question.album,
+                "revision": 1,
                 "candidate": CLOSE_MATCH,
                 "duplicate_action": "replace",
             },
@@ -164,7 +165,12 @@ def test_keep_both_adds_the_album_beside_the_one_already_in_the_library(areas: A
 
         status = answer_settled(
             client,
-            {"action": "as_is", "album": waiting.question.album, "duplicate_action": "keep_both"},
+            {
+                "action": "as_is",
+                "album": waiting.question.album,
+                "revision": 1,
+                "duplicate_action": "keep_both",
+            },
         )
 
         assert status.status == "finished"
@@ -206,8 +212,8 @@ def _assert_refused(
 @pytest.mark.parametrize(
     "body",
     [
-        {"action": "as_is"},
-        {"action": "apply", "candidate": CLOSE_MATCH},
+        {"action": "as_is", "revision": 1},
+        {"action": "apply", "revision": 1, "candidate": CLOSE_MATCH},
     ],
     ids=["own tags", "candidate"],
 )
@@ -245,10 +251,14 @@ def test_a_duplicate_action_when_there_are_no_duplicates_is_refused(
     with areas.client() as client:
         if library == "with the album":
             waiting = _import_twice(client)
-            body: dict[str, str | int] = {"action": "apply", "candidate": LITTLE_GIRL_BLUE}
+            body: dict[str, str | int] = {
+                "action": "apply",
+                "revision": 1,
+                "candidate": LITTLE_GIRL_BLUE,
+            }
         else:
             waiting = start_waiting(client, PASTEL_BLUES)
-            body = {"action": "as_is"}
+            body = {"action": "as_is", "revision": 1}
 
         _assert_refused(
             client,
@@ -288,7 +298,9 @@ def test_an_album_added_to_the_library_after_the_question_is_skipped_as_a_duplic
         added = add_album(areas.library, "Nina Simone", "Pastel Blues", ["Sinnerman"])
         before = tracks(client)
 
-        status = answer_settled(client, {"action": "as_is", "album": waiting.question.album})
+        status = answer_settled(
+            client, {"action": "as_is", "album": waiting.question.album, "revision": 1}
+        )
 
         assert status.status == "finished"
         assert status.albums == [
@@ -312,7 +324,12 @@ def test_an_album_added_after_the_question_beside_one_decided_about_is_skipped(
 
         status = answer_settled(
             client,
-            {"action": "as_is", "album": waiting.question.album, "duplicate_action": "replace"},
+            {
+                "action": "as_is",
+                "album": waiting.question.album,
+                "revision": 1,
+                "duplicate_action": "replace",
+            },
         )
 
         assert status.status == "finished"
