@@ -7,16 +7,19 @@ import type {
   Answer,
   Candidate,
   DuplicateChoice,
+  EditOwnTagsAnswer,
   KeptCandidates,
 } from "../queries/imports";
 import DuplicateChoiceView from "./DuplicateChoice.vue";
 import LeftOutFiles from "./LeftOutFiles.vue";
 import MatchDetail from "./MatchDetail.vue";
+import OwnTagsEditor from "./OwnTagsEditor.vue";
 import ReleaseSearch from "./ReleaseSearch.vue";
 import ActionBar from "./ui/ActionBar.vue";
 import Alert from "./ui/Alert.vue";
 import Button from "./ui/Button.vue";
 import ChoiceList from "./ui/ChoiceList.vue";
+import Cluster from "./ui/Cluster.vue";
 import ConfirmDialog from "./ui/ConfirmDialog.vue";
 import Heading from "./ui/Heading.vue";
 import Stack from "./ui/Stack.vue";
@@ -28,16 +31,29 @@ import Text from "./ui/Text.vue";
 // the chosen option. Skipping the album and
 // stopping the import are the ways out, apart from it. Below them, the album
 // can be looked up again. While an answer is being sent, or the album is
-// being looked up again (`lookingUp`), `answering` stops another being given.
+// being looked up again or its edits applied (`busy`), `answering` stops
+// another being given.
+//
+// The files' own tags can be edited (OwnTagsEditor) before the album is
+// added: the editor takes the place of their detail, and Add to library
+// waits until it is saved or cancelled. Saving answers the question, which
+// then waits again with a new revision that closes the editor. A refusal of
+// the edits (`editRefusal`) is shown in the editor, which stays open.
 //
 // When the chosen option would duplicate albums already in the library, they
 // are shown next to it, and Add to library waits until replacing them or
 // keeping both is chosen. Replacing deletes their files, so it is confirmed
 // first; cancelling sends nothing.
-const { question, answering, lookingUp } = defineProps<{
+const {
+  question,
+  answering,
+  busy = null,
+  editRefusal = null,
+} = defineProps<{
   question: AlbumQuestion;
   answering: boolean;
-  lookingUp?: boolean;
+  busy?: "looking_up" | "editing" | null;
+  editRefusal?: string | null;
 }>();
 const emit = defineEmits<{ answer: [answer: Answer] }>();
 
@@ -55,14 +71,26 @@ const options = computed((): Option[] => [
 ]);
 
 // The best release starts chosen, or the files' own tags when there is none,
-// and again for each album that waits, and whenever its releases change.
+// and again for each album that waits, and whenever its releases change. The
+// revision after edits to the files' own tags has the same releases, so the
+// files' own tags stay chosen, to show the edits.
 const firstChoice = (): string => options.value[0]?.key ?? OWN_TAGS;
 const chosen = ref<string | undefined>(firstChoice());
+let editedFrom: { album: number; revision: number } | null = null;
 // Two sources, not one array, which would be new, and so changed, with every
 // new question, such as after a search that found nothing.
-watch([() => question.album, () => question.revision], () => {
-  chosen.value = firstChoice();
+watch([() => question.album, () => question.revision], (_now, [album, revision]) => {
+  const edited = editedFrom?.album === album && editedFrom.revision === revision;
+  editedFrom = null;
+  if (!edited) {
+    chosen.value = firstChoice();
+  }
 });
+
+function sendEdits(edits: EditOwnTagsAnswer): void {
+  editedFrom = { album: edits.album, revision: edits.revision };
+  emit("answer", edits);
+}
 
 // How a release was found, when it wasn't by looking the album up.
 const origins = {
@@ -91,10 +119,25 @@ function keptMessage(kept: KeptCandidates): string {
 // answered first.
 const duplicateChoice = ref<DuplicateChoice | undefined>();
 const confirmingReplace = ref(false);
+// Whether the files' own tags are being edited. The editor closes, with
+// anything typed in it, as the confirmation does.
+const editing = ref(false);
 watch([() => question.album, () => question.revision, chosen], () => {
   duplicateChoice.value = undefined;
   confirmingReplace.value = false;
+  editing.value = false;
 });
+
+// Whether the files' own tags, as the album would be added with them, have
+// been edited.
+const ownTagsEdited = computed(
+  () =>
+    question.own_tags.album_tags.some((tag) => tag.changed) ||
+    question.own_tags.files.some(
+      (file) =>
+        file.disc.changed || file.track.changed || file.title.changed || file.artist.changed,
+    ),
+);
 
 function title(candidate: Candidate): string {
   return `${candidate.artist ?? "Unknown artist"} – ${candidate.album ?? "Unknown album"}`;
@@ -129,6 +172,7 @@ const duplicates = computed(() => {
 const canAdd = computed(
   () =>
     chosenOption.value !== undefined &&
+    !editing.value &&
     (duplicates.value.length === 0 || duplicateChoice.value !== undefined),
 );
 
@@ -213,14 +257,31 @@ function names(): string {
         </Text>
       </template>
     </ChoiceList>
-    <Stack v-if="chosenOption !== undefined" gap="sm">
+    <OwnTagsEditor
+      v-if="editing && chosenOption?.candidate === null"
+      :detail="question.own_tags"
+      :album="question.album"
+      :revision="question.revision"
+      :answering="answering"
+      :refusal="editRefusal"
+      @answer="sendEdits"
+      @close="editing = false"
+    />
+    <Stack v-else-if="chosenOption !== undefined" gap="sm">
       <Text weight="bold">
         {{
-          chosenOption.candidate === null
-            ? "Adding the album with its files' own tags changes nothing:"
-            : "Adding the album with this release would store:"
+          chosenOption.candidate !== null
+            ? "Adding the album with this release would store:"
+            : ownTagsEdited
+              ? "Adding the album with its files' own tags, as you edited them, would store:"
+              : "Adding the album with its files' own tags changes nothing:"
         }}
       </Text>
+      <Cluster v-if="chosenOption.candidate === null">
+        <Button variant="secondary" :disabled="answering" @click="editing = true">
+          Edit tags
+        </Button>
+      </Cluster>
       <MatchDetail
         :detail="chosenOption.candidate?.detail ?? question.own_tags"
         :penalties="chosenOption.candidate?.penalties ?? null"
@@ -269,8 +330,10 @@ function names(): string {
         </Button>
       </template>
       <template #end>
-        <Text v-if="lookingUp" status>Looking the album up again…</Text>
+        <Text v-if="busy === 'looking_up'" status>Looking the album up again…</Text>
+        <Text v-else-if="busy === 'editing'" status>Applying your edits…</Text>
         <Text v-else-if="answering" status>Sending the answer…</Text>
+        <Text v-else-if="editing" status>Save or cancel your edits to add the album.</Text>
         <Button :disabled="answering || !canAdd" @click="addToLibrary"> Add to library </Button>
       </template>
     </ActionBar>

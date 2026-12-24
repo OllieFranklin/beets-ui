@@ -100,6 +100,9 @@ const messageBodyCodes = {
   revision_not_current: true,
   blank_search: true,
   invalid_release_id: true,
+  blank_tag: true,
+  invalid_number: true,
+  track_not_found: true,
 } satisfies Record<MessageBody["error"], true>;
 
 function isMessageBodyCode(code: string): code is MessageBody["error"] {
@@ -221,6 +224,15 @@ function bodyMessage(body: ErrorBody): string {
       return "Give both an artist and an album to search for.";
     case "invalid_release_id":
       return "That isn't a MusicBrainz release ID or link. Copy the link of the release's page on musicbrainz.org, or the ID at its end.";
+    case "blank_tag":
+      return withDetails("That tag can't be left empty, so nothing was changed.", body.message);
+    case "invalid_number":
+      return withDetails(
+        "Years and track and disc numbers must be whole numbers above 0, or empty, so nothing was changed.",
+        body.message,
+      );
+    case "track_not_found":
+      return "One of the edited tracks is no longer in the album, so nothing was changed. The import is shown as it is now: edit again.";
     case "library_not_found":
       return "There is no library in the config folder. Check that the folder holding your library.db is mounted as /config.";
     case "library_exists":

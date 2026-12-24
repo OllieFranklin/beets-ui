@@ -13,6 +13,12 @@ const { albums } = defineProps<{ albums: AlbumResult[] }>();
 
 type Outcome = { badge: string; tone: BadgeTone; detail: string };
 
+const tagsUsed = {
+  candidate: "With the release's tags",
+  own: "With its files' own tags",
+  own_edited: "With its files' own tags, as you edited them",
+} satisfies Record<Extract<AlbumResult, { result: "imported" }>["tags"], string>;
+
 const named = (albums: AlbumName[]): string =>
   albums.map((album) => `${album.album_artist} – ${album.album}`).join(", ");
 
@@ -23,7 +29,7 @@ function outcome(album: AlbumResult): Outcome {
         badge: "Imported",
         tone: "success",
         detail: [
-          album.tags === "candidate" ? "With the release's tags" : "With its files' own tags",
+          tagsUsed[album.tags],
           formatCount(album.track_count, "track"),
           ...(album.duplicates === null
             ? []
