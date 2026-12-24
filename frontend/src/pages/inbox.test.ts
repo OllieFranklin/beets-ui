@@ -371,7 +371,7 @@ describe("the inbox page", () => {
   it("starts importing the chosen folder, and goes to the import's page", async () => {
     const requests = serve(
       json(seeded),
-      json({ status: "running", folder: WHITE, albums: [], left_out: [] }, 202),
+      json({ status: "running", folder: WHITE, albums: [], left_out: [], looking_up: null }, 202),
     );
     const router = await routerAt("/inbox");
     const wrapper = await mountPage(router);
@@ -387,7 +387,7 @@ describe("the inbox page", () => {
   it.each([
     [
       "running",
-      { status: "running", folder: WHITE, albums: [], left_out: [] },
+      { status: "running", folder: WHITE, albums: [], left_out: [], looking_up: null },
       `The import of ${WHITE} is running.`,
     ],
     [
@@ -399,6 +399,7 @@ describe("the inbox page", () => {
         left_out: [],
         question: {
           album: 1,
+          revision: 1,
           folders: [WHITE],
           left_out: [],
           candidates: [],
@@ -406,6 +407,7 @@ describe("the inbox page", () => {
           own_tags_duplicates: [],
           formats: [],
           lookup_error: null,
+          kept: null,
         },
       },
       `The import of ${WHITE} is waiting for an answer about an album.`,

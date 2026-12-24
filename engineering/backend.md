@@ -20,6 +20,7 @@ Paths are relative to `backend/src/beets_ui/`.
 | Exporting and checking `openapi.json`                                                 | `openapi.py`                                                            |
 | Every request and response body in `openapi.json`, one module per area of the API     | `models/health.py`, `tracks.py`, `imports.py`, `inbox.py`, `library.py` |
 | What a client sends to `/api/import`: the folder, and the answers                     | `models/import_requests.py`                                             |
+| A release offered in an album's question, and how it was found                        | `models/candidates.py`                                                  |
 | What each option in an album's question would change                                  | `models/match_detail.py`                                                |
 | Albums an import would duplicate, and what became of them                             | `models/duplicates.py`                                                  |
 | Every error body, and the error codes each can carry                                  | `models/errors.py`                                                      |
@@ -38,6 +39,7 @@ Paths are relative to `backend/src/beets_ui/`.
 | Starting an import, one at a time                                                     | `library/importer.py`                                                   |
 | One import's progress and question: the state machine, with no Beets                  | `library/import_run.py`                                                 |
 | The Beets import session; the album task, its copy listener and the areas it saves to | `library/session.py`, `album_task.py`                                   |
+| Asking about one album until it is answered, looking it up again in between           | `library/relookup.py`                                                   |
 | Each candidate, and what each option would store, worked out without writing          | `library/match_detail.py`                                               |
 | Each option's duplicates, found without writing, and the answer's decision about them | `library/duplicates.py`                                                 |
 | Reading a folder of the inbox as Beets would: one reader for both uses                | `library/inbox.py`                                                      |

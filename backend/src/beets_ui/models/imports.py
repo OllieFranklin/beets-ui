@@ -8,8 +8,9 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from beets_ui.models.base import StrictModel
+lazy from beets_ui.models.candidates import Candidate
 lazy from beets_ui.models.duplicates import AlbumDuplicates, AlbumName, DuplicateOutcome
-lazy from beets_ui.models.match_detail import MatchDetail, Penalty
+lazy from beets_ui.models.match_detail import MatchDetail
 
 type LeftOutReason = Literal[
     "not_audio",
@@ -111,29 +112,34 @@ type FinishedAlbum = ImportedAlbum | SkippedAlbum | SkippedByAnswer | NotImporte
 type AlbumResult = Annotated[FinishedAlbum, Field(discriminator="result")]
 
 
-class Candidate(StrictModel):
-    """A release a metadata source offers for the waiting album."""
+class SearchKept(StrictModel):
+    """A search or a release ID found no release, or looking it up failed, so
+    the candidates shown were kept.
 
-    artist: str | None
-    album: str | None
-    year: int | None
-    track_count: int = Field(description="The release's tracks, whether or not a file matches.")
-    match: float = Field(
-        ge=0,
-        le=100,
-        description=(
-            "How well the album's files match the release, as a percentage, "
-            "rounded to one decimal place, as beet shows it."
-        ),
+    - ``nothing_found``: no metadata source has a release for it.
+    - ``lookup_failed``: a metadata source failed; ``lookup_error`` says how.
+    """
+
+    answer: Literal["search", "release_id"]
+    reason: Literal["nothing_found", "lookup_failed"]
+    lookup_error: str | None = Field(
+        description="Why looking it up failed, such as ConnectionError, or null."
     )
-    data_source: str | None = Field(description="The metadata source, such as MusicBrainz.")
-    label: str | None
-    country: str | None = Field(description="Where it was released, such as GB or XW.")
-    media: str | None = Field(description="Such as CD or Digital Media.")
-    catalog_number: str | None
-    penalties: list[Penalty] = Field(description="Largest first. Empty for a perfect match.")
-    detail: MatchDetail
-    duplicates: AlbumDuplicates
+
+
+class RescanKept(StrictModel):
+    """Reading the album's folders again found no file that can be imported,
+    so the album waits as it was.
+    """
+
+    answer: Literal["rescan"]
+    reason: Literal["no_audio"]
+    left_out: list[LeftOutFile] = Field(
+        description="The files the rescan found, each with why it cannot be imported."
+    )
+
+
+type KeptCandidates = Annotated[SearchKept | RescanKept, Field(discriminator="answer")]
 
 
 class AlbumQuestion(StrictModel):
@@ -144,6 +150,13 @@ class AlbumQuestion(StrictModel):
             "The album's number, from 1, counted across every import since the app "
             "started. An answer names it, so an answer meant for another import's album is "
             "refused."
+        )
+    )
+    revision: int = Field(
+        description=(
+            "Changes whenever the candidates change, such as after a search or a "
+            "rescan. An apply or as_is answer names it, so an answer for an earlier "
+            "revision is refused."
         )
     )
     folders: AlbumFolders
@@ -162,6 +175,11 @@ class AlbumQuestion(StrictModel):
         description=(
             "Why looking the album up failed, such as ConnectionError, or null. "
             "Its candidates are then empty; trying again later may find some."
+        )
+    )
+    kept: KeptCandidates | None = Field(
+        description=(
+            "Why the last search, release ID or rescan left the candidates as they were, or null."
         )
     )
 
@@ -209,7 +227,16 @@ class _ImportFields(StrictModel):
 
 
 class ImportRunning(_ImportFields):
+    """An album is being read, looked up or saved."""
+
     status: Literal["running"]
+    looking_up: AlbumQuestion | None = Field(
+        description=(
+            "The album being looked up again, after a search, release ID or rescan, "
+            "with its question as it was. It waits again once it has been looked up. "
+            "Null otherwise."
+        )
+    )
 
 
 class ImportWaiting(_ImportFields):

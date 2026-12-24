@@ -11,13 +11,15 @@ import os
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import override
-lazy from collections.abc import Iterator, Mapping
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 import mutagen
 import mutagen.wave
+from beets import config
 from beets.importer import ImportSession, ImportTask, SentinelImportTask
 from beets.importer.tasks import albums_in_dir
 from beets.library import Item, ReadError
+from beets.util import sorted_walk
 
 from beets_ui.library.album_task import AlbumTask, ImportTarget
 from beets_ui.library.fields import WaveInfo
@@ -80,15 +82,41 @@ def read_albums(top: bytes, inbox: Path, item_type: type[Item]) -> Iterator[Read
     read with ``Item.from_path``, which only reads it.
     """
     for folders, paths in albums_in_dir(top):
-        items: list[Item] = []
-        left_out: list[LeftOutFile] = []
-        for path in paths:
-            item = _read_item(path, inbox, item_type)
-            if isinstance(item, Item):
-                items.append(item)
-            else:
-                left_out.append(LeftOutFile(path=relative_report(path, inbox), reason=item))
-        yield ReadAlbum(folders, items, left_out) if items else NoAudio(left_out)
+        yield _read_album(folders, paths, inbox, item_type)
+
+
+def reread_album(folders: Sequence[bytes], inbox: Path) -> ReadAlbum | NoAudio:
+    """The album in ``folders``, folders of the resolved ``inbox``, read
+    again: the files directly in each, as :func:`read_albums` found them,
+    skipping those Beets' ``ignore`` settings skip. The folders are not
+    grouped again, so files moved to another folder are not found.
+    """
+    ignore = [os.fsencode(pattern) for pattern in config["ignore"].as_str_seq()]
+    ignore_hidden = config["ignore_hidden"].get(bool)
+    paths: list[bytes] = []
+    for folder in folders:
+        # Its first level only: the folders below it are not this album's,
+        # or are among ``folders`` themselves.
+        for _, _, names in sorted_walk(folder, ignore=ignore, ignore_hidden=ignore_hidden):
+            paths.extend(
+                os.fsencode(Path(os.fsdecode(folder), os.fsdecode(name))) for name in names
+            )
+            break
+    return _read_album(list(folders), paths, inbox, _ImportedItem)
+
+
+def _read_album(
+    folders: list[bytes], paths: Sequence[bytes], inbox: Path, item_type: type[Item]
+) -> ReadAlbum | NoAudio:
+    items: list[Item] = []
+    left_out: list[LeftOutFile] = []
+    for path in paths:
+        item = _read_item(path, inbox, item_type)
+        if isinstance(item, Item):
+            items.append(item)
+        else:
+            left_out.append(LeftOutFile(path=relative_report(path, inbox), reason=item))
+    return ReadAlbum(folders, items, left_out) if items else NoAudio(left_out)
 
 
 def read_tasks(

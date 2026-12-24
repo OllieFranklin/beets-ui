@@ -200,7 +200,8 @@ def test_adding_a_candidate_stores_the_values_its_question_showed(areas: Areas) 
     with areas.client() as client:
         question = start_waiting(client, PASTEL_BLUES).question
         status = answer_settled(
-            client, {"action": "apply", "album": question.album, "candidate": POOR_MATCH}
+            client,
+            {"action": "apply", "album": question.album, "revision": 1, "candidate": POOR_MATCH},
         )
     assert status.status == "finished", status
 
@@ -214,7 +215,7 @@ def test_adding_a_candidate_stores_the_values_its_question_showed(areas: Areas) 
 def test_adding_the_files_own_tags_stores_the_values_its_question_showed(areas: Areas) -> None:
     with areas.client() as client:
         question = start_waiting(client, PASTEL_BLUES).question
-        status = answer_settled(client, {"action": "as_is", "album": question.album})
+        status = answer_settled(client, {"action": "as_is", "album": question.album, "revision": 1})
     assert status.status == "finished", status
 
     tags, items = _stored(areas)

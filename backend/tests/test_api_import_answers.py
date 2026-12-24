@@ -77,7 +77,9 @@ def test_an_import_waits_on_each_album_with_its_candidates_best_first(areas: Are
     with areas.client() as client:
         first = start_waiting(client, two)
 
-        second = answer_settled(client, {"action": "apply", "album": 1, "candidate": CLOSE_MATCH})
+        second = answer_settled(
+            client, {"action": "apply", "album": 1, "revision": 1, "candidate": CLOSE_MATCH}
+        )
 
         assert (first.folder, first.albums, first.left_out) == (two, [], [])
         assert asked(first.question) == Asked(
@@ -116,7 +118,9 @@ def test_applying_a_candidate_stores_its_tags_in_the_library_and_the_files(
     with areas.client() as client:
         _ = start_waiting(client, PASTEL_BLUES)
 
-        status = answer_settled(client, {"action": "apply", "album": 1, "candidate": CLOSE_MATCH})
+        status = answer_settled(
+            client, {"action": "apply", "album": 1, "revision": 1, "candidate": CLOSE_MATCH}
+        )
 
         assert status.status == "finished"
         assert status.albums == [
@@ -159,7 +163,9 @@ def test_a_candidate_tag_write_that_fails_fails_the_import_and_cleans_up_the_alb
         waiting = start_waiting(client, "Full")
         assert waiting.question.candidates[0].album == FULL_DISK_RELEASE.album
 
-        status = answer_settled(client, {"action": "apply", "album": 1, "candidate": 0})
+        status = answer_settled(
+            client, {"action": "apply", "album": 1, "revision": 1, "candidate": 0}
+        )
 
         assert isinstance(status, ImportFailed)
         assert status.message == "WriteError"
@@ -177,7 +183,7 @@ def test_answering_as_is_imports_the_files_own_tags(areas: Areas) -> None:
     with areas.client() as client:
         _ = start_waiting(client, PASTEL_BLUES)
 
-        status = answer_settled(client, {"action": "as_is", "album": 1})
+        status = answer_settled(client, {"action": "as_is", "album": 1, "revision": 1})
 
         assert status.status == "finished"
         assert status.albums == [
@@ -211,7 +217,7 @@ def test_skipping_an_album_leaves_it_out_and_goes_on_with_the_next(areas: Areas)
         _ = start_waiting(client, two)
 
         second = answer_settled(client, {"action": "skip", "album": 1})
-        status = answer_settled(client, {"action": "as_is", "album": 2})
+        status = answer_settled(client, {"action": "as_is", "album": 2, "revision": 1})
 
         assert isinstance(second, ImportWaiting)
         assert second.question.album == 2
@@ -235,7 +241,9 @@ def test_stopping_keeps_albums_already_imported_and_imports_no_more(areas: Areas
     three = albums_folder(areas, "Three", [PASTEL_BLUES, AGAETIS_BYRJUN, WHITE_ALBUM])
     with areas.client() as client:
         _ = start_waiting(client, three)
-        second = answer_settled(client, {"action": "apply", "album": 1, "candidate": CLOSE_MATCH})
+        second = answer_settled(
+            client, {"action": "apply", "album": 1, "revision": 1, "candidate": CLOSE_MATCH}
+        )
 
         stopped = answer(client, {"action": "stop", "album": 2})
         status = _ended(client)
@@ -285,7 +293,9 @@ def test_files_a_release_has_no_track_for_are_reported_as_left_out(areas: Areas)
     with areas.client() as client:
         waiting = start_waiting(client, "Trio")
 
-        status = answer_settled(client, {"action": "apply", "album": 1, "candidate": 0})
+        status = answer_settled(
+            client, {"action": "apply", "album": 1, "revision": 1, "candidate": 0}
+        )
 
         assert [c.track_count for c in waiting.question.candidates] == [2]
         assert status.status == "finished"
@@ -321,7 +331,7 @@ def test_a_failed_lookup_is_reported_on_the_question_and_the_import_goes_on(
     with areas.client() as client:
         waiting = start_waiting(client, "Offline")
 
-        status = answer_settled(client, {"action": "as_is", "album": 1})
+        status = answer_settled(client, {"action": "as_is", "album": 1, "revision": 1})
 
         assert waiting.question.candidates == []
         assert waiting.question.lookup_error == "ConnectionError"
@@ -358,7 +368,7 @@ def test_shutting_down_keeps_an_album_already_answered(areas: Areas) -> None:
     client = areas.client()
     with client:
         _ = start_waiting(client, two)
-        _ = answer(client, {"action": "as_is", "album": 1})
+        _ = answer(client, {"action": "as_is", "album": 1, "revision": 1})
 
     status = current(client)
 

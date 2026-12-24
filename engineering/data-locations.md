@@ -29,7 +29,7 @@ downloads folder shared with other tools.
   next to the library, `import-saving.json`, written as
   `import-saving.json.new` and renamed; the record is gone once the album
   has saved. Cleaning up an album an import left half-imported
-  ([importing.md](importing.md#interrupted-imports)) deletes the copies its
+  ([import-recovery.md](import-recovery.md)) deletes the copies its
   record lists, and the folders in the music area it leaves empty. It only
   reads the inbox: no file in it is created, changed or deleted, which
   tests check byte for byte. `POST /api/import` and `POST /api/library`

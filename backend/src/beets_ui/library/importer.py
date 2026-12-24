@@ -20,6 +20,7 @@ from beets_ui.library.import_errors import (
 )
 from beets_ui.library.import_run import ImportRun
 from beets_ui.library.inbox import resolve_folder
+from beets_ui.library.relookup import is_release_id
 from beets_ui.library.saving import has_record
 from beets_ui.library.schema import require_current
 from beets_ui.library.session import run_import
@@ -74,7 +75,12 @@ class Importer:
             require_current(areas.library)
             load_plugins()
             beets_library = ScopedBeetsLibrary(areas.library, mode="rw", music_dir=areas.music_dir)
-            run = ImportRun(inbox=areas.inbox_dir.resolve(), folder=folder, numbers=self._numbers)
+            run = ImportRun(
+                inbox=areas.inbox_dir.resolve(),
+                folder=folder,
+                numbers=self._numbers,
+                is_release_id=is_release_id,
+            )
             target = ImportTarget(areas=areas, beets_library=beets_library)
             thread = Thread(
                 target=run_import,
@@ -91,7 +97,9 @@ class Importer:
             self._run = run
             self._thread = thread
             self._interrupted = None
-            return ImportRunning(status="running", folder=folder, albums=[], left_out=[])
+            return ImportRunning(
+                status="running", folder=folder, albums=[], left_out=[], looking_up=None
+            )
 
     def status(self) -> ImportStatus | None:
         """The current or last import, or None if there has been none."""
@@ -107,20 +115,18 @@ class Importer:
         as it goes on.
 
         Raises :class:`NotWaitingError` if no album is waiting,
-        :class:`AlbumNotCurrentError` if the answer names another album, and
-        :class:`CandidateNotFoundError` if it names a candidate the album does
-        not have. A refused answer changes nothing.
+        :class:`AlbumNotCurrentError` if the answer names another album,
+        :class:`RevisionNotCurrentError` if it applies a candidate from an
+        earlier list, :class:`CandidateNotFoundError` if it names a candidate
+        the album does not have, :class:`BlankSearchError` for a search
+        without both an artist and an album, and
+        :class:`InvalidReleaseIdError` for a release ID no metadata source can
+        read. A refused answer changes nothing.
         """
         with self._lock:
             if self._run is None:
                 raise NotWaitingError
-            self._run.answer(answer)
-            return ImportRunning(
-                status="running",
-                folder=self._run.folder,
-                albums=self._run.albums(),
-                left_out=self._run.left_out(),
-            )
+            return self._run.answer(answer)
 
     def shutdown(self, timeout: float) -> None:
         """Stop the import, if one runs, and wait up to ``timeout`` seconds

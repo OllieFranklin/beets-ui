@@ -3,7 +3,7 @@
 Stopped while an album saves, by a restart or a failure, the library keeps
 an album that was only partly saved. :func:`clean_up_interrupted` uses the
 record of it (``saving.py``) to remove that album and the copies Beets made.
-See engineering/importing.md#interrupted-imports.
+See engineering/import-recovery.md.
 """
 
 import logging

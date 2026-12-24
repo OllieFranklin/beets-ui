@@ -2,10 +2,17 @@
 import { computed, ref, watch } from "vue";
 
 import { formatCount } from "../format";
-import type { AlbumQuestion, Answer, Candidate, DuplicateChoice } from "../queries/imports";
+import type {
+  AlbumQuestion,
+  Answer,
+  Candidate,
+  DuplicateChoice,
+  KeptCandidates,
+} from "../queries/imports";
 import DuplicateChoiceView from "./DuplicateChoice.vue";
 import LeftOutFiles from "./LeftOutFiles.vue";
 import MatchDetail from "./MatchDetail.vue";
+import ReleaseSearch from "./ReleaseSearch.vue";
 import ActionBar from "./ui/ActionBar.vue";
 import Alert from "./ui/Alert.vue";
 import Button from "./ui/Button.vue";
@@ -19,14 +26,19 @@ import Text from "./ui/Text.vue";
 // files' own tags are options, of which one is chosen, with what it would
 // store shown below them, and Add to library is the one forward action, on
 // the chosen option. Skipping the album and
-// stopping the import are the ways out, apart from it. While an answer is
-// being sent, `answering` stops another being given.
+// stopping the import are the ways out, apart from it. Below them, the album
+// can be looked up again. While an answer is being sent, or the album is
+// being looked up again (`lookingUp`), `answering` stops another being given.
 //
 // When the chosen option would duplicate albums already in the library, they
 // are shown next to it, and Add to library waits until replacing them or
 // keeping both is chosen. Replacing deletes their files, so it is confirmed
 // first; cancelling sends nothing.
-const { question, answering } = defineProps<{ question: AlbumQuestion; answering: boolean }>();
+const { question, answering, lookingUp } = defineProps<{
+  question: AlbumQuestion;
+  answering: boolean;
+  lookingUp?: boolean;
+}>();
 const emit = defineEmits<{ answer: [answer: Answer] }>();
 
 type Option = { key: string; candidate: Candidate | null; index: number };
@@ -43,23 +55,43 @@ const options = computed((): Option[] => [
 ]);
 
 // The best release starts chosen, or the files' own tags when there is none,
-// and again for each album that waits.
+// and again for each album that waits, and whenever its releases change.
 const firstChoice = (): string => options.value[0]?.key ?? OWN_TAGS;
 const chosen = ref<string | undefined>(firstChoice());
-watch(
-  () => question.album,
-  () => {
-    chosen.value = firstChoice();
-  },
-);
+// Two sources, not one array, which would be new, and so changed, with every
+// new question, such as after a search that found nothing.
+watch([() => question.album, () => question.revision], () => {
+  chosen.value = firstChoice();
+});
+
+// How a release was found, when it wasn't by looking the album up.
+const origins = {
+  lookup: null,
+  search: "Found by your search",
+  release_id: "Found by its release ID",
+} satisfies Record<Candidate["origin"], string | null>;
+
+function keptMessage(kept: KeptCandidates): string {
+  const what = kept.answer === "search" ? "Your search" : "That release ID";
+  switch (kept.reason) {
+    case "nothing_found":
+      return `${what} found no release, so the releases offered before are still shown.`;
+    case "lookup_failed":
+      return `${what} couldn't be looked up (${kept.lookup_error ?? "unknown error"}), so the releases offered before are still shown. Try again later.`;
+    case "no_audio":
+      return "Rescanning found no file that can be imported in the album's folders, so the album is shown as it was.";
+  }
+}
 
 // What to do with the chosen option's duplicates. Each option has its own,
-// so choosing another starts again with nothing chosen. A confirmation still
-// open closes too: confirming it would send an answer about an album or an
-// option it never asked about, such as when another tab answered first.
+// so choosing another starts again with nothing chosen, and so does a new
+// revision, whose option of the same key may be another release. A
+// confirmation still open closes too: confirming it would send an answer
+// about an album or an option it never asked about, such as when another tab
+// answered first.
 const duplicateChoice = ref<DuplicateChoice | undefined>();
 const confirmingReplace = ref(false);
-watch([() => question.album, chosen], () => {
+watch([() => question.album, () => question.revision, chosen], () => {
   duplicateChoice.value = undefined;
   confirmingReplace.value = false;
 });
@@ -111,8 +143,14 @@ function send(): void {
   emit(
     "answer",
     option.candidate === null
-      ? { action: "as_is", album: question.album, ...decided }
-      : { action: "apply", album: question.album, candidate: option.index, ...decided },
+      ? { action: "as_is", album: question.album, revision: question.revision, ...decided }
+      : {
+          action: "apply",
+          album: question.album,
+          revision: question.revision,
+          candidate: option.index,
+          ...decided,
+        },
   );
 }
 
@@ -144,6 +182,14 @@ function names(): string {
       files' own tags can still be used, or skip it and import it again later.
     </Alert>
     <Text v-else-if="question.candidates.length === 0">No release was found for this album.</Text>
+    <Alert v-if="question.kept !== null" tone="warning">
+      {{ keptMessage(question.kept) }}
+      <LeftOutFiles
+        v-if="question.kept.answer === 'rescan'"
+        :files="question.kept.left_out"
+        summary="found"
+      />
+    </Alert>
     <ChoiceList
       v-slot="{ item }"
       v-model:chosen="chosen"
@@ -156,6 +202,9 @@ function names(): string {
         <Text weight="bold">{{ item.candidate.match.toFixed(1) }}% match</Text>
         <Text>{{ title(item.candidate) }}</Text>
         <Text size="sm" tone="muted">{{ details(item.candidate) }}</Text>
+        <Text v-if="origins[item.candidate.origin] !== null" size="sm" weight="bold">
+          {{ origins[item.candidate.origin] }}
+        </Text>
       </template>
       <template v-else>
         <Text weight="bold">The files' own tags</Text>
@@ -220,9 +269,17 @@ function names(): string {
         </Button>
       </template>
       <template #end>
-        <Text v-if="answering" status>Sending the answer…</Text>
+        <Text v-if="lookingUp" status>Looking the album up again…</Text>
+        <Text v-else-if="answering" status>Sending the answer…</Text>
         <Button :disabled="answering || !canAdd" @click="addToLibrary"> Add to library </Button>
       </template>
     </ActionBar>
+    <!-- Keyed by the album, so what was typed for one isn't there for the next. -->
+    <ReleaseSearch
+      :key="question.album"
+      :album="question.album"
+      :answering="answering"
+      @answer="emit('answer', $event)"
+    />
   </Stack>
 </template>

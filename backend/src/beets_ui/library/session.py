@@ -13,24 +13,20 @@ lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 from beets import config
-from beets.autotag import AlbumMatch
 from beets.importer import Action, DuplicateAction, ImportSession, ImportTask
 from beets.importer import stages as beets_stages
 from beets.util import pipeline
+lazy from beets.autotag import AlbumMatch
 
 # Defined by Beets for type checking only. Annotations are never evaluated.
 lazy from beets.importer.stages import StageCoro, StageMessage
 
 from beets_ui.library.album_task import AlbumTask, ImportTarget
-from beets_ui.library.duplicates import DuplicateDecision, duplicates_if_chosen, formats
 from beets_ui.library.inbox import read_tasks
-from beets_ui.library.match_detail import own_tags_detail, release_candidate
 from beets_ui.library.reasons import exception_reason
 from beets_ui.library.recovery import clean_up_interrupted
-from beets_ui.models.import_requests import ApplyAnswer, AsIsAnswer, SkipAnswer, StopAnswer
+from beets_ui.library.relookup import AlbumQuestionLoop
 lazy from beets_ui.library.import_run import ImportRun
-lazy from beets_ui.models.duplicates import ExistingAlbum
-lazy from beets_ui.models.import_requests import DuplicateChoice
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +89,8 @@ class _Session(ImportSession):
     @override
     def choose_match(self, task: ImportTask) -> AlbumMatch | Action:
         """Wait for the answer about ``task``, and return it as Beets' choice.
+        A search, release ID or rescan looks it up again first, and it waits
+        again (``relookup.py``).
 
         Stopping answers ``SKIP`` for this album and each one after it,
         rather than raising Beets' ``ImportAbortError``, so that each is
@@ -102,34 +100,7 @@ class _Session(ImportSession):
         if not isinstance(task, AlbumTask):
             msg = f"beets-ui imports only its own album tasks, not {type(task).__name__}"
             raise TypeError(msg)
-        matches = [match for match in task.candidates or () if isinstance(match, AlbumMatch)]
-        relative = self.import_run.relative
-        duplicates = [duplicates_if_chosen(task, self.lib, match) for match in matches]
-        own_tags_duplicates = duplicates_if_chosen(task, self.lib, Action.ASIS)
-        answer = self.import_run.ask(
-            task.folders(),
-            task.left_out(),
-            formats(task.items),
-            [
-                release_candidate(match, task.items, relative, albums)
-                for match, albums in zip(matches, duplicates, strict=True)
-            ],
-            own_tags_detail(task.items, relative),
-            own_tags_duplicates,
-            task.lookup_error,
-        )
-        match answer:
-            case ApplyAnswer(candidate=candidate, duplicate_action=action):
-                task.duplicate_decision = _decision(action, duplicates[candidate])
-                return matches[candidate]
-            case AsIsAnswer(duplicate_action=action):
-                task.duplicate_decision = _decision(action, own_tags_duplicates)
-                return Action.ASIS
-            case SkipAnswer():
-                return Action.SKIP
-            case StopAnswer() | None:
-                task.stopped = True
-                return Action.SKIP
+        return AlbumQuestionLoop(task, self.import_run, self.lib).choose()
 
     @override
     def get_duplicate_action(
@@ -143,16 +114,3 @@ class _Session(ImportSession):
             msg = f"beets-ui imports only its own album tasks, not {type(task).__name__}"
             raise TypeError(msg)
         return task.resolve_duplicates(found_duplicates)
-
-
-def _decision(
-    action: DuplicateChoice | None, duplicates: list[ExistingAlbum]
-) -> DuplicateDecision | None:
-    """What the answer decided about the albums its option duplicates. The
-    answer has an action if, and only if, there are any (``ImportRun.answer``).
-    """
-    if action is None:
-        return None
-    return DuplicateDecision(
-        action=action, album_ids=frozenset(album.album_id for album in duplicates)
-    )

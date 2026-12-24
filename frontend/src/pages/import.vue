@@ -12,7 +12,13 @@ import Page from "../components/ui/Page.vue";
 import Stack from "../components/ui/Stack.vue";
 import Text from "../components/ui/Text.vue";
 import { errorMessage } from "../queries/errors";
-import { type Answer, type ImportStatus, useAnswerImport, useImport } from "../queries/imports";
+import {
+  type AlbumQuestion,
+  type Answer,
+  type ImportStatus,
+  useAnswerImport,
+  useImport,
+} from "../queries/imports";
 
 // The current or last import, as the server reports it, and the answers to
 // the album it waits on. The status is polled while the import runs
@@ -42,6 +48,23 @@ const view = computed((): View => {
 const refetchFailure = computed((): string | null => {
   const error = status.error.value;
   return error === null || status.data.value === undefined ? null : errorMessage(error);
+});
+
+// The album asked about: waiting for an answer, or being looked up again
+// after one, when it is shown as it was with no answer allowed.
+const asked = computed((): { question: AlbumQuestion; lookingUp: boolean } | null => {
+  const shown = view.value;
+  if (shown.kind !== "loaded") {
+    return null;
+  }
+  const current = shown.status;
+  if (current.status === "waiting") {
+    return { question: current.question, lookingUp: false };
+  }
+  if (current.status === "running" && current.looking_up !== null) {
+    return { question: current.looking_up, lookingUp: true };
+  }
+  return null;
 });
 
 const refusal = computed((): string | null => {
@@ -74,17 +97,22 @@ function send(given: Answer): void {
       </template>
 
       <template v-else>
-        <Text v-if="view.status.status === 'running'" status>
-          Importing {{ view.status.folder }}: looking up or saving an album…
-        </Text>
-        <template v-else-if="view.status.status === 'waiting'">
-          <Text>Importing {{ view.status.folder }}: this album waits for an answer.</Text>
+        <!-- One question for both, so what was typed into it survives a lookup. -->
+        <template v-if="asked !== null">
+          <Text v-if="asked.lookingUp">
+            Importing {{ view.status.folder }}: this album is being looked up again.
+          </Text>
+          <Text v-else>Importing {{ view.status.folder }}: this album waits for an answer.</Text>
           <ImportQuestion
-            :question="view.status.question"
-            :answering="answer.isPending.value"
+            :question="asked.question"
+            :answering="asked.lookingUp || answer.isPending.value"
+            :looking-up="asked.lookingUp"
             @answer="send"
           />
         </template>
+        <Text v-else-if="view.status.status === 'running'" status>
+          Importing {{ view.status.folder }}: looking up or saving an album…
+        </Text>
         <Alert v-else-if="view.status.status === 'finished'" tone="success">
           The import of {{ view.status.folder }} has finished.
         </Alert>
@@ -92,7 +120,7 @@ function send(given: Answer): void {
           The import of {{ view.status.folder }} was stopped. Albums imported before it stay in the
           library.
         </Alert>
-        <template v-else>
+        <template v-else-if="view.status.status === 'failed'">
           <Alert tone="danger">
             The import of {{ view.status.folder }} failed. Details: {{ view.status.message }}
           </Alert>

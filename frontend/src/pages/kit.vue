@@ -17,6 +17,7 @@ import Stack from "../components/ui/Stack.vue";
 import Table from "../components/ui/Table.vue";
 import type { Change, Column } from "../components/ui/table";
 import Text from "../components/ui/Text.vue";
+import TextField from "../components/ui/TextField.vue";
 import TokenSample from "../components/ui/TokenSample.vue";
 import Tree from "../components/ui/Tree.vue";
 import { colors, radii, spaces, textSizes, weights } from "../components/ui/tokens";
@@ -65,6 +66,9 @@ const chosenOption = ref<string | undefined>("first");
 
 // Closed until its button opens it; the screenshot test opens it.
 const confirming = ref(false);
+const typedText = ref("Some typed text");
+const emptyText = ref("");
+const disabledText = ref("Text that can't be changed");
 
 const sampleRows: SampleRow[] = [
   { id: 1, name: "A short value", note: "Text", count: "4:44" },
@@ -159,6 +163,13 @@ const sampleChanges: SampleChange[] = [
         >
           <Text>What the action does, and why it can't be undone.</Text>
         </ConfirmDialog>
+      </Stack>
+
+      <Stack>
+        <Heading :level="2">Text fields</Heading>
+        <TextField v-model="typedText" label="A text field" />
+        <TextField v-model="emptyText" label="An empty text field" />
+        <TextField v-model="disabledText" label="A disabled text field" disabled />
       </Stack>
 
       <Stack>

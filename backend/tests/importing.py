@@ -19,7 +19,6 @@ from beets_ui.library import saving
 from beets_ui.library.sqlite import read_only_connection
 from beets_ui.locations import Locations
 from beets_ui.models.imports import (
-    AlbumQuestion,
     ImportInterrupted,
     ImportStatus,
     ImportWaiting,
@@ -29,6 +28,7 @@ from beets_ui.models.imports import (
 from tests.inbox_builder import build_inbox
 from tests.library_builder import TrackSpec, build_library
 from tests.seed import INBOX_FILES
+lazy from beets_ui.models.imports import AlbumQuestion
 
 type _MaybeStatus = ImportStatus | None
 _Status = TypeAdapter[_MaybeStatus](_MaybeStatus)
@@ -112,7 +112,9 @@ def finish_as_is(client: TestClient) -> ImportStatus:
     """Answer each album with its own tags until the import ends."""
     status = settle(client)
     while status.status == "waiting":
-        status = answer_settled(client, {"action": "as_is", "album": status.question.album})
+        status = answer_settled(
+            client, {"action": "as_is", "album": status.question.album, "revision": 1}
+        )
     return status
 
 
@@ -194,7 +196,11 @@ def start_and_hold(
     # The album waits for an answer before it saves.
     waiting = settle(client)
     assert waiting.status == "waiting", waiting
-    body: dict[str, str | int] = {"action": "as_is", "album": waiting.question.album}
+    body: dict[str, str | int] = {
+        "action": "as_is",
+        "album": waiting.question.album,
+        "revision": waiting.question.revision,
+    }
     if duplicate_action is not None:
         body["duplicate_action"] = duplicate_action
     accepted = answer(client, body)

@@ -2,7 +2,7 @@
 
 It migrates the library, if the pinned Beets would change it, and then
 cleans up an album an import left half-imported. See engineering/beets.md
-and engineering/importing.md#interrupted-imports.
+and engineering/import-recovery.md.
 """
 
 import logging

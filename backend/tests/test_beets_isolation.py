@@ -155,7 +155,8 @@ client = TestClient(create_app(None, Locations(Path(config), Path(music), Path(i
 assert client.post("/api/import", json={"folder": folder}).status_code == 202
 while (status := client.get("/api/import").json())["status"] in ("running", "waiting"):
     if status["status"] == "waiting":
-        answer = {"action": "as_is", "album": status["question"]["album"]}
+        question = status["question"]
+        answer = {"action": "as_is", "album": question["album"], "revision": question["revision"]}
         client.post("/api/import/answer", json=answer)
     time.sleep(0.01)
 print(json.dumps(status))

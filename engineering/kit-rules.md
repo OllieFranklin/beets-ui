@@ -39,14 +39,14 @@ Where a class can come from, everywhere in `frontend/src/`:
 
 Outside the kit:
 
-| Rule                                                                          | Defect it prevents                                                                       |
-| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `vue/no-restricted-static-attribute`, `vue/no-restricted-v-bind`: `class`     | a page styling itself, or overriding a kit component's classes through its root element  |
-| `vue/no-restricted-html-elements`: `h1`–`h6`, `p`, `main`, `header`, `button` | a raw element styled differently from the kit component that wraps it                    |
-| `vue/no-restricted-html-elements`: `a`, `details`, `summary`                  | a link or disclosure styled, or marking the current page, differently from the kit's     |
-| `vue/no-restricted-html-elements`: `table` and its parts                      | a table that is neither virtual nor shaped for a narrow screen, unlike the kit's `Table` |
-| `no-restricted-imports`: `reka-ui`, and `RouterLink` from `vue-router`        | a page using a part the kit wraps, without the kit's styling and checks                  |
-| `vue/no-restricted-html-elements`: `component`                                | a dynamic component rendering a raw element (`<component :is="'h1'">`)                   |
+| Rule                                                                                            | Defect it prevents                                                                       |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `vue/no-restricted-static-attribute`, `vue/no-restricted-v-bind`: `class`                       | a page styling itself, or overriding a kit component's classes through its root element  |
+| `vue/no-restricted-html-elements`: `h1`–`h6`, `p`, `main`, `header`, `button`, `input`, `label` | a raw element styled differently from the kit component that wraps it                    |
+| `vue/no-restricted-html-elements`: `a`, `details`, `summary`                                    | a link or disclosure styled, or marking the current page, differently from the kit's     |
+| `vue/no-restricted-html-elements`: `table` and its parts                                        | a table that is neither virtual nor shaped for a narrow screen, unlike the kit's `Table` |
+| `no-restricted-imports`: `reka-ui`, and `RouterLink` from `vue-router`                          | a page using a part the kit wraps, without the kit's styling and checks                  |
+| `vue/no-restricted-html-elements`: `component`                                                  | a dynamic component rendering a raw element (`<component :is="'h1'">`)                   |
 
 Also on for the frontend: `vue/no-deprecated-html-elements`, the kit
 conventions ([frontend.md](frontend.md#the-kit): `vue/define-props-declaration`,

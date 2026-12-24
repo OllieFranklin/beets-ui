@@ -149,3 +149,42 @@ class DuplicateActionNotNeededError(ImportAnswerRefusedError):
         super().__init__(
             "The library has no album this option duplicates, so it takes no duplicate_action."
         )
+
+
+@final
+class RevisionNotCurrentError(ImportAnswerRefusedError):
+    """The answer adds the album as an earlier revision of its question
+    showed it: its candidates, or its files after a rescan, have changed
+    since.
+    """
+
+    code = "revision_not_current"
+
+    def __init__(self, revision: int, current: int) -> None:
+        super().__init__(
+            f"The album's candidates have changed since revision {revision}; "
+            f"they are at revision {current}. Choose again."
+        )
+
+
+@final
+class BlankSearchError(ImportAnswerRefusedError):
+    """A search left the artist or the album blank. Beets searches only with both."""
+
+    code = "blank_search"
+
+    def __init__(self) -> None:
+        super().__init__("Give both an artist and an album to search for.")
+
+
+@final
+class InvalidReleaseIdError(ImportAnswerRefusedError):
+    """No metadata source can read the text given as a release ID or link."""
+
+    code = "invalid_release_id"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "That is not a MusicBrainz release ID or link, such as "
+            "https://musicbrainz.org/release/<ID>."
+        )

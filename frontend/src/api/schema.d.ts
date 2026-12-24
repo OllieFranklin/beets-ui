@@ -176,6 +176,8 @@ export interface components {
              * @description Its files' formats, such as FLAC, each once, sorted, as for an ExistingAlbum.
              */
             formats: string[];
+            /** @description Why the last search, release ID or rescan left the candidates as they were, or null. */
+            kept: components["schemas"]["KeptCandidates"] | null;
             /**
              * Left Out
              * @description Files in its folders that will not be imported, whatever the answer.
@@ -193,6 +195,11 @@ export interface components {
              * @description Albums already in the library that Beets would find as duplicates if this option were chosen. If there are any, an answer choosing it needs a duplicate_action.
              */
             own_tags_duplicates: components["schemas"]["ExistingAlbum"][];
+            /**
+             * Revision
+             * @description Changes whenever the candidates change, such as after a search or a rescan. An apply or as_is answer names it, so an answer for an earlier revision is refused.
+             */
+            revision: number;
         };
         AlbumResult: components["schemas"]["ImportedAlbum"] | components["schemas"]["SkippedAlbum"] | components["schemas"]["SkippedByAnswer"] | components["schemas"]["NotImportedAlbum"];
         /** @enum {string} */
@@ -219,7 +226,7 @@ export interface components {
              * Error
              * @enum {string}
              */
-            error: "not_waiting" | "album_not_current" | "candidate_not_found" | "duplicate_action_required" | "duplicate_action_not_needed";
+            error: "not_waiting" | "album_not_current" | "revision_not_current" | "candidate_not_found" | "duplicate_action_required" | "duplicate_action_not_needed" | "blank_search" | "invalid_release_id";
             /** Message */
             message: string;
         };
@@ -242,6 +249,11 @@ export interface components {
             candidate: number;
             /** @description Required when the chosen option has duplicates, and refused when it has none. replace removes them from the library, and deletes their files and art in the music area for good; keep_both adds the album beside them. To leave the album out, answer skip. */
             duplicate_action?: components["schemas"]["DuplicateChoice"] | null;
+            /**
+             * Revision
+             * @description The question's revision, so that a candidate from an earlier list is refused.
+             */
+            revision: number;
         };
         /**
          * AsIsAnswer
@@ -257,10 +269,19 @@ export interface components {
             album: number;
             /** @description Required when the chosen option has duplicates, and refused when it has none. replace removes them from the library, and deletes their files and art in the music area for good; keep_both adds the album beside them. To leave the album out, answer skip. */
             duplicate_action?: components["schemas"]["DuplicateChoice"] | null;
+            /**
+             * Revision
+             * @description The question's revision, so that the files' own tags as an earlier revision showed them, before a rescan, are refused.
+             */
+            revision: number;
         };
         /**
          * Candidate
          * @description A release a metadata source offers for the waiting album.
+         *
+         *     ``origin`` is how it was found: by looking the album up with its files'
+         *     tags (``lookup``, also after a rescan), by your search (``search``), or by
+         *     the release ID you gave (``release_id``).
          */
         Candidate: {
             /** Album */
@@ -297,6 +318,7 @@ export interface components {
              * @description Such as CD or Digital Media.
              */
             media: string | null;
+            origin: components["schemas"]["CandidateOrigin"];
             /**
              * Penalties
              * @description Largest first. Empty for a perfect match.
@@ -310,6 +332,8 @@ export interface components {
             /** Year */
             year: number | null;
         };
+        /** @enum {string} */
+        CandidateOrigin: "lookup" | "search" | "release_id";
         /**
          * CreateLibraryRequest
          * @description Create a library: no options.
@@ -489,7 +513,10 @@ export interface components {
              */
             folder: string;
         };
-        /** ImportRunning */
+        /**
+         * ImportRunning
+         * @description An album is being read, looked up or saved.
+         */
         ImportRunning: {
             /**
              * Albums
@@ -506,6 +533,8 @@ export interface components {
              * @description Files in folders that held no importable audio, so belong to no album.
              */
             left_out: components["schemas"]["LeftOutFile"][];
+            /** @description The album being looked up again, after a search, release ID or rescan, with its question as it was. It waits again once it has been looked up. Null otherwise. */
+            looking_up: components["schemas"]["AlbumQuestion"] | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -794,6 +823,7 @@ export interface components {
             /** Message */
             message: string;
         };
+        KeptCandidates: components["schemas"]["SearchKept"] | components["schemas"]["RescanKept"];
         /**
          * LeftOutFile
          * @description A file in the imported folder that was not imported.
@@ -959,6 +989,25 @@ export interface components {
             value: number;
         };
         /**
+         * ReleaseIdAnswer
+         * @description Look the album up again as one release, as ``beet``'s "enter Id" does.
+         *     The album waits again once it has been looked up.
+         */
+        ReleaseIdAnswer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "release_id";
+            /** Album */
+            album: number;
+            /**
+             * Release Id
+             * @description A MusicBrainz release ID, or a link to the release.
+             */
+            release_id: string;
+        };
+        /**
          * ReleaseTrack
          * @description A track of the release that no file matches.
          */
@@ -974,6 +1023,86 @@ export interface components {
             title: string | null;
             /** Track */
             track: number | null;
+        };
+        /**
+         * RescanAnswer
+         * @description Read the album's files from its folders again, and look it up again
+         *     with their tags. The album waits again once it has been looked up.
+         */
+        RescanAnswer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "rescan";
+            /** Album */
+            album: number;
+        };
+        /**
+         * RescanKept
+         * @description Reading the album's folders again found no file that can be imported,
+         *     so the album waits as it was.
+         */
+        RescanKept: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            answer: "rescan";
+            /**
+             * Left Out
+             * @description The files the rescan found, each with why it cannot be imported.
+             */
+            left_out: components["schemas"]["LeftOutFile"][];
+            /**
+             * Reason
+             * @constant
+             */
+            reason: "no_audio";
+        };
+        /**
+         * SearchAnswer
+         * @description Look the album up again by artist and album, as ``beet``'s "Enter
+         *     search" does. Neither may be blank. The album waits again once it has
+         *     been looked up.
+         */
+        SearchAnswer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "search";
+            /** Album */
+            album: number;
+            /** Search Album */
+            search_album: string;
+            /** Search Artist */
+            search_artist: string;
+        };
+        /**
+         * SearchKept
+         * @description A search or a release ID found no release, or looking it up failed, so
+         *     the candidates shown were kept.
+         *
+         *     - ``nothing_found``: no metadata source has a release for it.
+         *     - ``lookup_failed``: a metadata source failed; ``lookup_error`` says how.
+         */
+        SearchKept: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            answer: "release_id" | "search";
+            /**
+             * Lookup Error
+             * @description Why looking it up failed, such as ConnectionError, or null.
+             */
+            lookup_error: string | null;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "nothing_found" | "lookup_failed";
         };
         /**
          * SkipAnswer
@@ -1228,7 +1357,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ApplyAnswer"] | components["schemas"]["AsIsAnswer"] | components["schemas"]["SkipAnswer"] | components["schemas"]["StopAnswer"];
+                "application/json": components["schemas"]["ApplyAnswer"] | components["schemas"]["AsIsAnswer"] | components["schemas"]["SkipAnswer"] | components["schemas"]["StopAnswer"] | components["schemas"]["SearchAnswer"] | components["schemas"]["ReleaseIdAnswer"] | components["schemas"]["RescanAnswer"];
             };
         };
         responses: {
@@ -1239,6 +1368,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportRunning"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerRefused"];
                 };
             };
             /** @description Not Found */

@@ -177,7 +177,7 @@ TestClient(app)`). Building a _new_ library (`POST /api/library`, the test
   same bytes: the API rewrites the header's change counter). It is created
   exclusively, so an existing file is never overwritten. `backup.py` writes
   it, as it does the backup before cleaning up a half-imported album
-  ([importing.md](importing.md#interrupted-imports)), which runs after the
+  ([import-recovery.md](import-recovery.md)), which runs after the
   migration. Beets' own
   `create_backup_before_migrations` stays off: it runs only before data
   migrations, after columns and indexes have already been added, writes one

@@ -50,9 +50,12 @@ CreationRefusal = Literal["library_exists", "music_dir_not_empty"]
 AnswerRefusal = Literal[
     "not_waiting",
     "album_not_current",
+    "revision_not_current",
     "candidate_not_found",
     "duplicate_action_required",
     "duplicate_action_not_needed",
+    "blank_search",
+    "invalid_release_id",
 ]
 
 InvalidDataProblem = Literal["invalid_library_data"]
