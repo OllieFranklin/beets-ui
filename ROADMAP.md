@@ -1,4 +1,4 @@
-﻿# Roadmap
+# Roadmap
 
 Where beets-ui is going: the current plan, grouped into themes. Like the
 engineering documents, it describes the plan as it is now, and git history
