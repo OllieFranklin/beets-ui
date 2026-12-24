@@ -28,8 +28,10 @@ Deferred, each with what triggers it:
 
 - **Table:** when a table needs sorting or filtering by column. The review's
   from → to tables have a fixed shape, which the kit's `Table` can show.
-- **Form:** with the first story that edits tags (editing the files' own
-  tags, or the review). `v-model` covers simple fields until then.
+- **Form:** when a form's validation outgrows `v-model`. Editing the files'
+  own tags checks on the page only that a number is a whole number, and
+  leaves the rest to the server, so it needed none. Editing any tag in the
+  review is the next candidate.
 
 ## The rest of the kit
 
