@@ -46,6 +46,7 @@ class FileChange(StrictModel):
     disc: NumberChange
     track: NumberChange
     title: TextChange
+    artist: TextChange = Field(description="The track's artist.")
     length: float = Field(description="The file's length, in seconds.")
     track_length: float | None = Field(
         description="The release's track's length, in seconds, if the release gives one."

@@ -69,6 +69,10 @@ const fileColumns: Column<FileChange>[] = [
     label: "Title",
     value: (file) => shown(file.title),
   },
+  {
+    label: "Artist",
+    value: (file) => shown(file.artist),
+  },
   { label: "Length", value: (file) => formatLength(file.length), numeric: true },
 ];
 

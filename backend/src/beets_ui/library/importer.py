@@ -24,9 +24,10 @@ from beets_ui.library.relookup import is_release_id
 from beets_ui.library.saving import has_record
 from beets_ui.library.schema import require_current
 from beets_ui.library.session import run_import
-from beets_ui.models.imports import ImportInterrupted, ImportRunning, ImportStatus
+from beets_ui.models.imports import ImportRunning, ImportStatus
+from beets_ui.models.interrupted import ImportInterrupted
 lazy from beets_ui.models.import_requests import Answer
-lazy from beets_ui.models.imports import InterruptedAlbum
+lazy from beets_ui.models.interrupted import InterruptedAlbum
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +99,12 @@ class Importer:
             self._thread = thread
             self._interrupted = None
             return ImportRunning(
-                status="running", folder=folder, albums=[], left_out=[], looking_up=None
+                status="running",
+                folder=folder,
+                albums=[],
+                left_out=[],
+                looking_up=None,
+                editing=None,
             )
 
     def status(self) -> ImportStatus | None:
@@ -116,12 +122,15 @@ class Importer:
 
         Raises :class:`NotWaitingError` if no album is waiting,
         :class:`AlbumNotCurrentError` if the answer names another album,
-        :class:`RevisionNotCurrentError` if it applies a candidate from an
-        earlier list, :class:`CandidateNotFoundError` if it names a candidate
-        the album does not have, :class:`BlankSearchError` for a search
-        without both an artist and an album, and
-        :class:`InvalidReleaseIdError` for a release ID no metadata source can
-        read. A refused answer changes nothing.
+        :class:`RevisionNotCurrentError` if it adds the album, or edits its
+        tags, as an earlier revision showed them,
+        :class:`CandidateNotFoundError` if it names a candidate the album does
+        not have, :class:`BlankSearchError` for a search with a blank artist
+        or album, :class:`InvalidReleaseIdError` for a release ID no metadata
+        source can read, and :class:`BlankTagError`,
+        :class:`InvalidNumberError` or :class:`TrackNotFoundError` for edits
+        that leave a required tag blank, give a number below 1, or name a file
+        the album does not have. A refused answer changes nothing.
         """
         with self._lock:
             if self._run is None:

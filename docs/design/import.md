@@ -67,17 +67,6 @@ Inbox: choose albums ─▶ Import
 ⏸ marks a stage where the import stops and waits for you. Loading and saving
 need no input, so they are shown as progress, not as steps.
 
-## Answers still to come
-
-How an import waits for an answer, and the answers built so far (a release,
-the files' own tags, skip, and stop), are in
-[importing.md](../../engineering/importing.md#waiting-for-an-answer). Still
-to come:
-
-| You choose                  | Beets' answer             |
-| --------------------------- | ------------------------- |
-| the files' own tags, edited | `RETAG` to `choose_match` |
-
 ## Stage by stage
 
 ### 0. Before any import
@@ -172,7 +161,10 @@ artist and album and a MusicBrainz release link or ID, and Rescan files,
 a secondary action for files changed on disk. They are two forms, not the
 one field this note first planned, because Beets cannot search free text:
 it needs the artist and the album apart. A candidate says how it was found
-when that was your search or a release ID. Still to come:
+when that was your search or a release ID. The files' own tags can be
+edited before the album is added, and the edits show in their from → to
+comparison ([question-revisions.md](../../engineering/question-revisions.md#editing-the-files-own-tags)).
+Still to come:
 
 - **You see:**
   - For a candidate found by an audio fingerprint, that it was.
@@ -180,10 +172,6 @@ when that was your search or a release ID. Still to come:
   You can:
   - **Add to library**, the one forward action. Once the review can remove
     an album, it says you can undo afterwards.
-  - **Edit tags**, only for the files' own tags. With no release to take tags
-    from, the files' tags are the album's identity, and lyrics and art are
-    looked up with them, so they need fixing before the album is added.
-    Your edits show in the from → to comparison.
   - Leave through the ways out in stage 2.
 
   For an album already in your library, whether to offer **merge**, and
@@ -192,9 +180,6 @@ when that was your search or a release ID. Still to come:
 - **Underneath:** the import waits in `choose_match`
   ([importing.md](../../engineering/importing.md#waiting-for-an-answer)).
   Still to come:
-  - Editing the files' own tags changes the fields you edited and answers
-    `RETAG`: "import these tags exactly as they are now". This is how Beets'
-    own `edit` plugin works.
   - **Later:** reordering files by hand, so a file can go to a different
     track. beets-ui would build the file-to-track mapping from your order,
     rescore it with Beets' own scoring function, and return it as the match.

@@ -139,6 +139,14 @@ long the list.
   one is the dash), the after value bold, followed by the word "changed",
   so colour is never the only sign. The import page shows what an option
   would change with it.
+- **Cells to type into.** A short table's column can be `edit` in place of
+  `value`: each cell is a text input, named by its column and row (such as
+  "Title of 01 Intro.flac") so it can be told apart without its header, and
+  disabled with the table's `disabled`. The table holds no text of its own:
+  the page gives each cell's text and takes what is typed, as `v-model`
+  would. Only short tables have them, because a virtual table drops the
+  rows scrolled away, focus and all. The import page edits the files' own
+  tags of each track with it, beside `TextField`s for the album's.
 
 ## Trees
 

@@ -19,9 +19,13 @@ export type FileChange = components["schemas"]["FileChange"];
 export type ReleaseTrack = components["schemas"]["ReleaseTrack"];
 export type AlbumResult = components["schemas"]["AlbumResult"];
 export type InterruptedAlbum = components["schemas"]["InterruptedAlbum"];
+export type EditOwnTagsAnswer = components["schemas"]["EditOwnTagsAnswer"];
+export type AlbumTagEdits = components["schemas"]["AlbumTagEdits"];
+export type TrackTagEdits = components["schemas"]["TrackTagEdits"];
 export type Answer =
   | components["schemas"]["ApplyAnswer"]
   | components["schemas"]["AsIsAnswer"]
+  | EditOwnTagsAnswer
   | components["schemas"]["SkipAnswer"]
   | components["schemas"]["StopAnswer"]
   | components["schemas"]["SearchAnswer"]

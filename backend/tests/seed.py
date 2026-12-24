@@ -54,6 +54,11 @@ LOADED = "The Velvet Underground - Loaded"
 width: the second time, the first is already in the library."""
 PAINFUL = "Yo La Tengo - Painful"
 """As ``LOADED``, at the other screen width."""
+COLOSSAL_YOUTH = "Young Marble Giants - Colossal Youth"
+"""A plain album, for the end-to-end tests to edit the tags of before
+importing it, at one screen width."""
+SIMPLE_THINGS = "Zero 7 - Simple Things"
+"""As ``COLOSSAL_YOUTH``, at the other screen width."""
 
 INBOX_FILES = (
     InboxFile(
@@ -202,6 +207,42 @@ INBOX_FILES = (
         album="Painful",
         track=2,
         year=1993,
+    ),
+    InboxFile(
+        f"{COLOSSAL_YOUTH}/01 Searching for Mr. Right.flac",
+        "flac",
+        title="Searching for Mr. Right",
+        artist="Young Marble Giants",
+        album="Colossal Youth",
+        track=1,
+        year=1980,
+    ),
+    InboxFile(
+        f"{COLOSSAL_YOUTH}/02 Include Me Out.mp3",
+        "mp3",
+        title="Include Me Out",
+        artist="Young Marble Giants",
+        album="Colossal Youth",
+        track=2,
+        year=1980,
+    ),
+    InboxFile(
+        f"{SIMPLE_THINGS}/01 I Have Seen.flac",
+        "flac",
+        title="I Have Seen",
+        artist="Zero 7",
+        album="Simple Things",
+        track=1,
+        year=2001,
+    ),
+    InboxFile(
+        f"{SIMPLE_THINGS}/02 Polaris.mp3",
+        "mp3",
+        title="Polaris",
+        artist="Zero 7",
+        album="Simple Things",
+        track=2,
+        year=2001,
     ),
 )
 """The demo inbox: albums of generated audio files, waiting to be imported."""

@@ -192,3 +192,77 @@ test("an album imported again shows the one already in the library, and Keep bot
   }
   await expect(page.getByRole("table", { name: "Tracks" })).toBeVisible();
 });
+
+// Edited before it is added at each width. No other test imports these albums.
+const edited: Partial<Record<string, { folder: string; album: string; track: string }>> = {
+  narrow: {
+    folder: "Young Marble Giants - Colossal Youth",
+    album: "Colossal Youth",
+    track: "Include Me Out",
+  },
+  wide: { folder: "Zero 7 - Simple Things", album: "Simple Things", track: "Polaris" },
+};
+
+function editedFor(project: string): { folder: string; album: string; track: string } {
+  const album = edited[project];
+  if (album === undefined) {
+    throw new Error(`No album to edit for the ${project} project`);
+  }
+  return album;
+}
+
+test("an album's own tags edited before it is added show in the comparison, and it joins the library with them", async ({
+  page,
+}, testInfo) => {
+  const { folder, album, track } = editedFor(testInfo.project.name);
+  const newAlbum = `${album} (Remastered)`;
+  const newTrack = `${track} (Edit)`;
+
+  await whileImporting(async () => {
+    await page.goto("/inbox");
+    await page.getByRole("treeitem").filter({ hasText: folder }).first().click();
+    await page.getByRole("button", { name: "Import" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: folder })).toBeVisible();
+    await expect(page.getByRole("radio", { name: /The files' own tags/ })).toBeChecked();
+
+    await page.getByRole("button", { name: "Edit tags" }).click();
+    await expect(page.getByLabel("Album title")).toHaveValue(album);
+    await page.getByLabel("Album title").fill(newAlbum);
+    const title = page.getByRole("textbox", { name: `Title of ${folder}/02 ${track}.mp3` });
+    await expect(title).toHaveValue(track);
+    await title.fill(newTrack);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, "the page scrolls sideways").toBe(0);
+    await page.getByRole("button", { name: "Save edits" }).click();
+
+    await expect(
+      page.getByText("Adding the album with its files' own tags, as you edited them, would store:"),
+    ).toBeVisible();
+    const tags = page.getByRole("table", { name: "The album's tags" });
+    await expect(
+      tags.getByRole("cell").filter({ hasText: newAlbum }).filter({ hasText: "changed" }),
+    ).toBeVisible();
+    const files = page.getByRole("table", { name: "Files and the tracks they become" });
+    await expect(
+      files.getByRole("cell").filter({ hasText: newTrack }).filter({ hasText: "changed" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Add to library" }).click();
+
+    await expect(page.getByText(`The import of ${folder} has finished.`)).toBeVisible();
+    await expect(page.getByText(/With its files' own tags, as you edited them/)).toBeVisible();
+  });
+
+  await page
+    .getByRole("navigation", { name: "Pages" })
+    .getByRole("link", { name: "Library" })
+    .click();
+  await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+  await expectInLibrary(page, newTrack, 1);
+  const row = page
+    .getByRole("table", { name: "Tracks" })
+    .getByRole("row")
+    .filter({ has: page.getByRole("cell", { name: newTrack, exact: true }) });
+  await expect(row.getByRole("cell", { name: newAlbum, exact: true })).toBeVisible();
+});

@@ -16,7 +16,7 @@ from beets_ui.library import (
 )
 from beets_ui.locations import LIBRARY_DATABASE
 lazy from beets_ui.locations import Locations
-lazy from beets_ui.models.imports import InterruptedAlbum
+lazy from beets_ui.models.interrupted import InterruptedAlbum
 
 logger = logging.getLogger(__name__)
 

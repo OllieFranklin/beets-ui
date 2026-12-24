@@ -2,8 +2,9 @@
 
 Beets calls ``choose_match`` once per album, on the import's thread. An
 answer that searches, gives a release ID or rescans looks the album up again
-on that thread, as ``beet``'s prompt loop does, and the album then waits
-again with a new revision of its question. See engineering/importing.md.
+on that thread, as ``beet``'s prompt loop does, and an answer that edits the
+files' own tags changes them (``own_tag_edits.py``). The album then waits
+again with a new revision of its question. See engineering/question-revisions.md.
 """
 
 import logging
@@ -12,17 +13,19 @@ lazy from collections.abc import Callable
 
 from beets import metadata_plugins
 from beets.autotag import AlbumMatch, Proposal, tag_album
-from beets.importer import Action
+from beets.importer import Action, ImportTask
 from beets.util.id_extractors import extract_release_id
 lazy from beets.library import Library
 
 from beets_ui.library.duplicates import DuplicateDecision, duplicates_if_chosen, formats
 from beets_ui.library.inbox import NoAudio, reread_album
 from beets_ui.library.match_detail import own_tags_detail, release_candidate
+from beets_ui.library.own_tag_edits import OwnTagEdits
 from beets_ui.library.reasons import exception_reason
 from beets_ui.models.import_requests import (
     ApplyAnswer,
     AsIsAnswer,
+    EditOwnTagsAnswer,
     ReleaseIdAnswer,
     RescanAnswer,
     SearchAnswer,
@@ -60,6 +63,7 @@ class AlbumQuestionLoop:
         self._revision: int = 1
         self._matches: list[tuple[AlbumMatch, CandidateOrigin]] = self._looked_up()
         self._kept: KeptCandidates | None = None
+        self._edits: OwnTagEdits = OwnTagEdits()
 
     def choose(self) -> AlbumMatch | Action:
         """Ask until the answer decides about the album, and return it as Beets'
@@ -76,7 +80,11 @@ class AlbumQuestionLoop:
                 case AsIsAnswer(duplicate_action=action):
                     duplicates = question.own_tags_duplicates
                     self._task.duplicate_decision = _decision(action, duplicates)
-                    return Action.ASIS
+                    return self._as_is()
+                case EditOwnTagsAnswer():
+                    self._edits.add(answer)
+                    self._revision += 1
+                    self._kept = None
                 case SkipAnswer():
                     return Action.SKIP
                 case StopAnswer() | None:
@@ -101,10 +109,12 @@ class AlbumQuestionLoop:
 
     def _question(self) -> AlbumQuestion:
         """The question as the album now stands. The albums each option
-        duplicates are worked out again each time: a search or a rescan
-        changes the options.
+        duplicates are worked out again each time: a search, a rescan or an
+        edit changes the options.
         """
         task, relative = self._task, self._run.relative
+        edited = self._edits.edited(task.items, relative)
+        own = task if edited is None else ImportTask(None, None, edited)
         return AlbumQuestion(
             album=self._album,
             revision=self._revision,
@@ -121,11 +131,23 @@ class AlbumQuestionLoop:
                 )
                 for match, origin in self._matches
             ],
-            own_tags=own_tags_detail(task.items, relative),
-            own_tags_duplicates=duplicates_if_chosen(task, self._lib, Action.ASIS),
+            own_tags=own_tags_detail(task.items, relative, edited),
+            own_tags_duplicates=duplicates_if_chosen(own, self._lib, Action.ASIS),
             lookup_error=task.lookup_error,
             kept=self._kept,
         )
+
+    def _as_is(self) -> Action:
+        """Beets' choice for adding the album with its files' own tags: as
+        they are (``ASIS``), or with the edits set on its files (``RETAG``),
+        which Beets then writes into the copies.
+        """
+        relative = self._run.relative
+        if self._edits.edited(self._task.items, relative) is None:
+            return Action.ASIS
+        self._edits.apply(self._task.items, relative)
+        self._task.forget_source()
+        return Action.RETAG
 
     def _looked_up(self) -> list[tuple[AlbumMatch, CandidateOrigin]]:
         """The candidates of the task's own lookup."""
@@ -173,6 +195,8 @@ class AlbumQuestionLoop:
             self._kept = RescanKept(answer="rescan", reason="no_audio", left_out=found.left_out)
             return
         self._task.reread(found.items, found.left_out)
+        # The edits were to the tags read before.
+        self._edits = OwnTagEdits()
         self._task.lookup_candidates([])
         self._show(self._looked_up())
 

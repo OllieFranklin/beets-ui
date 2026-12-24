@@ -2,7 +2,8 @@
 import { useWindowVirtualizer } from "@tanstack/vue-virtual";
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from "vue";
 
-import type { Change, Column } from "./table";
+import { inputClasses } from "./field";
+import type { CellEdit, Change, Column } from "./table";
 
 // A table of text, for any number of rows. Only the rows near the visible
 // ones are in the DOM: the page scrolls as usual, and rows are placed as it
@@ -17,10 +18,14 @@ import type { Change, Column } from "./table";
 // shown as before → after, each side like any other value, the after value
 // bold, followed by the word "changed", so colour is never the only sign.
 //
+// A short table's column can be of cells to type into (`edit`), such as the
+// tags of an album's tracks. Each is named by its column and row, so it can
+// be told apart without its header. `disabled` stops typing into them.
+//
 // The only style bindings in the kit are here: the virtualizer's computed
 // pixel positions, which no token expresses. See engineering/kit-rules.md#limits.
 
-const { label, columns, rows, rowKey, short } = defineProps<{
+const { label, columns, rows, rowKey, short, disabled } = defineProps<{
   /** The table's accessible name. */
   label: string;
   columns: readonly Column<Row>[];
@@ -29,7 +34,15 @@ const { label, columns, rows, rowKey, short } = defineProps<{
   rowKey: (row: Row) => string | number;
   /** A few dozen rows at most: every row is drawn, in the page's flow. */
   short?: boolean;
+  /** Stops typing into the cells of an `edit` column. */
+  disabled?: boolean;
 }>();
+
+function typed(edit: CellEdit<Row>, row: Row, event: Event): void {
+  if (event.target instanceof HTMLInputElement) {
+    edit.input(row, event.target.value);
+  }
+}
 
 // Rows are measured once drawn; this is only where measuring starts.
 const estimatedRowHeight = 48;
@@ -178,7 +191,17 @@ const headerCellClasses = (numeric: boolean | undefined) =>
           <span aria-hidden="true" class="shrink-0 text-sm text-text-muted wide:hidden">
             {{ column.label }}
           </span>
-          <span class="wrap-anywhere">
+          <input
+            v-if="column.edit !== undefined"
+            type="text"
+            :class="inputClasses"
+            :value="column.edit.text(row)"
+            :aria-label="column.edit.name(row)"
+            :inputmode="column.numeric ? 'numeric' : undefined"
+            :disabled="disabled"
+            @input="typed(column.edit, row, $event)"
+          />
+          <span v-else class="wrap-anywhere">
             <template v-for="(part, place) in parts(column.value(row))" :key="place">
               <template v-if="place > 0">{{ " → " }}</template>
               <span v-if="part.text === null" class="text-text-muted">

@@ -9,8 +9,8 @@ an option, `match_detail.py` in the library adapter or
 
 Each option in the question says what adding the album with it would
 store: the album's tags before (from the files) and after, each file with
-the track it becomes (disc, number and title before and after, and its
-length beside the release's), the release's tracks with no file, and the
+the track it becomes (disc, number, title and artist before and after, and
+its length beside the release's), the release's tracks with no file, and the
 files with no track. `library/match_detail.py` works it out, and writes
 nothing to do so:
 
@@ -26,7 +26,10 @@ nothing to do so:
   it comes from the first file. A release's track with no file is shown
   with the values `TrackInfo.merge_with_album` gives it.
 - **Before** is what the files' own tags (`ASIS`) would store, worked out
-  the same way, so the own tags option changes nothing. A value Beets
+  the same way, so the own tags option changes nothing until they are
+  edited. Once they are, its after is the edited copies
+  ([question-revisions.md](question-revisions.md#editing-the-files-own-tags)), aligned as
+  `RETAG` aligns them. A value Beets
   stores as empty (an empty string, or 0) is null, and a number among the
   album's tags (the year) is text.
 - **Penalties** are Beets' `Distance.items()`: each named part of the
@@ -34,8 +37,8 @@ nothing to do so:
   given as the percentage points it takes off the match, so they add up to
   100 minus the match, give or take rounding. A plugin can add names of its
   own.
-- **The guarantee** is tested: adding a candidate, or the own tags, stores
-  in the library the values its question showed
+- **The guarantee** is tested: adding a candidate, or the own tags, edited
+  or not, stores in the library the values its question showed
   (`test_api_import_match_detail.py`). Values Beets sets after the add,
   such as `import.set_fields`, are not shown; beets-ui's configuration sets
   none.

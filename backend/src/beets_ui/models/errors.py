@@ -56,6 +56,9 @@ AnswerRefusal = Literal[
     "duplicate_action_not_needed",
     "blank_search",
     "invalid_release_id",
+    "blank_tag",
+    "invalid_number",
+    "track_not_found",
 ]
 
 InvalidDataProblem = Literal["invalid_library_data"]

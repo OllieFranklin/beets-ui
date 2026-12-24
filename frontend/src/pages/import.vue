@@ -50,19 +50,25 @@ const refetchFailure = computed((): string | null => {
   return error === null || status.data.value === undefined ? null : errorMessage(error);
 });
 
-// The album asked about: waiting for an answer, or being looked up again
-// after one, when it is shown as it was with no answer allowed.
-const asked = computed((): { question: AlbumQuestion; lookingUp: boolean } | null => {
+type Busy = "looking_up" | "editing";
+
+// The album asked about: waiting for an answer, or, after one, being looked
+// up again or having its edits applied, when it is shown as it was with no
+// answer allowed.
+const asked = computed((): { question: AlbumQuestion; busy: Busy | null } | null => {
   const shown = view.value;
   if (shown.kind !== "loaded") {
     return null;
   }
   const current = shown.status;
   if (current.status === "waiting") {
-    return { question: current.question, lookingUp: false };
+    return { question: current.question, busy: null };
   }
   if (current.status === "running" && current.looking_up !== null) {
-    return { question: current.looking_up, lookingUp: true };
+    return { question: current.looking_up, busy: "looking_up" };
+  }
+  if (current.status === "running" && current.editing !== null) {
+    return { question: current.editing, busy: "editing" };
   }
   return null;
 });
@@ -70,6 +76,21 @@ const asked = computed((): { question: AlbumQuestion; lookingUp: boolean } | nul
 const refusal = computed((): string | null => {
   const error = answer.error.value;
   return error === null ? null : errorMessage(error);
+});
+
+// Whether the refused answer was edits to the question still shown, whose
+// editor is then still open to show the refusal. Edits to an earlier one
+// are refused because the question moved on, which closed the editor, so
+// the refusal is shown above with the others.
+const editRefused = computed((): boolean => {
+  const sent = answer.variables.value;
+  const question = asked.value?.question;
+  return (
+    sent?.action === "edit_own_tags" &&
+    question !== undefined &&
+    sent.album === question.album &&
+    sent.revision === question.revision
+  );
 });
 
 function send(given: Answer): void {
@@ -87,7 +108,7 @@ function send(given: Answer): void {
     </template>
     <template v-else>
       <Alert v-if="refetchFailure !== null" tone="warning">{{ refetchFailure }}</Alert>
-      <Alert v-if="refusal !== null" tone="danger">{{ refusal }}</Alert>
+      <Alert v-if="refusal !== null && !editRefused" tone="danger">{{ refusal }}</Alert>
 
       <template v-if="view.status.status === 'interrupted'">
         <Alert tone="warning">
@@ -99,14 +120,18 @@ function send(given: Answer): void {
       <template v-else>
         <!-- One question for both, so what was typed into it survives a lookup. -->
         <template v-if="asked !== null">
-          <Text v-if="asked.lookingUp">
+          <Text v-if="asked.busy === 'looking_up'">
             Importing {{ view.status.folder }}: this album is being looked up again.
+          </Text>
+          <Text v-else-if="asked.busy === 'editing'">
+            Importing {{ view.status.folder }}: your edits to this album are being applied.
           </Text>
           <Text v-else>Importing {{ view.status.folder }}: this album waits for an answer.</Text>
           <ImportQuestion
             :question="asked.question"
-            :answering="asked.lookingUp || answer.isPending.value"
-            :looking-up="asked.lookingUp"
+            :answering="asked.busy !== null || answer.isPending.value"
+            :busy="asked.busy"
+            :edit-refusal="editRefused ? refusal : null"
             @answer="send"
           />
         </template>
