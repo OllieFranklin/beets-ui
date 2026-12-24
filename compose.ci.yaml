@@ -15,17 +15,17 @@
 x-cache:
   prod: &prod
     cache_from: ["type=gha,scope=prod"]
-    cache_to: ["type=gha,scope=prod,mode=max"]
+    cache_to: ["type=gha,scope=prod,mode=max,ignore-error=true"]
   prod-read: &prod-read
     cache_from: ["type=gha,scope=prod"]
   backend-dev: &backend-dev
     cache_from: ["type=gha,scope=backend-dev"]
-    cache_to: ["type=gha,scope=backend-dev,mode=max"]
+    cache_to: ["type=gha,scope=backend-dev,mode=max,ignore-error=true"]
   backend-dev-read: &backend-dev-read
     cache_from: ["type=gha,scope=backend-dev"]
   e2e: &e2e
     cache_from: ["type=gha,scope=e2e"]
-    cache_to: ["type=gha,scope=e2e,mode=max"]
+    cache_to: ["type=gha,scope=e2e,mode=max,ignore-error=true"]
   e2e-read: &e2e-read
     cache_from: ["type=gha,scope=e2e"]
 
