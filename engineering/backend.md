@@ -20,6 +20,8 @@ Paths are relative to `backend/src/beets_ui/`.
 | Exporting and checking `openapi.json`                                                 | `openapi.py`                                                            |
 | Every request and response body in `openapi.json`, one module per area of the API     | `models/health.py`, `tracks.py`, `imports.py`, `inbox.py`, `library.py` |
 | What a client sends to `/api/import`: the folder, and the answers                     | `models/import_requests.py`                                             |
+| What became of each album an import finished                                          | `models/import_results.py`                                              |
+| Files an import leaves out, and an album's folders in the inbox                       | `models/left_out.py`                                                    |
 | A release offered in an album's question, and how it was found                        | `models/candidates.py`                                                  |
 | What each option in an album's question would change                                  | `models/match_detail.py`                                                |
 | Albums an import would duplicate, and what became of them                             | `models/duplicates.py`                                                  |
@@ -38,13 +40,15 @@ Paths are relative to `backend/src/beets_ui/`.
 | Creating a library on a new install                                                   | `library/creation.py`                                                   |
 | Starting an import, one at a time                                                     | `library/importer.py`                                                   |
 | One import's progress and question: the state machine, with no Beets                  | `library/import_run.py`                                                 |
-| The Beets import session; the album task, its copy listener and the areas it saves to | `library/session.py`, `album_task.py`                                   |
+| The Beets import session; the album task and its copy listener                        | `library/session.py`, `album_task.py`                                   |
+| The areas an import uses, and the library it writes to                                | `library/import_target.py`                                              |
 | Asking about one album until it is answered, looking it up again in between           | `library/relookup.py`                                                   |
 | Each candidate, and what each option would store, worked out without writing          | `library/match_detail.py`                                               |
 | Each option's duplicates, found without writing, and the answer's decision about them | `library/duplicates.py`                                                 |
 | Reading a folder of the inbox as Beets would: one reader for both uses                | `library/inbox.py`                                                      |
 | Listing the inbox as albums, and which folders can be imported                        | `library/inbox_listing.py`                                              |
 | The saving record, and cleaning up after an interrupted import                        | `library/saving.py`, `recovery.py`                                      |
+| Deleting an album's files from the music area safely                                  | `library/music_files.py`                                                |
 | Strict models of the attributes read from Beets' objects                              | `library/fields.py`                                                     |
 | Opening a Beets library, scoped to beets-ui, and the pinned Beets version             | `library/beets_db.py`                                                   |
 | beets-ui's Beets configuration, and loading the plugins an import uses                | `library/config.py`                                                     |

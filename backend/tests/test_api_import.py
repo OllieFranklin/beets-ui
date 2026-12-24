@@ -12,12 +12,9 @@ from contextlib import closing
 lazy from pathlib import Path
 
 from beets_ui.library import relative_report
-from beets_ui.models.imports import (
-    ImportedAlbum,
-    ImportFailed,
-    ImportStatus,
-    LeftOutFile,
-)
+from beets_ui.models.import_results import ImportedAlbum
+from beets_ui.models.imports import ImportFailed, ImportStatus
+from beets_ui.models.left_out import LeftOutFile
 from tests.importing import (
     LIBRARY_AS_READ,
     Areas,

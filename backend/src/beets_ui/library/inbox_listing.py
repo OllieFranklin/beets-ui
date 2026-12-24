@@ -20,7 +20,7 @@ from beets_ui.library.import_errors import ImportFolderNotFoundError, InvalidImp
 from beets_ui.library.inbox import NoAudio, ReadAlbum, read_albums, resolve_folder
 from beets_ui.library.paths import relative_report
 from beets_ui.models.inbox import Inbox, InboxAlbum, InboxFolder, NotImportableReason
-lazy from beets_ui.models.imports import LeftOutFile
+lazy from beets_ui.models.left_out import LeftOutFile
 
 _INBOX = "."
 """The inbox itself, as the listing reports it: the tree's one top folder."""

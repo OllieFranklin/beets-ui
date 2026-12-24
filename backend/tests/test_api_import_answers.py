@@ -11,15 +11,9 @@ import time
 
 lazy from fastapi.testclient import TestClient
 
-from beets_ui.models.imports import (
-    ImportedAlbum,
-    ImportFailed,
-    ImportStatus,
-    ImportWaiting,
-    LeftOutFile,
-    NotImportedAlbum,
-    SkippedByAnswer,
-)
+from beets_ui.models.import_results import ImportedAlbum, NotImportedAlbum, SkippedByAnswer
+from beets_ui.models.imports import ImportFailed, ImportStatus, ImportWaiting
+from beets_ui.models.left_out import LeftOutFile
 from tests.importing import (
     LIBRARY_AS_READ,
     Areas,

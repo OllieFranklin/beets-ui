@@ -7,10 +7,8 @@ half-imported can be cleaned up (``recovery.py``).
 
 import logging
 from contextvars import ContextVar
-from dataclasses import dataclass
 from typing import Unpack, final, override
 lazy from collections.abc import Sequence
-lazy from pathlib import Path
 
 from beets.autotag import AlbumMatch
 from beets.importer import DuplicateAction, ImportSession, ImportTask
@@ -24,45 +22,20 @@ lazy from beets.util import MoveOperation
 from beets_ui.library.duplicates import album_name
 from beets_ui.library.fields import AlbumId, AlbumNames, ItemPath
 from beets_ui.library.reasons import exception_reason
-from beets_ui.library.saving import SavingRecorder, record_path
+from beets_ui.library.saving import SavingRecorder
 from beets_ui.models.duplicates import DuplicateOutcome
-from beets_ui.models.imports import (
+from beets_ui.models.import_results import (
     ImportedAlbum,
-    LeftOutFile,
     NotImportedAlbum,
     SkippedAlbum,
     SkippedByAnswer,
 )
-lazy from beets_ui.library.beets_db import ScopedBeetsLibrary
+from beets_ui.models.left_out import LeftOutFile
 lazy from beets_ui.library.duplicates import DuplicateDecision
 lazy from beets_ui.library.import_run import ImportRun
+lazy from beets_ui.library.import_target import ImportTarget
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class ImportAreas:
-    """The areas an import uses: the library database, the music area it
-    copies into, and the inbox it reads from.
-    """
-
-    library: Path
-    music_dir: Path
-    inbox_dir: Path
-
-    @property
-    def record(self) -> Path:
-        """The record of the album being saved (``saving.py``)."""
-        return record_path(self.library)
-
-
-@dataclass(frozen=True)
-class ImportTarget:
-    """Where an import saves albums."""
-
-    areas: ImportAreas
-    beets_library: ScopedBeetsLibrary
-    """The library, opened for writing, for this import only."""
 
 
 _saving: ContextVar[SavingRecorder | None] = ContextVar("beets_ui_saving", default=None)

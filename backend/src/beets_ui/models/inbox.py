@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import Field
 
 from beets_ui.models.base import StrictModel
-lazy from beets_ui.models.imports import LeftOutFile
+lazy from beets_ui.models.left_out import LeftOutFile
 
 
 class InboxAlbum(StrictModel):

@@ -12,13 +12,9 @@ import pytest
 lazy from fastapi.testclient import TestClient
 
 from beets_ui.models.duplicates import AlbumName, DuplicateOutcome, ExistingAlbum
-from beets_ui.models.imports import (
-    ImportedAlbum,
-    ImportFailed,
-    ImportWaiting,
-    LeftOutFile,
-    SkippedAlbum,
-)
+from beets_ui.models.import_results import ImportedAlbum, SkippedAlbum
+from beets_ui.models.imports import ImportFailed, ImportWaiting
+from beets_ui.models.left_out import LeftOutFile
 from tests.importing import (
     LIBRARY_AS_READ,
     PASTEL_BLUES_COPIES,
