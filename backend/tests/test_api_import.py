@@ -31,12 +31,14 @@ from tests.inbox_builder import InboxFile, build_inbox
 from tests.seed import (
     AGAETIS_BYRJUN,
     COLOSSAL_YOUTH,
+    CONATUS,
     DUMMY,
     LOADED,
     MEZZANINE,
     PAINFUL,
     PASTEL_BLUES,
     SIMPLE_THINGS,
+    STRIDULUM,
     WHITE_ALBUM,
 )
 
@@ -115,6 +117,8 @@ def test_each_album_beets_finds_in_a_folder_is_imported_and_reported(areas: Area
         ([PAINFUL], "imported"),
         ([COLOSSAL_YOUTH], "imported"),
         ([SIMPLE_THINGS], "imported"),
+        ([CONATUS], "imported"),
+        ([STRIDULUM], "imported"),
     ]
     assert [album.track_count for album in status.albums if album.result == "imported"] == [
         2,
@@ -126,12 +130,14 @@ def test_each_album_beets_finds_in_a_folder_is_imported_and_reported(areas: Area
         2,
         2,
         2,
+        2,
+        2,
     ]
     assert status.left_out == []
     tracks_read = tracks(client)
     assert ("Starálfur", "Sigur Rós", "Ágætis byrjun") in tracks_read
     assert ("Birthday", "The Beatles", "The Beatles") in tracks_read
-    assert len(tracks_read) == 1 + 18
+    assert len(tracks_read) == 1 + 22
     assert "Sigur Rós/Ágætis byrjun/02 Starálfur.mp3" in files(areas.music)
     assert files(areas.inbox) == inbox_before
 
@@ -247,20 +253,22 @@ def test_tracks_can_be_read_while_an_import_writes(areas: Areas) -> None:
     statuses: list[ImportStatus | None] = []
     reads: list[int] = []
     while not statuses or (
-        statuses[-1] is not None and statuses[-1].status in ("running", "waiting")
+        statuses[-1] is not None and statuses[-1].status in ("running", "waiting", "reviewing")
     ):
         reads.append(client.get("/api/tracks").status_code)
         statuses.append(current(client))
         last = statuses[-1]
         if last is not None and last.status == "waiting":
             _ = answer(client, {"action": "as_is", "album": last.question.album, "revision": 1})
+        if last is not None and last.status == "reviewing":
+            _ = answer(client, {"action": "keep", "album": last.review.album})
     after = tracks(client)
 
     assert while_waiting == [("Hey Jude", "The Beatles", "Single")]
     assert set(reads) == {200}
     assert statuses[-1] is not None
     assert statuses[-1].status == "finished"
-    assert len(after) == 1 + 18
+    assert len(after) == 1 + 22
 
 
 def test_names_that_are_not_utf8_are_reported_escaped(tmp_path: Path) -> None:

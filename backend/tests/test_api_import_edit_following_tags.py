@@ -10,7 +10,7 @@ import pytest
 lazy from fastapi.testclient import TestClient
 
 from beets_ui.models.import_results import ImportedAlbum
-from tests.importing import Areas, answer_settled, files, music_files, start_waiting
+from tests.importing import Areas, answer_kept, answer_settled, files, music_files, start_waiting
 from tests.inbox_builder import FileTags, InboxFile, build_inbox, read_tags
 from tests.seed import PASTEL_BLUES
 
@@ -30,7 +30,7 @@ def _add_edited(client: TestClient, folder: str, edits: Mapping[str, object]) ->
     )
     assert waiting.status == "waiting", waiting
     question = waiting.question
-    done = answer_settled(
+    done = answer_kept(
         client, {"action": "as_is", "album": question.album, "revision": question.revision}
     )
     assert done.status == "finished", done
@@ -280,7 +280,7 @@ def test_edits_that_change_only_a_later_file_still_count(areas: Areas) -> None:
 
         assert question.own_tags_edited
         assert not any(tag.changed for tag in question.own_tags.album_tags)
-        done = answer_settled(
+        done = answer_kept(
             client, {"action": "as_is", "album": question.album, "revision": question.revision}
         )
         assert done.status == "finished", done
@@ -397,7 +397,7 @@ def test_an_unedited_various_artists_album_is_added_as_it_is(
             question = waiting.question
 
         assert not question.own_tags_edited
-        done = answer_settled(
+        done = answer_kept(
             client, {"action": "as_is", "album": question.album, "revision": question.revision}
         )
         assert done.status == "finished", done

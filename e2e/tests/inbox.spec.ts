@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { whileImporting } from "./shared-imports";
 
 // The demo inbox (backend/tests/seed.py), read-only. The api project imports
-// Pastel Blues and import.spec.ts four more, so each width imports an album of
+// Pastel Blues and import.spec.ts eight more, so each width imports an album of
 // its own here, and stops its import once it waits (shared-imports.ts).
 const ALBUMS = [
   "Massive Attack - Mezzanine",
@@ -14,6 +14,8 @@ const ALBUMS = [
   "Yo La Tengo - Painful",
   "Young Marble Giants - Colossal Youth",
   "Zero 7 - Simple Things",
+  "Zola Jesus - Conatus",
+  "Zola Jesus - Stridulum",
 ];
 const WHITE_ALBUM = "The Beatles - The Beatles";
 const imported: Partial<Record<string, string>> = {

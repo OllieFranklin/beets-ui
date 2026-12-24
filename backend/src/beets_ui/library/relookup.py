@@ -26,7 +26,9 @@ from beets_ui.models.import_requests import (
     ApplyAnswer,
     AsIsAnswer,
     EditOwnTagsAnswer,
+    KeepAnswer,
     ReleaseIdAnswer,
+    RemoveAnswer,
     RescanAnswer,
     SearchAnswer,
     SkipAnswer,
@@ -60,6 +62,7 @@ class AlbumQuestionLoop:
         self._run: ImportRun = run
         self._lib: Library = lib
         self._album: int = run.new_album()
+        task.number = self._album
         self._revision: int = 1
         self._matches: list[tuple[AlbumMatch, CandidateOrigin]] = self._looked_up()
         self._kept: KeptCandidates | None = None
@@ -81,31 +84,43 @@ class AlbumQuestionLoop:
                     duplicates = question.own_tags_duplicates
                     self._task.duplicate_decision = _decision(action, duplicates)
                     return self._as_is()
-                case EditOwnTagsAnswer():
-                    self._edits.add(answer)
-                    self._revision += 1
-                    self._kept = None
                 case SkipAnswer():
                     return Action.SKIP
                 case StopAnswer() | None:
                     self._task.stopped = True
                     return Action.SKIP
-                case SearchAnswer(search_artist=artist, search_album=album):
-                    self._search(
-                        "search",
-                        lambda: tag_album(
-                            self._task.source,
-                            search_artist=artist.strip(),
-                            search_name=album.strip(),
-                        ),
-                    )
-                case ReleaseIdAnswer(release_id=release_id):
-                    self._search(
-                        "release_id",
-                        lambda: tag_album(self._task.source, search_ids=[release_id.strip()]),
-                    )
-                case RescanAnswer():
-                    self._rescan()
+                case KeepAnswer() | RemoveAnswer():
+                    # Refused while a question waits (ImportRun.answer).
+                    msg = "A review's answer reached an album's question"
+                    raise RuntimeError(msg)
+                case _:
+                    self._revise(answer)
+
+    def _revise(
+        self, answer: EditOwnTagsAnswer | SearchAnswer | ReleaseIdAnswer | RescanAnswer
+    ) -> None:
+        """Act on an answer that keeps the album waiting, with a new revision."""
+        match answer:
+            case EditOwnTagsAnswer():
+                self._edits.add(answer)
+                self._revision += 1
+                self._kept = None
+            case SearchAnswer(search_artist=artist, search_album=album):
+                self._search(
+                    "search",
+                    lambda: tag_album(
+                        self._task.source,
+                        search_artist=artist.strip(),
+                        search_name=album.strip(),
+                    ),
+                )
+            case ReleaseIdAnswer(release_id=release_id):
+                self._search(
+                    "release_id",
+                    lambda: tag_album(self._task.source, search_ids=[release_id.strip()]),
+                )
+            case RescanAnswer():
+                self._rescan()
 
     def _question(self) -> AlbumQuestion:
         """The question as the album now stands. The albums each option

@@ -1,5 +1,6 @@
 """Deleting an album's files from the music area, safely: for the cleanup of a
-half-imported album (``recovery.py``).
+half-imported album (``recovery.py``) and for removing an album in its review
+(``removal.py``).
 """
 
 import logging

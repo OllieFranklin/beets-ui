@@ -38,6 +38,19 @@ test("an inbox album imported through the API joins the library", async ({ reque
     });
     expect(answered.status()).toBe(202);
 
+    // Added to the library, it waits in its review, and is kept.
+    await expect
+      .poll(async () => {
+        const status: unknown = await (await request.get("/api/import")).json();
+        return status;
+      })
+      .toMatchObject({
+        status: "reviewing",
+        review: { album, folders: [INBOX_ALBUM], track_count: 2, release_id: null },
+      });
+    const kept = await request.post("/api/import/answer", { data: { action: "keep", album } });
+    expect(kept.status()).toBe(202);
+
     await expect
       .poll(async () => {
         const status: unknown = await (await request.get("/api/import")).json();

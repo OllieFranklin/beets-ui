@@ -59,6 +59,11 @@ COLOSSAL_YOUTH = "Young Marble Giants - Colossal Youth"
 importing it, at one screen width."""
 SIMPLE_THINGS = "Zero 7 - Simple Things"
 """As ``COLOSSAL_YOUTH``, at the other screen width."""
+CONATUS = "Zola Jesus - Conatus"
+"""A plain album, for the end-to-end tests to import and remove in its review at
+one screen width."""
+STRIDULUM = "Zola Jesus - Stridulum"
+"""As ``CONATUS``, at the other screen width."""
 
 INBOX_FILES = (
     InboxFile(
@@ -243,6 +248,42 @@ INBOX_FILES = (
         album="Simple Things",
         track=2,
         year=2001,
+    ),
+    InboxFile(
+        f"{CONATUS}/01 Vessel.flac",
+        "flac",
+        title="Vessel",
+        artist="Zola Jesus",
+        album="Conatus",
+        track=1,
+        year=2011,
+    ),
+    InboxFile(
+        f"{CONATUS}/02 Hikikomori.mp3",
+        "mp3",
+        title="Hikikomori",
+        artist="Zola Jesus",
+        album="Conatus",
+        track=2,
+        year=2011,
+    ),
+    InboxFile(
+        f"{STRIDULUM}/01 Night.mp3",
+        "mp3",
+        title="Night",
+        artist="Zola Jesus",
+        album="Stridulum",
+        track=1,
+        year=2010,
+    ),
+    InboxFile(
+        f"{STRIDULUM}/02 Trust Me.flac",
+        "flac",
+        title="Trust Me",
+        artist="Zola Jesus",
+        album="Stridulum",
+        track=2,
+        year=2010,
     ),
 )
 """The demo inbox: albums of generated audio files, waiting to be imported."""

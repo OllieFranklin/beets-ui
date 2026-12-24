@@ -112,6 +112,34 @@ class AlbumNotCurrentError(ImportAnswerRefusedError):
 
 
 @final
+class NotReviewingError(ImportAnswerRefusedError):
+    """A keep or remove answer, while the album waiting has not been added
+    yet: it waits for its question's answer.
+    """
+
+    code = "not_reviewing"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "No album is waiting in its review: the album waiting has not been added yet."
+        )
+
+
+@final
+class ReviewWaitingError(ImportAnswerRefusedError):
+    """An answer to an album's question, while an album waits in its review:
+    it is in the library already, and can only be kept or removed.
+    """
+
+    code = "review_waiting"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The album waiting is in the library already, in its review: keep it or remove it."
+        )
+
+
+@final
 class CandidateNotFoundError(ImportAnswerRefusedError):
     """The waiting album has no candidate with that index."""
 
