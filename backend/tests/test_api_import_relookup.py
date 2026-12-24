@@ -11,13 +11,8 @@ lazy from collections.abc import Iterator
 
 import pytest
 
-from beets_ui.models.imports import (
-    ImportRunning,
-    ImportWaiting,
-    LeftOutFile,
-    RescanKept,
-    SearchKept,
-)
+from beets_ui.models.imports import ImportRunning, ImportWaiting, RescanKept, SearchKept
+from beets_ui.models.left_out import LeftOutFile
 from tests.fake_source import searches_open
 from tests.importing import (
     LIBRARY_AS_READ,

@@ -21,12 +21,13 @@ lazy from beets.autotag import AlbumMatch
 # Defined by Beets for type checking only. Annotations are never evaluated.
 lazy from beets.importer.stages import StageCoro, StageMessage
 
-from beets_ui.library.album_task import AlbumTask, ImportTarget
+from beets_ui.library.album_task import AlbumTask
 from beets_ui.library.inbox import read_tasks
 from beets_ui.library.reasons import exception_reason
 from beets_ui.library.recovery import clean_up_interrupted
 from beets_ui.library.relookup import AlbumQuestionLoop
 lazy from beets_ui.library.import_run import ImportRun
+lazy from beets_ui.library.import_target import ImportTarget
 
 logger = logging.getLogger(__name__)
 

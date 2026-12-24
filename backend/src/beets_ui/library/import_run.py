@@ -39,17 +39,17 @@ from beets_ui.models.import_requests import (
     StopAnswer,
 )
 from beets_ui.models.imports import (
-    FinishedAlbum,
     ImportFailed,
     ImportFinished,
     ImportRunning,
     ImportStatus,
     ImportStopped,
     ImportWaiting,
-    LeftOutFile,
 )
+lazy from beets_ui.models.import_results import FinishedAlbum
 lazy from beets_ui.models.imports import AlbumQuestion
 lazy from beets_ui.models.interrupted import InterruptedAlbum
+lazy from beets_ui.models.left_out import LeftOutFile
 
 
 @dataclass

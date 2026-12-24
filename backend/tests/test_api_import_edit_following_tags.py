@@ -9,7 +9,7 @@ lazy from collections.abc import Mapping
 import pytest
 lazy from fastapi.testclient import TestClient
 
-from beets_ui.models.imports import ImportedAlbum
+from beets_ui.models.import_results import ImportedAlbum
 from tests.importing import Areas, answer_settled, files, music_files, start_waiting
 from tests.inbox_builder import FileTags, InboxFile, build_inbox, read_tags
 from tests.seed import PASTEL_BLUES

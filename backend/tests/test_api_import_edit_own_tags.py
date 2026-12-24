@@ -14,7 +14,9 @@ lazy from fastapi.testclient import TestClient
 
 from beets_ui.library.sqlite import read_only_connection
 from beets_ui.models.duplicates import AlbumName, DuplicateOutcome
-from beets_ui.models.imports import ImportedAlbum, ImportRunning, ImportWaiting, LeftOutFile
+from beets_ui.models.import_results import ImportedAlbum
+from beets_ui.models.imports import ImportRunning, ImportWaiting
+from beets_ui.models.left_out import LeftOutFile
 from beets_ui.models.match_detail import NumberChange, TextChange
 from tests.importing import (
     Areas,

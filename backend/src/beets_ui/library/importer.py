@@ -10,7 +10,6 @@ from itertools import count
 from threading import Lock, Thread
 lazy from collections.abc import Iterator
 
-from beets_ui.library.album_task import ImportAreas, ImportTarget
 from beets_ui.library.beets_db import ScopedBeetsLibrary
 from beets_ui.library.config import load_plugins
 from beets_ui.library.import_errors import (
@@ -19,6 +18,7 @@ from beets_ui.library.import_errors import (
     NotWaitingError,
 )
 from beets_ui.library.import_run import ImportRun
+from beets_ui.library.import_target import ImportAreas, ImportTarget
 from beets_ui.library.inbox import resolve_folder
 from beets_ui.library.relookup import is_release_id
 from beets_ui.library.saving import has_record
