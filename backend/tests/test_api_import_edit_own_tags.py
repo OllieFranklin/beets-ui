@@ -1,5 +1,5 @@
 """Editing a waiting album's own tags (the edit_own_tags answer), and adding
-it with them (engineering/importing.md#editing-the-files-own-tags). Each
+it with them (engineering/question-revisions.md#editing-the-files-own-tags). Each
 test runs the app's lifespan, as in test_api_import_answers.py.
 
 Pastel Blues is looked up in the fake metadata source (tests/conftest.py),

@@ -5,7 +5,7 @@ The album's files (Beets' items, read from the inbox and held in memory)
 keep the tags read from the files while it waits, so its candidates are
 unchanged. The edits are applied to copies to show them, and to the items
 themselves only when the album is added with them, as Beets' ``RETAG``. See
-engineering/importing.md#editing-the-files-own-tags.
+engineering/question-revisions.md#editing-the-files-own-tags.
 """
 
 from dataclasses import dataclass, field

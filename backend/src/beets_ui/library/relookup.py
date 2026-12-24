@@ -4,7 +4,7 @@ Beets calls ``choose_match`` once per album, on the import's thread. An
 answer that searches, gives a release ID or rescans looks the album up again
 on that thread, as ``beet``'s prompt loop does, and an answer that edits the
 files' own tags changes them (``own_tag_edits.py``). The album then waits
-again with a new revision of its question. See engineering/importing.md.
+again with a new revision of its question. See engineering/question-revisions.md.
 """
 
 import logging
