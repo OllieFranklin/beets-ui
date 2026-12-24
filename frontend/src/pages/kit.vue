@@ -14,7 +14,7 @@ import Page from "../components/ui/Page.vue";
 import SiteHeader from "../components/ui/SiteHeader.vue";
 import Stack from "../components/ui/Stack.vue";
 import Table from "../components/ui/Table.vue";
-import type { Column } from "../components/ui/table";
+import type { Change, Column } from "../components/ui/table";
 import Text from "../components/ui/Text.vue";
 import TokenSample from "../components/ui/TokenSample.vue";
 import Tree from "../components/ui/Tree.vue";
@@ -24,13 +24,7 @@ import { colors, radii, spaces, textSizes, weights } from "../components/ui/toke
 // app: its screenshot test is how a visual change to the kit gets reviewed.
 // See engineering/frontend.md.
 
-type SampleRow = {
-  id: number;
-  name: string;
-  note: string | null;
-  count: string;
-  changed: boolean;
-};
+type SampleRow = { id: number; name: string; note: string | null; count: string };
 
 const sampleColumns: Column<SampleRow>[] = [
   { label: "Name", value: (row) => row.name },
@@ -38,9 +32,11 @@ const sampleColumns: Column<SampleRow>[] = [
   { label: "Count", value: (row) => row.count, numeric: true },
 ];
 
-const changeColumns: Column<SampleRow>[] = [
+type SampleChange = { id: number; name: string; value: string | null | Change };
+
+const changeColumns: Column<SampleChange>[] = [
   { label: "Name", value: (row) => row.name },
-  { label: "Note", value: (row) => row.note, changed: (row) => row.changed },
+  { label: "Value", value: (row) => row.value },
 ];
 
 type SampleFolder = { name: string; choosable: boolean; folders: SampleFolder[] };
@@ -67,21 +63,21 @@ const sampleOptions = [
 const chosenOption = ref<string | undefined>("first");
 
 const sampleRows: SampleRow[] = [
-  { id: 1, name: "A short value", note: "Text", count: "4:44", changed: false },
-  { id: 2, name: "A row with no note", note: null, count: "12:03", changed: false },
+  { id: 1, name: "A short value", note: "Text", count: "4:44" },
+  { id: 2, name: "A row with no note", note: null, count: "12:03" },
   {
     id: 3,
     name: "A long value that wraps onto more lines on a narrow screen, and on a wide one too",
     note: "More text",
     count: "1:02:05",
-    changed: false,
   },
 ];
 
-const sampleChanges: SampleRow[] = [
-  { id: 1, name: "A value kept", note: "Text", count: "", changed: false },
-  { id: 2, name: "A value changed", note: "Before → after", count: "", changed: true },
-  { id: 3, name: "A value removed", note: null, count: "", changed: true },
+const sampleChanges: SampleChange[] = [
+  { id: 1, name: "A value kept", value: "Kept" },
+  { id: 2, name: "A value changed", value: { before: "Before", after: "After" } },
+  { id: 3, name: "A value added", value: { before: null, after: "Added" } },
+  { id: 4, name: "A value removed", value: { before: "Removed", after: null } },
 ];
 </script>
 
@@ -245,8 +241,8 @@ const sampleChanges: SampleRow[] = [
           :row-key="(row) => row.id"
         />
         <Text tone="muted">
-          A short table draws every row in the page's flow, so several fit on a page. A changed
-          value is bold and marked.
+          A short table draws every row in the page's flow, so several fit on a page. A change shows
+          both values, the new one bold, and is marked.
         </Text>
         <Table
           short

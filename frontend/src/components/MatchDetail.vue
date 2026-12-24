@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
-import { albumTagLabels, formatChange, formatLength, penaltyLabel } from "../format";
+import { albumTagLabels, formatLength, penaltyLabel } from "../format";
 import type {
   AlbumTagChange,
   FileChange,
@@ -12,7 +12,7 @@ import type {
 import Heading from "./ui/Heading.vue";
 import Stack from "./ui/Stack.vue";
 import Table from "./ui/Table.vue";
-import type { Column } from "./ui/table";
+import type { Change, Column } from "./ui/table";
 import Text from "./ui/Text.vue";
 
 // What adding the album with one option would store: the penalties behind a
@@ -24,8 +24,24 @@ const { detail, penalties } = defineProps<{
   penalties: Penalty[] | null;
 }>();
 
-const text = (value: string): string => value;
-const number = (value: number): string => String(value);
+// A value an option changes is shown as the change, and one it keeps as itself.
+function shown(change: {
+  before: string | null;
+  after: string | null;
+  changed: boolean;
+}): string | null | Change {
+  return change.changed ? { before: change.before, after: change.after } : change.after;
+}
+
+const numberText = (value: number | null): string | null => (value === null ? null : String(value));
+
+function shownNumber(change: { before: number | null; after: number | null; changed: boolean }) {
+  return shown({
+    before: numberText(change.before),
+    after: numberText(change.after),
+    changed: change.changed,
+  });
+}
 
 const penaltyColumns: Column<Penalty>[] = [
   { label: "Penalty", value: (penalty) => penaltyLabel(penalty.name) },
@@ -34,27 +50,24 @@ const penaltyColumns: Column<Penalty>[] = [
 
 const tagColumns: Column<AlbumTagChange>[] = [
   { label: "Tag", value: (tag) => albumTagLabels[tag.tag] },
-  { label: "Value", value: (tag) => formatChange(tag, text), changed: (tag) => tag.changed },
+  { label: "Value", value: (tag) => shown(tag) },
 ];
 
 const fileColumns: Column<FileChange>[] = [
   { label: "File", value: (file) => file.path },
   {
     label: "Disc",
-    value: (file) => formatChange(file.disc, number),
-    changed: (file) => file.disc.changed,
+    value: (file) => shownNumber(file.disc),
     numeric: true,
   },
   {
     label: "Track",
-    value: (file) => formatChange(file.track, number),
-    changed: (file) => file.track.changed,
+    value: (file) => shownNumber(file.track),
     numeric: true,
   },
   {
     label: "Title",
-    value: (file) => formatChange(file.title, text),
-    changed: (file) => file.title.changed,
+    value: (file) => shown(file.title),
   },
   { label: "Length", value: (file) => formatLength(file.length), numeric: true },
 ];
@@ -76,12 +89,12 @@ const columns = computed((): Column<FileChange>[] =>
 const trackColumns: Column<ReleaseTrack>[] = [
   {
     label: "Disc",
-    value: (track) => (track.disc === null ? null : String(track.disc)),
+    value: (track) => numberText(track.disc),
     numeric: true,
   },
   {
     label: "Track",
-    value: (track) => (track.track === null ? null : String(track.track)),
+    value: (track) => numberText(track.track),
     numeric: true,
   },
   { label: "Title", value: (track) => track.title },

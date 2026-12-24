@@ -134,9 +134,11 @@ long the list.
   blocks. Several virtual tables on one page would each place rows by the
   window's scroll, so the import page's match detail, with a table for each
   part, uses short ones.
-- **A changed value** (a column's `changed`) is bold and followed by the
-  word "changed", so colour is never the only sign. The import page marks
-  what an option would change with it.
+- **A change** is a cell value of its own, `{ before, after }`, which the
+  table shows as before → after, each side like any other value (a missing
+  one is the dash), the after value bold, followed by the word "changed",
+  so colour is never the only sign. The import page shows what an option
+  would change with it.
 
 ## Trees
 

@@ -66,18 +66,3 @@ const penaltyLabels: Partial<Record<string, string>> = {
 export function penaltyLabel(name: string): string {
   return penaltyLabels[name] ?? name;
 }
-
-/**
- * A value an import would change, as `before → after` with a missing value as
- * "none", or the value it keeps; null when it keeps no value.
- */
-export function formatChange<Value>(
-  change: { before: Value | null; after: Value | null; changed: boolean },
-  format: (value: Value) => string,
-): string | null {
-  const shown = (value: Value | null): string | null => (value === null ? null : format(value));
-  if (!change.changed) {
-    return shown(change.after);
-  }
-  return `${shown(change.before) ?? "none"} → ${shown(change.after) ?? "none"}`;
-}

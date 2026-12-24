@@ -2,7 +2,7 @@
 import { useWindowVirtualizer } from "@tanstack/vue-virtual";
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from "vue";
 
-import type { Column } from "./table";
+import type { Change, Column } from "./table";
 
 // A table of text, for any number of rows. Only the rows near the visible
 // ones are in the DOM: the page scrolls as usual, and rows are placed as it
@@ -13,9 +13,9 @@ import type { Column } from "./table";
 //
 // Wide screens show columns. Narrow screens show each row as a block, one
 // cell per line, labelled with its column. A cell with no value (null) is
-// shown the same way everywhere: a muted dash, read as "none". A changed
-// value is bold and followed by the word "changed", so colour is never the
-// only sign.
+// shown the same way everywhere: a muted dash, read as "none". A change is
+// shown as before → after, each side like any other value, the after value
+// bold, followed by the word "changed", so colour is never the only sign.
 //
 // The only style bindings in the kit are here: the virtualizer's computed
 // pixel positions, which no token expresses. See engineering/kit-rules.md#limits.
@@ -114,8 +114,20 @@ const cellClasses = (numeric: boolean | undefined) =>
     ? "flex gap-sm wide:block wide:flex-1 wide:text-right"
     : "flex gap-sm wide:block wide:flex-3";
 
-const valueClasses = (changed: boolean | undefined) =>
-  changed === true ? "font-bold wrap-anywhere" : "wrap-anywhere";
+const isChange = (value: string | null | Change): value is Change =>
+  value !== null && typeof value === "object";
+
+// What a cell draws: its value, or a change's before and after values.
+function parts(value: string | null | Change): { text: string | null; after: boolean }[] {
+  return isChange(value)
+    ? [
+        { text: value.before, after: false },
+        { text: value.after, after: true },
+      ]
+    : [{ text: value, after: false }];
+}
+
+const valueClasses = (after: boolean) => (after ? "font-bold" : "");
 
 const headerCellClasses = (numeric: boolean | undefined) =>
   numeric === true ? "wide:flex-1 wide:text-right" : "wide:flex-3";
@@ -166,12 +178,17 @@ const headerCellClasses = (numeric: boolean | undefined) =>
           <span aria-hidden="true" class="shrink-0 text-sm text-text-muted wide:hidden">
             {{ column.label }}
           </span>
-          <span v-if="column.value(row) === null" class="text-text-muted">
-            <span aria-hidden="true">—</span><span class="sr-only">none</span>
-          </span>
-          <span v-else :class="valueClasses(column.changed?.(row))">{{ column.value(row) }}</span>
-          <span v-if="column.changed?.(row) === true" class="text-sm font-bold text-accent">
-            changed
+          <span class="wrap-anywhere">
+            <template v-for="(part, place) in parts(column.value(row))" :key="place">
+              <template v-if="place > 0">{{ " → " }}</template>
+              <span v-if="part.text === null" class="text-text-muted">
+                <span aria-hidden="true">—</span><span class="sr-only">none</span>
+              </span>
+              <span v-else :class="valueClasses(part.after)">{{ part.text }}</span>
+            </template>
+            <template v-if="isChange(column.value(row))">
+              {{ " " }}<span class="text-sm font-bold text-accent">changed</span>
+            </template>
           </span>
         </div>
       </div>
