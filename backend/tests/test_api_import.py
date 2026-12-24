@@ -11,8 +11,6 @@ import sqlite3
 from contextlib import closing
 lazy from pathlib import Path
 
-import pytest
-
 from beets_ui.library import relative_report
 from beets_ui.models.imports import (
     ImportedAlbum,
@@ -236,16 +234,14 @@ def test_a_failure_is_reported_with_a_message_without_host_paths(areas: Areas) -
 
 
 # Another connection holding SQLite's write lock makes the import wait (up to
-# the lock timeout) when it first writes, after an album is answered.
+# SQLite's 5 s timeout) when it first writes, after an album is answered.
 # Readers are not blocked by that lock.
 
 
-@pytest.mark.usefixtures("long_lock_waits")
 def test_tracks_can_be_read_while_an_import_writes(areas: Areas) -> None:
     """Open question 5 in docs/design/import.md. Reads go on while the import
     waits to write, and while it writes; they show its tracks once it has
-    finished. The import waits long enough to outlast the read, whatever the
-    machine's load.
+    finished.
     """
     client = areas.client()
     _ = client.post("/api/import", json={"folder": "."})

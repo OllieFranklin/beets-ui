@@ -1,14 +1,10 @@
-"""Beets' metadata source and lock timeout in tests, the network guard, and
-the import tests' data areas.
+"""Beets' metadata source in tests, the network guard, and the import tests'
+data areas.
 
 Tests never look anything up on MusicBrainz. Before any test runs, this file
 names the fake metadata source in place of ``musicbrainz``
 (``tests/fake_source.py``). ``test_beets_isolation.py`` checks, in fresh
 interpreters, that beets-ui itself loads ``musicbrainz`` and not the fake.
-
-Connections wait only a fraction of a second for another connection's lock
-(``tests/lock_timeout.py``), not the app's 5 s, so that tests of a locked
-library do not wait it out.
 
 Every test also runs with the network blocked: a connection to anything
 other than this machine fails, and fails the test, even if the code that
@@ -24,29 +20,17 @@ import pytest
 from beets_ui.library.config import configure
 from tests.fake_source import use_fake_source
 from tests.importing import Areas, make_areas
-from tests.lock_timeout import LONG, use_short_lock_timeout, waiting_for_locks
 
 # beets-ui's own configuration, as the app has it (importing the adapter
-# already applied it), then the fake source in place of musicbrainz, and a
-# short lock timeout.
+# already applied it), then the fake source in place of musicbrainz.
 configure()
 use_fake_source()
-use_short_lock_timeout()
 
 
 @pytest.fixture
 def areas(tmp_path: Path) -> Areas:
     """A library with one track, an empty music area, and the demo inbox."""
     return make_areas(tmp_path)
-
-
-@pytest.fixture
-def long_lock_waits() -> Iterator[None]:
-    """Connections the test opens wait :data:`tests.lock_timeout.LONG` for a
-    lock, for a test that holds a lock the app must outwait.
-    """
-    with waiting_for_locks(LONG):
-        yield
 
 
 class NetworkBlockedError(OSError):
