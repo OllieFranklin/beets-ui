@@ -119,7 +119,7 @@ def test_a_missing_beetsdir_is_not_created(tmp_path: Path, database: Path) -> No
     assert not beetsdir.exists()
 
 
-# The tests' own lock timeout (tests/lock_timeout.py) is set only in the
+# Tests that hold a lock shorten the lock timeout (tests/lock_timeout.py), in
 # test process: the app keeps Beets' default.
 LOCK_TIMEOUT = """
 import beets_ui.library

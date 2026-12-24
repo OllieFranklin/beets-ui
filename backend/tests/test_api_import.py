@@ -234,7 +234,7 @@ def test_a_failure_is_reported_with_a_message_without_host_paths(areas: Areas) -
 
 
 # Another connection holding SQLite's write lock makes the import wait (up to
-# SQLite's 5 s timeout) when it first writes, after an album is answered.
+# the lock timeout, 5 s) when it first writes, after an album is answered.
 # Readers are not blocked by that lock.
 
 
