@@ -59,6 +59,17 @@
             "title": "Formats",
             "type": "array"
           },
+          "kept": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptCandidates"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the last search, release ID or rescan left the candidates as they were, or null."
+          },
           "left_out": {
             "description": "Files in its folders that will not be imported, whatever the answer.",
             "items": {
@@ -90,17 +101,24 @@
             },
             "title": "Own Tags Duplicates",
             "type": "array"
+          },
+          "revision": {
+            "description": "Changes whenever the candidates change, such as after a search or a rescan. An apply or as_is answer names it, so an answer for an earlier revision is refused.",
+            "title": "Revision",
+            "type": "integer"
           }
         },
         "required": [
           "album",
+          "revision",
           "folders",
           "left_out",
           "formats",
           "candidates",
           "own_tags",
           "own_tags_duplicates",
-          "lookup_error"
+          "lookup_error",
+          "kept"
         ],
         "title": "AlbumQuestion",
         "type": "object"
@@ -193,9 +211,12 @@
             "enum": [
               "not_waiting",
               "album_not_current",
+              "revision_not_current",
               "candidate_not_found",
               "duplicate_action_required",
-              "duplicate_action_not_needed"
+              "duplicate_action_not_needed",
+              "blank_search",
+              "invalid_release_id"
             ],
             "title": "Error",
             "type": "string"
@@ -241,11 +262,17 @@
               }
             ],
             "description": "Required when the chosen option has duplicates, and refused when it has none. replace removes them from the library, and deletes their files and art in the music area for good; keep_both adds the album beside them. To leave the album out, answer skip."
+          },
+          "revision": {
+            "description": "The question's revision, so that a candidate from an earlier list is refused.",
+            "title": "Revision",
+            "type": "integer"
           }
         },
         "required": [
           "action",
           "album",
+          "revision",
           "candidate"
         ],
         "title": "ApplyAnswer",
@@ -274,18 +301,24 @@
               }
             ],
             "description": "Required when the chosen option has duplicates, and refused when it has none. replace removes them from the library, and deletes their files and art in the music area for good; keep_both adds the album beside them. To leave the album out, answer skip."
+          },
+          "revision": {
+            "description": "The question's revision, so that the files' own tags as an earlier revision showed them, before a rescan, are refused.",
+            "title": "Revision",
+            "type": "integer"
           }
         },
         "required": [
           "action",
-          "album"
+          "album",
+          "revision"
         ],
         "title": "AsIsAnswer",
         "type": "object"
       },
       "Candidate": {
         "additionalProperties": false,
-        "description": "A release a metadata source offers for the waiting album.",
+        "description": "A release a metadata source offers for the waiting album.\n\n``origin`` is how it was found: by looking the album up with its files'\ntags (``lookup``, also after a rescan), by your search (``search``), or by\nthe release ID you gave (``release_id``).",
         "properties": {
           "album": {
             "anyOf": [
@@ -385,6 +418,9 @@
             "description": "Such as CD or Digital Media.",
             "title": "Media"
           },
+          "origin": {
+            "$ref": "#/components/schemas/CandidateOrigin"
+          },
           "penalties": {
             "description": "Largest first. Empty for a perfect match.",
             "items": {
@@ -423,10 +459,19 @@
           "catalog_number",
           "penalties",
           "detail",
-          "duplicates"
+          "duplicates",
+          "origin"
         ],
         "title": "Candidate",
         "type": "object"
+      },
+      "CandidateOrigin": {
+        "enum": [
+          "lookup",
+          "search",
+          "release_id"
+        ],
+        "type": "string"
       },
       "CreateLibraryRequest": {
         "additionalProperties": false,
@@ -771,6 +816,7 @@
       },
       "ImportRunning": {
         "additionalProperties": false,
+        "description": "An album is being read, looked up or saved.",
         "properties": {
           "albums": {
             "description": "Each album Beets found that has finished, in Beets' order.",
@@ -793,6 +839,17 @@
             "title": "Left Out",
             "type": "array"
           },
+          "looking_up": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlbumQuestion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The album being looked up again, after a search, release ID or rescan, with its question as it was. It waits again once it has been looked up. Null otherwise."
+          },
           "status": {
             "const": "running",
             "title": "Status",
@@ -803,7 +860,8 @@
           "folder",
           "albums",
           "left_out",
-          "status"
+          "status",
+          "looking_up"
         ],
         "title": "ImportRunning",
         "type": "object"
@@ -1360,6 +1418,24 @@
         "title": "InvalidLibraryData",
         "type": "object"
       },
+      "KeptCandidates": {
+        "discriminator": {
+          "mapping": {
+            "release_id": "#/components/schemas/SearchKept",
+            "rescan": "#/components/schemas/RescanKept",
+            "search": "#/components/schemas/SearchKept"
+          },
+          "propertyName": "answer"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SearchKept"
+          },
+          {
+            "$ref": "#/components/schemas/RescanKept"
+          }
+        ]
+      },
       "LeftOutFile": {
         "additionalProperties": false,
         "description": "A file in the imported folder that was not imported.\n\n- ``not_audio``: Beets cannot read it as audio, such as cover art or a log.\n- ``no_extension``: Beets would probe it with ``ffprobe`` and write a copy\n  with an extension into the inbox.\n- ``mp3_in_wav``: a WAV file holding MP3 audio. Beets would write the MP3\n  stream next to it and delete the WAV. Rename or convert it to ``.mp3``.\n- ``unreadable``: an audio file Beets could not read.\n- ``outside_inbox``: a link to a file outside the inbox.\n- ``no_track_in_release``: the album was added with a candidate's tags,\n  and the release has no track for this file.",
@@ -1647,6 +1723,33 @@
         "title": "Penalty",
         "type": "object"
       },
+      "ReleaseIdAnswer": {
+        "additionalProperties": false,
+        "description": "Look the album up again as one release, as ``beet``'s \"enter Id\" does.\nThe album waits again once it has been looked up.",
+        "properties": {
+          "action": {
+            "const": "release_id",
+            "title": "Action",
+            "type": "string"
+          },
+          "album": {
+            "title": "Album",
+            "type": "integer"
+          },
+          "release_id": {
+            "description": "A MusicBrainz release ID, or a link to the release.",
+            "title": "Release Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "album",
+          "release_id"
+        ],
+        "title": "ReleaseIdAnswer",
+        "type": "object"
+      },
       "ReleaseTrack": {
         "additionalProperties": false,
         "description": "A track of the release that no file matches.",
@@ -1704,6 +1807,130 @@
           "length"
         ],
         "title": "ReleaseTrack",
+        "type": "object"
+      },
+      "RescanAnswer": {
+        "additionalProperties": false,
+        "description": "Read the album's files from its folders again, and look it up again\nwith their tags. The album waits again once it has been looked up.",
+        "properties": {
+          "action": {
+            "const": "rescan",
+            "title": "Action",
+            "type": "string"
+          },
+          "album": {
+            "title": "Album",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "album"
+        ],
+        "title": "RescanAnswer",
+        "type": "object"
+      },
+      "RescanKept": {
+        "additionalProperties": false,
+        "description": "Reading the album's folders again found no file that can be imported,\nso the album waits as it was.",
+        "properties": {
+          "answer": {
+            "const": "rescan",
+            "title": "Answer",
+            "type": "string"
+          },
+          "left_out": {
+            "description": "The files the rescan found, each with why it cannot be imported.",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutFile"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "reason": {
+            "const": "no_audio",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "answer",
+          "reason",
+          "left_out"
+        ],
+        "title": "RescanKept",
+        "type": "object"
+      },
+      "SearchAnswer": {
+        "additionalProperties": false,
+        "description": "Look the album up again by artist and album, as ``beet``'s \"Enter\nsearch\" does. Neither may be blank. The album waits again once it has\nbeen looked up.",
+        "properties": {
+          "action": {
+            "const": "search",
+            "title": "Action",
+            "type": "string"
+          },
+          "album": {
+            "title": "Album",
+            "type": "integer"
+          },
+          "search_album": {
+            "title": "Search Album",
+            "type": "string"
+          },
+          "search_artist": {
+            "title": "Search Artist",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "album",
+          "search_artist",
+          "search_album"
+        ],
+        "title": "SearchAnswer",
+        "type": "object"
+      },
+      "SearchKept": {
+        "additionalProperties": false,
+        "description": "A search or a release ID found no release, or looking it up failed, so\nthe candidates shown were kept.\n\n- ``nothing_found``: no metadata source has a release for it.\n- ``lookup_failed``: a metadata source failed; ``lookup_error`` says how.",
+        "properties": {
+          "answer": {
+            "enum": [
+              "search",
+              "release_id"
+            ],
+            "title": "Answer",
+            "type": "string"
+          },
+          "lookup_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why looking it up failed, such as ConnectionError, or null.",
+            "title": "Lookup Error"
+          },
+          "reason": {
+            "enum": [
+              "nothing_found",
+              "lookup_failed"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "answer",
+          "reason",
+          "lookup_error"
+        ],
+        "title": "SearchKept",
         "type": "object"
       },
       "SkipAnswer": {
@@ -2098,6 +2325,9 @@
                   "mapping": {
                     "apply": "#/components/schemas/ApplyAnswer",
                     "as_is": "#/components/schemas/AsIsAnswer",
+                    "release_id": "#/components/schemas/ReleaseIdAnswer",
+                    "rescan": "#/components/schemas/RescanAnswer",
+                    "search": "#/components/schemas/SearchAnswer",
                     "skip": "#/components/schemas/SkipAnswer",
                     "stop": "#/components/schemas/StopAnswer"
                   },
@@ -2115,6 +2345,15 @@
                   },
                   {
                     "$ref": "#/components/schemas/StopAnswer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SearchAnswer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReleaseIdAnswer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RescanAnswer"
                   }
                 ],
                 "title": "Answer"
@@ -2133,6 +2372,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerRefused"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "404": {
             "content": {

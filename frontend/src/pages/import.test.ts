@@ -728,12 +728,13 @@ describe("an album already in the library", () => {
 
   // The best release and the files' own tags would duplicate it; the other
   // release would not.
-  function withDuplicates(): ImportStatus {
+  function withDuplicates(revision = 1): ImportStatus {
     const [best, poor] = QUESTION.candidates;
     if (best === undefined || poor === undefined) {
       throw new Error("The question has two releases");
     }
     return waiting({
+      revision,
       candidates: [{ ...best, duplicates: [EXISTING] }, poor],
       own_tags_duplicates: [EXISTING],
     });
@@ -817,6 +818,22 @@ describe("an album already in the library", () => {
     await decide(wrapper, "Keep both");
 
     await choose(wrapper, 2);
+
+    expect(decisions(wrapper).map((each) => each.attributes("aria-checked"))).toEqual([
+      "false",
+      "false",
+    ]);
+    expect(button(wrapper, "Add to library").attributes("disabled")).toBeDefined();
+  });
+
+  it("must be decided about again when a search replaces the releases", async () => {
+    // The same releases, as a search or rescan can give: the same keys.
+    serve([json(withDuplicates()), json(withDuplicates(2))]);
+    const wrapper = await mountPage();
+    await decide(wrapper, "Keep both");
+
+    await button(wrapper, "Rescan files").trigger("click");
+    await flushPromises();
 
     expect(decisions(wrapper).map((each) => each.attributes("aria-checked"))).toEqual([
       "false",
@@ -918,6 +935,7 @@ describe("an album already in the library", () => {
       "It was replacing these albums, which Beets had begun removing. Their files in the music folder are deleted, or partly deleted, and can't be brought back:",
     );
     expect(text).toContain("Portishead – Dummy");
+  });
 });
 
 describe("looking a waiting album up again", () => {
@@ -1045,6 +1063,20 @@ describe("looking a waiting album up again", () => {
     expect(wrapper.text()).toContain("Your search found no release");
     expect(field(wrapper, "Artist").element.value).toBe("Sigur Ros");
     expect(field(wrapper, "Album").element.value).toBe("Agaetis byrjun");
+  });
+
+  it("starts the next album with empty search fields", async () => {
+    serve([json(waiting()), json(waiting({ album: 4, folders: [WHITE], left_out: [] }))]);
+    const wrapper = await mountPage();
+    await type(wrapper, "Artist", "Beatles");
+    await type(wrapper, "MusicBrainz release link or ID", "something");
+
+    await button(wrapper, "Skip this album").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.get("h2").text()).toBe(WHITE);
+    expect(field(wrapper, "Artist").element.value).toBe("");
+    expect(field(wrapper, "MusicBrainz release link or ID").element.value).toBe("");
   });
 
   it("keeps the chosen release when a search leaves the list as it was", async () => {
