@@ -114,7 +114,24 @@ class TrackPlace(_Fields):
     disc: int | None = None
     track: int | None = None
     title: str | None = None
+    artist: str | None = None
     length: Annotated[float, Field(ge=0, allow_inf_nan=False)] | None = None
+
+
+class EditableTags(_Fields):
+    """The tags of a Beets ``Item`` that editing the files' own tags can
+    change, and the album artist and compilation flag that adding them as
+    they are sets on every track.
+    """
+
+    albumartist: str
+    album: str
+    year: int
+    title: str
+    artist: str
+    track: int
+    disc: int
+    comp: bool
 
 
 class Distance(_Fields):

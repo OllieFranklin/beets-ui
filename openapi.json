@@ -92,7 +92,7 @@
           },
           "own_tags": {
             "$ref": "#/components/schemas/MatchDetail",
-            "description": "What adding the album with its files' own tags would store: nothing changed."
+            "description": "What adding the album with its files' own tags would store: nothing changed, or, once they are edited, the edits, compared with the tags in the files."
           },
           "own_tags_duplicates": {
             "description": "Albums already in the library that Beets would find as duplicates if this option were chosen. If there are any, an answer choosing it needs a duplicate_action.",
@@ -103,7 +103,7 @@
             "type": "array"
           },
           "revision": {
-            "description": "Changes whenever the candidates change, such as after a search or a rescan. An apply or as_is answer names it, so an answer for an earlier revision is refused.",
+            "description": "Changes whenever the options change: after a search or a rescan changes the candidates, and after an edit to the files' own tags. An apply, as_is or edit_own_tags answer names it, so an answer for an earlier revision is refused.",
             "title": "Revision",
             "type": "integer"
           }
@@ -204,6 +204,36 @@
         "title": "AlbumTagChange",
         "type": "object"
       },
+      "AlbumTagEdits": {
+        "additionalProperties": false,
+        "description": "The album's tags to change. Each applies to every track. One left out\nis unchanged.",
+        "properties": {
+          "album": {
+            "description": "The album's title. Can't be blank.",
+            "title": "Album",
+            "type": "string"
+          },
+          "albumartist": {
+            "description": "The album artist. Can't be blank.",
+            "title": "Albumartist",
+            "type": "string"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A positive whole number, or null for none. Left out, it is unchanged.",
+            "title": "Year"
+          }
+        },
+        "title": "AlbumTagEdits",
+        "type": "object"
+      },
       "AnswerRefused": {
         "description": "An answer was refused. The import is unchanged: whatever waited still waits.",
         "properties": {
@@ -216,7 +246,10 @@
               "duplicate_action_required",
               "duplicate_action_not_needed",
               "blank_search",
-              "invalid_release_id"
+              "invalid_release_id",
+              "blank_tag",
+              "invalid_number",
+              "track_not_found"
             ],
             "title": "Error",
             "type": "string"
@@ -280,7 +313,7 @@
       },
       "AsIsAnswer": {
         "additionalProperties": false,
-        "description": "Add the album to the library with its files' own tags (Beets' ``ASIS``).",
+        "description": "Add the album to the library with its files' own tags (Beets' ``ASIS``),\nor with them as edited, if they were (``RETAG``).",
         "properties": {
           "action": {
             "const": "as_is",
@@ -303,7 +336,7 @@
             "description": "Required when the chosen option has duplicates, and refused when it has none. replace removes them from the library, and deletes their files and art in the music area for good; keep_both adds the album beside them. To leave the album out, answer skip."
           },
           "revision": {
-            "description": "The question's revision, so that the files' own tags as an earlier revision showed them, before a rescan, are refused.",
+            "description": "The question's revision, so that the files' own tags as an earlier revision showed them, before a rescan or an edit, are refused.",
             "title": "Revision",
             "type": "integer"
           }
@@ -514,6 +547,44 @@
         "title": "DuplicateOutcome",
         "type": "object"
       },
+      "EditOwnTagsAnswer": {
+        "additionalProperties": false,
+        "description": "Change the files' own tags the album would be added with, before\nadding it. Nothing is written: the album waits again, with a new\nrevision whose ``own_tags`` shows the edits. Edits add to earlier ones.\nAn ``as_is`` answer then adds the album with them, and writes them into\nthe copies in the music area. The inbox is never written.",
+        "properties": {
+          "action": {
+            "const": "edit_own_tags",
+            "title": "Action",
+            "type": "string"
+          },
+          "album": {
+            "title": "Album",
+            "type": "integer"
+          },
+          "album_tags": {
+            "$ref": "#/components/schemas/AlbumTagEdits"
+          },
+          "revision": {
+            "description": "The question's revision, so that edits to tags it no longer shows are refused.",
+            "title": "Revision",
+            "type": "integer"
+          },
+          "tracks": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TrackTagEdits"
+            },
+            "description": "Each track's edits, by its file's path as own_tags reports it.",
+            "title": "Tracks",
+            "type": "object"
+          }
+        },
+        "required": [
+          "action",
+          "album",
+          "revision"
+        ],
+        "title": "EditOwnTagsAnswer",
+        "type": "object"
+      },
       "ExistingAlbum": {
         "additionalProperties": false,
         "description": "An album already in the library that Beets finds as a duplicate of the\nalbum being imported, if it is added with an option: one with the same\nalbum artist and album title as the option gives it.",
@@ -583,6 +654,10 @@
         "additionalProperties": false,
         "description": "A file of the album, and the track it becomes.",
         "properties": {
+          "artist": {
+            "$ref": "#/components/schemas/TextChange",
+            "description": "The track's artist."
+          },
           "disc": {
             "$ref": "#/components/schemas/NumberChange"
           },
@@ -620,6 +695,7 @@
           "disc",
           "track",
           "title",
+          "artist",
           "length",
           "track_length"
         ],
@@ -826,6 +902,17 @@
             "title": "Albums",
             "type": "array"
           },
+          "editing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlbumQuestion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The album whose edits to its files' own tags are being applied, with its question as it was. It waits again with them at once. Null otherwise."
+          },
           "folder": {
             "description": "The imported folder, relative to the inbox.",
             "title": "Folder",
@@ -861,7 +948,8 @@
           "albums",
           "left_out",
           "status",
-          "looking_up"
+          "looking_up",
+          "editing"
         ],
         "title": "ImportRunning",
         "type": "object"
@@ -1030,7 +1118,7 @@
       },
       "ImportedAlbum": {
         "additionalProperties": false,
-        "description": "An album added to the library.\n\n- ``candidate``: with the tags of the candidate you chose. Its files were\n  written with them: if one cannot be, the import fails and the album is\n  cleaned up. Files the release has no track for are not imported.\n- ``own``: with its files' own tags. Its files were copied unchanged.",
+        "description": "An album added to the library.\n\n- ``candidate``: with the tags of the candidate you chose. Its files were\n  written with them: if one cannot be, the import fails and the album is\n  cleaned up. Files the release has no track for are not imported.\n- ``own``: with its files' own tags. Its files were copied unchanged.\n- ``own_edited``: with its files' own tags, as you edited them. Its files\n  were written with them, as for a candidate.",
         "properties": {
           "album_id": {
             "title": "Album Id",
@@ -1071,7 +1159,8 @@
           "tags": {
             "enum": [
               "candidate",
-              "own"
+              "own",
+              "own_edited"
             ],
             "title": "Tags",
             "type": "string"
@@ -2143,6 +2232,48 @@
         "title": "Track",
         "type": "object"
       },
+      "TrackTagEdits": {
+        "additionalProperties": false,
+        "description": "One track's tags to change. One left out is unchanged.",
+        "properties": {
+          "artist": {
+            "description": "The track's artist. Can't be blank.",
+            "title": "Artist",
+            "type": "string"
+          },
+          "disc": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A positive whole number, or null for none. Left out, it is unchanged.",
+            "title": "Disc"
+          },
+          "title": {
+            "description": "Can't be blank.",
+            "title": "Title",
+            "type": "string"
+          },
+          "track": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A positive whole number, or null for none. Left out, it is unchanged.",
+            "title": "Track"
+          }
+        },
+        "title": "TrackTagEdits",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -2325,6 +2456,7 @@
                   "mapping": {
                     "apply": "#/components/schemas/ApplyAnswer",
                     "as_is": "#/components/schemas/AsIsAnswer",
+                    "edit_own_tags": "#/components/schemas/EditOwnTagsAnswer",
                     "release_id": "#/components/schemas/ReleaseIdAnswer",
                     "rescan": "#/components/schemas/RescanAnswer",
                     "search": "#/components/schemas/SearchAnswer",
@@ -2339,6 +2471,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/AsIsAnswer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EditOwnTagsAnswer"
                   },
                   {
                     "$ref": "#/components/schemas/SkipAnswer"

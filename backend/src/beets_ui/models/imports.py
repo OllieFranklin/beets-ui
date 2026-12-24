@@ -63,11 +63,13 @@ class ImportedAlbum(StrictModel):
       written with them: if one cannot be, the import fails and the album is
       cleaned up. Files the release has no track for are not imported.
     - ``own``: with its files' own tags. Its files were copied unchanged.
+    - ``own_edited``: with its files' own tags, as you edited them. Its files
+      were written with them, as for a candidate.
     """
 
     result: Literal["imported"]
     folders: AlbumFolders
-    tags: Literal["candidate", "own"]
+    tags: Literal["candidate", "own", "own_edited"]
     album_id: int
     track_count: int
     left_out: AlbumLeftOut
@@ -154,8 +156,9 @@ class AlbumQuestion(StrictModel):
     )
     revision: int = Field(
         description=(
-            "Changes whenever the candidates change, such as after a search or a "
-            "rescan. An apply or as_is answer names it, so an answer for an earlier "
+            "Changes whenever the options change: after a search or a rescan changes "
+            "the candidates, and after an edit to the files' own tags. An apply, "
+            "as_is or edit_own_tags answer names it, so an answer for an earlier "
             "revision is refused."
         )
     )
@@ -168,7 +171,11 @@ class AlbumQuestion(StrictModel):
     )
     candidates: list[Candidate] = Field(description="Best first. An answer names one by index.")
     own_tags: MatchDetail = Field(
-        description="What adding the album with its files' own tags would store: nothing changed."
+        description=(
+            "What adding the album with its files' own tags would store: nothing "
+            "changed, or, once they are edited, the edits, compared with the tags "
+            "in the files."
+        )
     )
     own_tags_duplicates: AlbumDuplicates
     lookup_error: str | None = Field(
@@ -235,6 +242,12 @@ class ImportRunning(_ImportFields):
             "The album being looked up again, after a search, release ID or rescan, "
             "with its question as it was. It waits again once it has been looked up. "
             "Null otherwise."
+        )
+    )
+    editing: AlbumQuestion | None = Field(
+        description=(
+            "The album whose edits to its files' own tags are being applied, with "
+            "its question as it was. It waits again with them at once. Null otherwise."
         )
     )
 

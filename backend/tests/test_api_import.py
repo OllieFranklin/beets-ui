@@ -63,6 +63,7 @@ def test_imports_an_album_of_flac_and_mp3_files_with_their_own_tags(areas: Areas
         "albums": [],
         "left_out": [],
         "looking_up": None,
+        "editing": None,
     }
     assert status.status == "finished"
     assert status.albums == [

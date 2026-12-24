@@ -55,9 +55,15 @@ _CODES = TypeAdapter(list[ErrorCode])
 def status_of(code: ErrorCode) -> int:
     """The HTTP status of an error response with ``code``."""
     match code:
-        case "invalid_folder" | "blank_search" | "invalid_release_id":
+        case (
+            "invalid_folder"
+            | "blank_search"
+            | "invalid_release_id"
+            | "blank_tag"
+            | "invalid_number"
+        ):
             return status.HTTP_400_BAD_REQUEST
-        case "folder_not_found" | "candidate_not_found":
+        case "folder_not_found" | "candidate_not_found" | "track_not_found":
             return status.HTTP_404_NOT_FOUND
         case (
             "import_running"

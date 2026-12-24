@@ -43,14 +43,25 @@ type Relative = Callable[[bytes], str]
 type _AlbumTags = dict[AlbumTag, str | None]
 
 
-def own_tags_detail(items: Sequence[Item], relative: Relative) -> MatchDetail:
-    """What adding the album with its files' own tags (``ASIS``) would store:
-    nothing changes.
+def own_tags_detail(
+    items: Sequence[Item], relative: Relative, edited: Sequence[Item] | None = None
+) -> MatchDetail:
+    """What adding the album with its files' own tags would store: nothing
+    changes (``ASIS``), or, if they were edited, the ``edited`` copies of
+    ``items``, as Beets would add them (``RETAG``).
     """
-    tags = _own_album_tags(items)
-    files = [_file_change(relative, item, item, track_length=None) for item in items]
+    before = _own_album_tags(items)
+    after, stored = before, items
+    if edited is not None:
+        copies = [item.copy() for item in edited]
+        align_album_fields(Action.RETAG, copies)
+        after, stored = _album_tags(_album(copies), copies[0]), edited
+    files = [
+        _file_change(relative, item, new, track_length=None)
+        for item, new in zip(items, stored, strict=True)
+    ]
     return MatchDetail(
-        album_tags=_album_changes(tags, tags),
+        album_tags=_album_changes(before, after),
         files=files,
         tracks_without_file=[],
         files_without_track=[],
@@ -101,7 +112,9 @@ def _candidate_detail(match: AlbumMatch, items: Sequence[Item], relative: Relati
         copy.update(data)
         applied[item] = copy
     # Beets aligns the album's tags across every file of the task, matched or not.
-    _align(Action.APPLY, [applied[item] if item in applied else item.copy() for item in items])
+    align_album_fields(
+        Action.APPLY, [applied[item] if item in applied else item.copy() for item in items]
+    )
     # A release whose tracks no file matches would fail Beets' add, but its
     # question is still shown: its album is then built from the files.
     imported = list(applied.values()) or [item.copy() for item in items]
@@ -128,15 +141,15 @@ def _candidate_detail(match: AlbumMatch, items: Sequence[Item], relative: Relati
 
 def _own_album_tags(items: Sequence[Item]) -> _AlbumTags:
     copies = [item.copy() for item in items]
-    _align(Action.ASIS, copies)
+    align_album_fields(Action.ASIS, copies)
     return _album_tags(_album(copies), copies[0])
 
 
-def _align(action: Action, copies: list[Item]) -> None:
+def align_album_fields(action: Action, items: list[Item]) -> None:
     """Beets' ``ImportTask.align_album_level_fields`` for ``action``, on
-    ``copies``: a task that is never run holds them.
+    ``items``: a task that is never run holds them.
     """
-    task = ImportTask(None, None, copies)
+    task = ImportTask(None, None, items)
     task.choice_flag = action
     task.align_album_level_fields()
 
@@ -179,6 +192,7 @@ def _file_change(
         disc=_number_change(old.disc, new.disc),
         track=_number_change(old.track, new.track),
         title=_text_change(old.title, new.title),
+        artist=_text_change(old.artist, new.artist),
         length=old.length or 0.0,
         track_length=track_length,
     )
