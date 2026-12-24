@@ -83,7 +83,8 @@ that waits. One import runs at a time; a waiting import counts as running.
   there is no last import, unless the restart interrupted one.
 - **Reads while importing.** The library keeps SQLite's default rollback
   journal. A writer blocks readers only while it commits; then a reader
-  waits, for up to SQLite's 5 s timeout. The import's writes are short
+  waits, for up to the lock timeout (Beets' `timeout` setting, 5 s by
+  default). The import's writes are short
   transactions (adding an album, storing a track's new path), so
   `GET /api/tracks` keeps working, and shows the new tracks once the import
   has finished. `test_api_import.py` reads throughout an import, and while
@@ -254,7 +255,7 @@ answer. Messages never include a host path.
   cannot be interrupted: Beets runs lookups on `concurrent.futures` threads,
   which Python joins at exit, so shutting down during one can take MusicBrainz'
   30 s of retries, longer than Compose's grace period.
-- A read waits for an import's commit for at most 5 s, then fails with
+- A read waits for an import's commit for at most the lock timeout, then fails with
   `library_unreadable`. Commits that long are not expected at this size.
 - The record survives a stopped process, not a power cut: the folder is not
   synced after the rename.

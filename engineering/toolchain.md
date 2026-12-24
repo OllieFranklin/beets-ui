@@ -109,10 +109,11 @@ and a plain `pytest` both run in parallel. Each worker is its own process, with 
 configuration. Tests write only to their own temporary folders. A test that
 fails only in parallel is an isolation bug: fix it, never serialise it.
 
-Tests wait 0.1 s, not the app's 5 s, for another connection's lock on a
-library: `conftest.py` sets Beets' `timeout`, which beets-ui's own
-connections also use (`lock_timeout` in `library/config.py`). A test that
-holds a lock the app must outwait uses the `long_lock_waits` fixture.
+Tests keep the app's lock timeout: Beets' `timeout` setting, which
+beets-ui's own connections also use (`lock_timeout` in `library/config.py`).
+A test that holds a lock to make the app fail uses the `short_lock_waits`
+fixture, and waits only a fraction of a second (`SHORT` in
+`tests/lock_timeout.py`).
 
 ## CI
 
@@ -134,8 +135,7 @@ Actions cache (`type=gha`) instead:
   `just verify` builds. CI selects it with `COMPOSE_FILE`, set on the
   `Verify` step only. The recipes are unchanged, and locally, where
   BuildKit's own cache persists, the file is never used.
-- There is one cache scope per build target (`prod`, `backend-dev`, `e2e`),
-  because a build that writes a scope replaces what it held. One service
+- There is one cache scope per build target, because a build that writes a scope replaces what it held. One service
   per target writes its scope; the others only read it. `mode=max` keeps
   every stage, not only the last, so a change to one lockfile rebuilds only
   the stages after the layer that copies it.

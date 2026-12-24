@@ -68,7 +68,8 @@ Trust rules:
   The adapter returns it as `None`.
 
 - **No Beets or SQLite exception escapes.** Any other database error (a lock
-  held past SQLite's 5 s timeout, a corrupt file, a journal left by a crashed
+  held past the lock timeout (Beets' `timeout` setting, 5 s by default), a
+  corrupt file, a journal left by a crashed
   writer) becomes `LibraryUnreadableError`.
 
 ## Configuration
