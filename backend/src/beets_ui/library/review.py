@@ -1,7 +1,7 @@
 """The review of an album an import has just saved: every tag Beets manages,
 read from the inbox original and from the library copy.
 
-See engineering/importing.md#the-review.
+See engineering/import-review.md.
 """
 
 import logging

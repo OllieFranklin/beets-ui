@@ -38,7 +38,7 @@ test("an import by an app run with PUID and PGID writes files owned by that user
   request,
 }) => {
   // The lookup fails at once (the MusicBrainz stub, compose.yaml), then the
-  // album waits; it is answered with its own tags.
+  // album waits; it is answered with its own tags, and kept in its review.
   const started = await request.post("/api/import", { data: { folder: INBOX_ALBUM } });
   expect(started.status()).toBe(202);
   await expect
@@ -54,6 +54,15 @@ test("an import by an app run with PUID and PGID writes files owned by that user
     data: { action: "as_is", album: 1, revision: 1 },
   });
   expect(answered.status()).toBe(202);
+  // Added to the library, it waits in its review, and is kept.
+  await expect
+    .poll(async () => {
+      const status: unknown = await (await request.get("/api/import")).json();
+      return status;
+    })
+    .toMatchObject({ status: "reviewing", review: { album: 1 } });
+  const kept = await request.post("/api/import/answer", { data: { action: "keep", album: 1 } });
+  expect(kept.status()).toBe(202);
   await expect
     .poll(async () => {
       const status: unknown = await (await request.get("/api/import")).json();

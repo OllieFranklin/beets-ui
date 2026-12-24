@@ -241,7 +241,7 @@ This is where you make the tags perfect, with the plugins' results in front
 of you.
 
 Once an album is saved, the import waits in its review
-([importing.md](../../engineering/importing.md#the-review)). The import page
+([import-review.md](../../engineering/import-review.md)). The import page
 says it is in the library and where, shows any duplicate it replaced or was
 kept beside, and the tags Beets manages, the album's and then each track's,
 before (the inbox original) and now (the library copy), read from both
@@ -403,7 +403,7 @@ valid.
 2. **Answered (#76):** the review waits at the end of saving, on the
    import's one thread, so the next album is not looked up or asked about
    until it is answered
-   ([importing.md](../../engineering/importing.md#the-review)). If lookups
+   ([import-review.md](../../engineering/import-review.md)). If lookups
    later run ahead (question 1), only the question is held.
 3. **Answered (#52):** duplicates are found for each option while the album
    waits, and decided before Add to library
@@ -425,7 +425,7 @@ valid.
    `beet import` produces today.
 10. **Answered (#76):** stopping, or a restart, during the review keeps the
     album, as killing `beet import` would leave it
-    ([importing.md](../../engineering/importing.md#the-review)).
+    ([import-review.md](../../engineering/import-review.md)).
 11. **Answered for replace (#76):** removing an album that replaced another
     warns that the old one is gone
     ([import-duplicates.md](../../engineering/import-duplicates.md)). Still
