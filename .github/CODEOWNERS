@@ -19,7 +19,6 @@
 /mise.toml                @OllieFranklin
 /Dockerfile               @OllieFranklin
 /compose.yaml             @OllieFranklin
-/compose.ci.yaml          @OllieFranklin
 /.dockerignore            @OllieFranklin
 
 /eslint.config.ts         @OllieFranklin

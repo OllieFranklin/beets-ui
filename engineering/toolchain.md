@@ -125,41 +125,53 @@ Because CI is exactly `just verify`, a green local `verify` predicts a green
 CI run, apart from the network-dependent audit
 ([dependency-policy.md](dependency-policy.md#limitations)).
 
-### CI layer cache
+### No Docker layer cache in CI
 
-The runner's Docker starts empty, so without a cache every run would build
-every image stage from scratch. BuildKit keeps its layers in the GitHub
-Actions cache (`type=gha`) instead:
+The runner's Docker starts empty, so every CI run builds every image stage
+from scratch. A layer cache in the GitHub Actions cache was tried and
+measured, and made CI slower, so CI has none. Measure again before adding
+one.
 
-- `compose.ci.yaml` adds `cache_from` and `cache_to` to each service
-  `just verify` builds. CI selects it with `COMPOSE_FILE`, set on the
-  `Verify` step only. The recipes are unchanged, and locally, where
-  BuildKit's own cache persists, the file is never used.
-- There is one cache scope per build target, because a build that writes a scope replaces what it held. One service
-  per target writes its scope; the others only read it. `mode=max` keeps
-  every stage, not only the last, so a change to one lockfile rebuilds only
-  the stages after the layer that copies it.
-- The gha backend needs a `docker-container` builder, which
-  `docker/setup-buildx-action` creates and makes the default, and the cache
-  service's URL and token (`ACTIONS_RESULTS_URL`, `ACTIONS_RUNTIME_TOKEN`),
-  which GitHub gives only to actions. An `actions/github-script` step
-  exports those two to later steps, after `just setup`.
-- BuildKit keys each layer on its inputs' content, so a stale layer is never
-  reused: a change to a lockfile or to source misses the cache from the
-  layer that copies it.
+What was tried: BuildKit's `type=gha` cache backend, turned on from the
+workflow alone, so CI still ran exactly `just setup` and `just verify`.
 
-Limitations:
+- A CI-only Compose override, selected with `COMPOSE_FILE`, added
+  `cache_from` and `cache_to` to each service that `just verify` builds. Each
+  entry must be a quoted string. Unquoted, YAML reads `[type=gha,scope=x]`
+  as a list of three strings, and Compose ignores cache entries it doesn't
+  recognise, without an error.
+- Each build target had its own scope, because a build that writes a scope
+  replaces what the scope held, and only one service per target wrote it.
+  `mode=max` kept every stage, and `ignore-error=true` kept a failed export
+  (a rate limit, a full quota) from failing the build.
+- The backend needs a builder with the `docker-container` driver
+  (`docker/setup-buildx-action`), and the cache service's URL and token
+  (`ACTIONS_RESULTS_URL`, `ACTIONS_RUNTIME_TOKEN`). GitHub gives those only
+  to actions, so an `actions/github-script` step exported them, after
+  `just setup`. Every later step, including the tests, could then read the
+  token.
 
-- A run whose layers changed builds them again, and GitHub evicts cache
-  entries unused for 7 days and caps a repository at 10 GB. Some runs are
-  still slow.
-- A pull request's run reads the default branch's cache but writes a cache
-  only its own branch reads. A PR's first run is warm only for layers `main`
-  already has.
-- Every step after the export can read the cache token, including the tests
-  and their dependencies. With it, code that runs on `main` could write a
-  bad layer to the cache. That needs code merged to `main`, which can
-  already change the build. `just setup` runs before the export.
+What was tested:
+
+- Locally, with a `docker-container` builder and a `type=local` cache in
+  place of `gha`: a fresh builder that read the cache reused every layer. A
+  change to source or to a lockfile rebuilt only the stages from the layer
+  that copies it. Compose built through the selected builder and loaded the
+  images.
+- In CI, in December 2026: the Verify step took 86 s with no cache, about
+  115 s with a warm cache, and over 300 s with a cold one.
+
+Why it was slower: with the `docker-container` driver, BuildKit downloads
+each cached layer from the Actions cache, then sends each service's image to
+Docker as a tarball to load, the large Playwright image among them. The
+default `docker` driver builds straight into Docker's image store, and an
+uncached build on the runner is quick. Exporting the cache was cheap once it
+was warm.
+
+It might pay off once uncached builds are much slower than they are now. The
+`gha` backend also works with the default `docker` driver when Docker's
+containerd image store is on, which would avoid the tarball loads; that was
+not tried.
 
 Branch protection and required checks cannot be set from repository files.
 They are listed in
