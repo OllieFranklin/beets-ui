@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 // The lint rules that keep pages to the kit and the kit to the tokens
 // (engineering/kit-rules.md), run on sample source text through ESLint's API.
@@ -40,6 +40,13 @@ async function ruleIds(file: string, source: string): Promise<(string | null)[]>
 function component(template: string, script = ""): string {
   return `<script setup lang="ts">\n${script}\n</script>\n\n<template>\n  ${template}\n</template>\n`;
 }
+
+// The first lint loads ESLint's config, its plugins and the Tailwind design
+// system, which takes seconds, longer on a busy machine. Doing it once here,
+// with its own limit, keeps each test's 5 s limit for its own lint.
+beforeAll(async () => {
+  await ruleIds(kitFile, component("<div />"));
+}, 60_000);
 
 describe("in the kit", () => {
   it.each([

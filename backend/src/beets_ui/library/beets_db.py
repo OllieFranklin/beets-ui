@@ -91,6 +91,9 @@ class ScopedBeetsLibrary(Library):
                 database_uri(Path(self.path), self._mode),
                 uri=True,
                 check_same_thread=False,
+                # Beets' own connections wait this long for a lock (its
+                # ``timeout`` setting, see ``config.lock_timeout``).
+                timeout=self.timeout,
             )
         self._opened.append(conn)
         self.add_functions(conn)

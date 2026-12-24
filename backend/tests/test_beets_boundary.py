@@ -2,7 +2,8 @@
 
 Beets' Python API is not a stable interface, so all of its use is confined
 to one package (and the test helpers that build libraries and audio files
-with it, load the fake metadata source, and are that source). Its tagging
+with it, load the fake metadata source, are that source, and shorten the
+lock timeout). Its tagging
 library, mutagen, counts as part of Beets. See engineering/beets.md.
 """
 
@@ -18,6 +19,7 @@ ALLOWED = (
     BACKEND / "tests" / "library_builder.py",
     BACKEND / "tests" / "inbox_builder.py",
     BACKEND / "tests" / "fake_source.py",
+    BACKEND / "tests" / "lock_timeout.py",
     BACKEND / "tests" / "beets_plugins",
 )
 

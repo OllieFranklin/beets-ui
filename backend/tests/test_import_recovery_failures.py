@@ -51,6 +51,7 @@ def _fail_after_the_first_copy(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(saving.SavingRecorder, "copied", fail)
 
 
+@pytest.mark.usefixtures("short_lock_waits")
 def test_a_failed_cleanup_keeps_the_record_and_refuses_imports_until_a_restart_succeeds(
     areas: Areas, monkeypatch: pytest.MonkeyPatch
 ) -> None:

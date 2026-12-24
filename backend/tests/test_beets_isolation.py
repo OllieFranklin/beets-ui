@@ -119,6 +119,22 @@ def test_a_missing_beetsdir_is_not_created(tmp_path: Path, database: Path) -> No
     assert not beetsdir.exists()
 
 
+# Tests that hold a lock shorten the lock timeout (tests/lock_timeout.py), in
+# test process: the app keeps Beets' default.
+LOCK_TIMEOUT = """
+import beets_ui.library
+from beets_ui.library.config import lock_timeout
+print(lock_timeout())
+"""
+
+
+def test_the_app_waits_beets_default_5_s_for_a_lock(tmp_path: Path) -> None:
+    result = _run(LOCK_TIMEOUT, env=_environment(tmp_path, beetsdir=None))
+
+    assert result.returncode == 0, result.stderr
+    assert float(result.stdout) == 5.0
+
+
 # Importing, with beets-ui's committed config or another file in its place.
 
 # Looks albums up in the fake source, never on MusicBrainz, and answers each

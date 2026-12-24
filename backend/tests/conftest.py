@@ -1,5 +1,5 @@
-"""Beets' metadata source in tests, the network guard, and the import tests'
-data areas.
+"""Beets' metadata source in tests, the network guard, the import tests'
+data areas, and a short lock timeout for the tests that hold a lock.
 
 Tests never look anything up on MusicBrainz. Before any test runs, this file
 names the fake metadata source in place of ``musicbrainz``
@@ -20,6 +20,7 @@ import pytest
 from beets_ui.library.config import configure
 from tests.fake_source import use_fake_source
 from tests.importing import Areas, make_areas
+from tests.lock_timeout import SHORT, waiting_for_locks
 
 # beets-ui's own configuration, as the app has it (importing the adapter
 # already applied it), then the fake source in place of musicbrainz.
@@ -31,6 +32,16 @@ use_fake_source()
 def areas(tmp_path: Path) -> Areas:
     """A library with one track, an empty music area, and the demo inbox."""
     return make_areas(tmp_path)
+
+
+@pytest.fixture
+def short_lock_waits() -> Iterator[None]:
+    """Connections the test opens wait only :data:`tests.lock_timeout.SHORT`
+    for another connection's lock, not the app's 5 s, for a test that holds a
+    lock to make the app fail.
+    """
+    with waiting_for_locks(SHORT):
+        yield
 
 
 class NetworkBlockedError(OSError):
