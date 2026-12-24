@@ -54,11 +54,14 @@ watch(
 );
 
 // What to do with the chosen option's duplicates. Each option has its own,
-// so choosing another starts again with nothing chosen.
+// so choosing another starts again with nothing chosen. A confirmation still
+// open closes too: confirming it would send an answer about an album or an
+// option it never asked about, such as when another tab answered first.
 const duplicateChoice = ref<DuplicateChoice | undefined>();
 const confirmingReplace = ref(false);
 watch([() => question.album, chosen], () => {
   duplicateChoice.value = undefined;
+  confirmingReplace.value = false;
 });
 
 function title(candidate: Candidate): string {

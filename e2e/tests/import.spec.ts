@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { whileImporting } from "./shared-imports";
 
@@ -109,6 +109,28 @@ function albumTwiceFor(project: string): { folder: string; name: string; tracks:
   return album;
 }
 
+// How long each look waits for the tracks before scrolling on.
+const LOOK_TIMEOUT = 500;
+
+/**
+ * Expects the library page to list `count` tracks titled `title`. Its table is
+ * virtual, drawing only the rows near the screen, and lists tracks in the
+ * order they were added, after those of other tests, so this scrolls down
+ * half a screen at a time until the tracks are drawn. Tracks added together
+ * are next to each other, well within the rows drawn around the screen.
+ */
+async function expectInLibrary(page: Page, title: string, count: number): Promise<void> {
+  const cells = page
+    .getByRole("table", { name: "Tracks" })
+    .getByRole("cell", { name: title, exact: true });
+  await expect(async () => {
+    await page.evaluate(() => {
+      window.scrollBy(0, window.innerHeight / 2);
+    });
+    await expect(cells).toHaveCount(count, { timeout: LOOK_TIMEOUT });
+  }).toPass();
+}
+
 test("an album imported again shows the one already in the library, and Keep both adds it beside it", async ({
   page,
 }, testInfo) => {
@@ -156,9 +178,9 @@ test("an album imported again shows the one already in the library, and Keep bot
     .getByRole("navigation", { name: "Pages" })
     .getByRole("link", { name: "Library" })
     .click();
-  const table = page.getByRole("table", { name: "Tracks" });
-  for (const title of tracks) {
-    await expect(table.getByRole("cell", { name: title, exact: true })).toHaveCount(2);
-  }
   await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+  for (const title of tracks) {
+    await expectInLibrary(page, title, 2);
+  }
+  await expect(page.getByRole("table", { name: "Tracks" })).toBeVisible();
 });

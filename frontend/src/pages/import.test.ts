@@ -11,6 +11,7 @@ import type {
   InterruptedAlbum,
   MatchDetail,
 } from "../queries/imports";
+import { createQueryClient } from "../queries/client";
 import { RUNNING_POLL_INTERVAL } from "../queries/imports";
 import {
   failToConnect,
@@ -220,8 +221,12 @@ function serve(
   return { sent, fetches: () => fetches };
 }
 
-async function mountPage(): Promise<VueWrapper> {
-  const wrapper = mountWithQueries(ImportPage, { router: await routerAt("/import") });
+/** Mounts the page, with `queryClient` for a test that loads the status again itself. */
+async function mountPage(queryClient = createQueryClient()): Promise<VueWrapper> {
+  const wrapper = mountWithQueries(ImportPage, {
+    queryClient,
+    router: await routerAt("/import"),
+  });
   await flushPromises();
   return wrapper;
 }
@@ -832,6 +837,25 @@ describe("an album already in the library", () => {
 
     expect(dialog()).toBeNull();
     expect(sent).toEqual([{ action: "as_is", album: 3, duplicate_action: "replace" }]);
+  });
+
+  it("closes the confirmation, sending nothing, when the next album waits before it is answered", async () => {
+    // Another tab answers while this one is confirming: the status, loaded
+    // again, shows the next album, which has no duplicates.
+    const { sent } = serve([json(withDuplicates()), json(waiting({ album: 4, folders: [WHITE] }))]);
+    const queryClient = createQueryClient();
+    const wrapper = await mountPage(queryClient);
+    await decide(wrapper, "Replace it");
+    await button(wrapper, "Add to library").trigger("click");
+    await flushPromises();
+    expect(dialog()).not.toBeNull();
+
+    await queryClient.refetchQueries();
+    await flushPromises();
+
+    expect(wrapper.get("h2").text()).toBe(WHITE);
+    expect(dialog()).toBeNull();
+    expect(sent).toEqual([]);
   });
 
   it("is named in the result of an album that replaced it or was kept beside it", async () => {

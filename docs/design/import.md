@@ -166,7 +166,7 @@ chosen option; Skip and Stop sit apart from it. A failed lookup is
 explained. When the chosen option would duplicate an album already in the
 library, it is shown next to the album being imported, and Add to library
 waits until you choose to replace it, after confirming, or keep both
-([importing.md](../../engineering/import-duplicates.md)). Still to come:
+([import-duplicates.md](../../engineering/import-duplicates.md)). Still to come:
 
 - **You see:**
   - For each candidate, where it came from when that isn't a plain
@@ -234,7 +234,7 @@ waits until you choose to replace it, after confirming, or keep both
   copying only change the album's rows, which the cleanup removes, and those
   on the copies change only files the cleanup deletes. An album being
   replaced is in the record, and the cleanup's report says it is gone
-  ([importing.md](../../engineering/import-duplicates.md)); a merge, if
+  ([import-duplicates.md](../../engineering/import-duplicates.md)); a merge, if
   offered, would need the same. Question 11 decides whether beets-ui should
   do better.
 
@@ -417,7 +417,7 @@ valid.
    question is held.
 3. **Answered (#52):** duplicates are found for each option while the album
    waits, and decided before Add to library
-   ([importing.md](../../engineering/import-duplicates.md)).
+   ([import-duplicates.md](../../engineering/import-duplicates.md)).
 4. Dropping albums you didn't choose that sit under a folder handed to Beets.
    Beets' `import_task_created` event lets a plugin replace a task, so
    probably with nothing; check that this works and that nothing else sees
