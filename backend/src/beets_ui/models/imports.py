@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from beets_ui.models.base import StrictModel
+lazy from beets_ui.models.match_detail import MatchDetail, Penalty
 
 type LeftOutReason = Literal[
     "not_audio",
@@ -120,6 +121,12 @@ class Candidate(StrictModel):
         ),
     )
     data_source: str | None = Field(description="The metadata source, such as MusicBrainz.")
+    label: str | None
+    country: str | None = Field(description="Where it was released, such as GB or XW.")
+    media: str | None = Field(description="Such as CD or Digital Media.")
+    catalog_number: str | None
+    penalties: list[Penalty] = Field(description="Largest first. Empty for a perfect match.")
+    detail: MatchDetail
 
 
 class AlbumQuestion(StrictModel):
@@ -137,6 +144,9 @@ class AlbumQuestion(StrictModel):
         description="Files in its folders that will not be imported, whatever the answer."
     )
     candidates: list[Candidate] = Field(description="Best first. An answer names one by index.")
+    own_tags: MatchDetail = Field(
+        description="What adding the album with its files' own tags would store: nothing changed."
+    )
     lookup_error: str | None = Field(
         description=(
             "Why looking the album up failed, such as ConnectionError, or null. "

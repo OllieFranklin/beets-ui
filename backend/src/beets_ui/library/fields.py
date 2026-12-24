@@ -70,6 +70,42 @@ class AlbumInfo(_Fields):
     year: int | None
     tracks: list[object]
     data_source: str | None
+    label: str | None
+    country: str | None
+    media: str | None
+    catalognum: str | None
+
+
+class AlbumTagValues(_Fields):
+    """The tags of a Beets ``Album`` that a question compares, as Beets
+    stores them: an empty string, or 0, when there is none.
+    """
+
+    albumartist: str
+    album: str
+    year: int
+    label: str
+    country: str
+    albumdisambig: str
+    catalognum: str
+
+
+class ItemMedia(_Fields):
+    """A Beets ``Item``'s media, such as ``CD``: a track's tag, not an album's."""
+
+    media: str
+
+
+class TrackPlace(_Fields):
+    """Where a track is and what it is called: from a Beets ``Item``, or from
+    the values Beets would store for a release's track. A value Beets would
+    not store is missing.
+    """
+
+    disc: int | None = None
+    track: int | None = None
+    title: str | None = None
+    length: Annotated[float, Field(ge=0, allow_inf_nan=False)] | None = None
 
 
 class Distance(_Fields):

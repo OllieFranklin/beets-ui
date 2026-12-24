@@ -36,17 +36,15 @@ release it is, then add it to the library, and then review every tag, fix
 anything, and keep or remove it. The flow, what happens underneath and the
 decisions are in [docs/design/import.md](docs/design/import.md).
 
-Roughly 15 stories, in this order. Each is a vertical slice, its API and its
+Roughly 14 stories, in this order. Each is a vertical slice, its API and its
 screen together, so it can be tried in the browser. Stories that bring the
 screens up to what the API already does
 ([importing.md](engineering/importing.md)) come first. The kit grows with
 them: each part planned in [docs/design/frontend.md](docs/design/frontend.md)
 comes with the first story that needs it.
 
-1. **Choosing the release (4).** The first three each add to the import page,
+1. **Choosing the release (3).** The first two each add to the import page,
    and can run alongside each other:
-   - #50: match detail: what the release sets, the file-to-track mapping and
-     the score explanation.
    - #51: search by artist and album, or by MusicBrainz link or ID, and
      rescan.
    - #52: duplicates, decided before adding: replace or keep both.

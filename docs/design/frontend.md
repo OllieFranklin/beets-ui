@@ -42,7 +42,6 @@ added by the first story that needs it, not ahead of time.
 | `Spinner`, `Progress` | loading and saving                              |
 | `Badge`               | album states (kept, skipped) and change markers |
 | `Checkbox`            | choosing several albums in the inbox            |
-| `Listbox`             | the candidate list                              |
 | `TextField`           | search and tag editing                          |
 | `ConfirmDialog`       | removing an album, stopping an import           |
 
@@ -53,13 +52,14 @@ added by the first story that needs it, not ahead of time.
   page with the first such action, and moves them below the title on a
   narrow screen.
 - **The from → to tables** of the review have more columns than a phone can
-  show, like the library's. They use the kit's `Table`, or a variant of it,
-  which decides what it does on a narrow screen. Scrolling sideways is
-  allowed only where a table says so.
+  show, like the library's. They use the kit's `Table`, short, as the
+  import page's match detail does, which decides what it does on a narrow
+  screen. Scrolling sideways is allowed only where a table says so.
 - **Touch.** Anything that can be clicked has a minimum size that a finger can
   hit, set once in the kit.
-- **The import's change markers** (changed, added, blanked, removed) reuse the
-  role colours.
+- **The import's change markers.** A `Table` cell already marks a changed
+  value. Telling added, blanked and removed apart comes with the review,
+  reusing the role colours.
 - **A dark theme** is a second set of values for the same colour tokens in
   `theme.css`. The kit page's screenshots would then be taken in both themes.
 

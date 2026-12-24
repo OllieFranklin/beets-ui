@@ -45,6 +45,10 @@
             ],
             "description": "Why looking the album up failed, such as ConnectionError, or null. Its candidates are then empty; trying again later may find some.",
             "title": "Lookup Error"
+          },
+          "own_tags": {
+            "$ref": "#/components/schemas/MatchDetail",
+            "description": "What adding the album with its files' own tags would store: nothing changed."
           }
         },
         "required": [
@@ -52,6 +56,7 @@
           "folders",
           "left_out",
           "candidates",
+          "own_tags",
           "lookup_error"
         ],
         "title": "AlbumQuestion",
@@ -81,6 +86,62 @@
             "$ref": "#/components/schemas/NotImportedAlbum"
           }
         ]
+      },
+      "AlbumTag": {
+        "enum": [
+          "albumartist",
+          "album",
+          "year",
+          "label",
+          "country",
+          "media",
+          "albumdisambig",
+          "catalognum"
+        ],
+        "type": "string"
+      },
+      "AlbumTagChange": {
+        "additionalProperties": false,
+        "description": "One of the album's tags. A number, such as the year, is given as text.",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "changed": {
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "tag": {
+            "$ref": "#/components/schemas/AlbumTag"
+          }
+        },
+        "required": [
+          "before",
+          "after",
+          "changed",
+          "tag"
+        ],
+        "title": "AlbumTagChange",
+        "type": "object"
       },
       "AnswerRefused": {
         "description": "An answer was refused. The import is unchanged: whatever waited still waits.",
@@ -181,6 +242,29 @@
             ],
             "title": "Artist"
           },
+          "catalog_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Number"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where it was released, such as GB or XW.",
+            "title": "Country"
+          },
           "data_source": {
             "anyOf": [
               {
@@ -193,12 +277,46 @@
             "description": "The metadata source, such as MusicBrainz.",
             "title": "Data Source"
           },
+          "detail": {
+            "$ref": "#/components/schemas/MatchDetail"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
           "match": {
             "description": "How well the album's files match the release, as a percentage, rounded to one decimal place, as beet shows it.",
             "maximum": 100.0,
             "minimum": 0.0,
             "title": "Match",
             "type": "number"
+          },
+          "media": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Such as CD or Digital Media.",
+            "title": "Media"
+          },
+          "penalties": {
+            "description": "Largest first. Empty for a perfect match.",
+            "items": {
+              "$ref": "#/components/schemas/Penalty"
+            },
+            "title": "Penalties",
+            "type": "array"
           },
           "track_count": {
             "description": "The release's tracks, whether or not a file matches.",
@@ -223,7 +341,13 @@
           "year",
           "track_count",
           "match",
-          "data_source"
+          "data_source",
+          "label",
+          "country",
+          "media",
+          "catalog_number",
+          "penalties",
+          "detail"
         ],
         "title": "Candidate",
         "type": "object"
@@ -233,6 +357,53 @@
         "description": "Create a library: no options.",
         "properties": {},
         "title": "CreateLibraryRequest",
+        "type": "object"
+      },
+      "FileChange": {
+        "additionalProperties": false,
+        "description": "A file of the album, and the track it becomes.",
+        "properties": {
+          "disc": {
+            "$ref": "#/components/schemas/NumberChange"
+          },
+          "length": {
+            "description": "The file's length, in seconds.",
+            "title": "Length",
+            "type": "number"
+          },
+          "path": {
+            "description": "Relative to the inbox, with forward slashes.",
+            "title": "Path",
+            "type": "string"
+          },
+          "title": {
+            "$ref": "#/components/schemas/TextChange"
+          },
+          "track": {
+            "$ref": "#/components/schemas/NumberChange"
+          },
+          "track_length": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The release's track's length, in seconds, if the release gives one.",
+            "title": "Track Length"
+          }
+        },
+        "required": [
+          "path",
+          "disc",
+          "track",
+          "title",
+          "length",
+          "track_length"
+        ],
+        "title": "FileChange",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -1138,6 +1309,51 @@
         "title": "LibraryUnavailable",
         "type": "object"
       },
+      "MatchDetail": {
+        "additionalProperties": false,
+        "description": "What adding the album with this option would store. Nothing is written\nto work it out.",
+        "properties": {
+          "album_tags": {
+            "items": {
+              "$ref": "#/components/schemas/AlbumTagChange"
+            },
+            "title": "Album Tags",
+            "type": "array"
+          },
+          "files": {
+            "description": "The files that are imported, in the order of the tracks they become.",
+            "items": {
+              "$ref": "#/components/schemas/FileChange"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "files_without_track": {
+            "description": "Files the release has no track for, relative to the inbox, with forward slashes. They are not imported. Always empty for own tags.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Files Without Track",
+            "type": "array"
+          },
+          "tracks_without_file": {
+            "description": "The release's tracks that no file matches. Always empty for own tags.",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseTrack"
+            },
+            "title": "Tracks Without File",
+            "type": "array"
+          }
+        },
+        "required": [
+          "album_tags",
+          "files",
+          "tracks_without_file",
+          "files_without_track"
+        ],
+        "title": "MatchDetail",
+        "type": "object"
+      },
       "NotImportedAlbum": {
         "additionalProperties": false,
         "description": "An album not imported because the import was stopped before it was\nadded: the one waiting at the time, and every album after it.",
@@ -1170,6 +1386,128 @@
           "left_out"
         ],
         "title": "NotImportedAlbum",
+        "type": "object"
+      },
+      "NumberChange": {
+        "additionalProperties": false,
+        "description": "A number before (from the files) and after (as the option would store it).",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "changed": {
+            "title": "Changed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "before",
+          "after",
+          "changed"
+        ],
+        "title": "NumberChange",
+        "type": "object"
+      },
+      "Penalty": {
+        "additionalProperties": false,
+        "description": "Part of why a candidate's match is below 100%.",
+        "properties": {
+          "name": {
+            "description": "Beets' name for it, such as album, tracks or missing_tracks. A plugin can add names of its own.",
+            "title": "Name",
+            "type": "string"
+          },
+          "value": {
+            "description": "Percentage points it takes off the match, rounded to one decimal place.",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "Penalty",
+        "type": "object"
+      },
+      "ReleaseTrack": {
+        "additionalProperties": false,
+        "description": "A track of the release that no file matches.",
+        "properties": {
+          "disc": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disc"
+          },
+          "length": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "In seconds, if the release gives one.",
+            "title": "Length"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "track": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track"
+          }
+        },
+        "required": [
+          "disc",
+          "track",
+          "title",
+          "length"
+        ],
+        "title": "ReleaseTrack",
         "type": "object"
       },
       "SkipAnswer": {
@@ -1280,6 +1618,45 @@
           "album"
         ],
         "title": "StopAnswer",
+        "type": "object"
+      },
+      "TextChange": {
+        "additionalProperties": false,
+        "description": "A value before (from the files) and after (as the option would store it).",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "changed": {
+            "title": "Changed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "before",
+          "after",
+          "changed"
+        ],
+        "title": "TextChange",
         "type": "object"
       },
       "Track": {

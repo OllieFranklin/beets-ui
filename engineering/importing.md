@@ -96,8 +96,10 @@ Where `beet` asks in the terminal, Beets calls `choose_match`, on the
 import's one thread, after the album is looked up and before it is added.
 `_Session.choose_match` converts the candidates into strict models
 (`Candidate`: artist, album, year, track count, the match as
-`(1 − distance) × 100` rounded as `beet` shows it, and the data source; no
-Beets object or `Any`), publishes the question, and blocks on a
+`(1 − distance) × 100` rounded as `beet` shows it, the data source, label,
+country, media and catalogue number, its penalties and its
+[detail](match-detail.md); no Beets object or `Any`), works out the detail of
+the files' own tags (`own_tags`), publishes the question, and blocks on a
 `threading.Event` until an answer arrives. The album before it has finished
 saving by then, and the album after it is not looked up yet.
 
@@ -129,8 +131,10 @@ No test reaches MusicBrainz.
 
 - **The fake metadata source.** `backend/tests/beets_plugins/fakesource.py`
   is a `MetadataSourcePlugin` offering the releases in `tests.seed.RELEASES`
-  by the searched artist: for the Pastel Blues files a close match, a release
-  with a track that has no file, and a poor match. It fails for one artist.
+  by the searched artist: for the Pastel Blues files a close match (whose
+  title spells an apostrophe differently from the file's), a release with a
+  track that has no file, and a poor match, and for an album a test builds,
+  a release with fewer tracks than its files. It fails for one artist.
   `tests/conftest.py` names it in place of `musicbrainz`, with its folder in
   `pluginpath`, before any import loads plugins (`tests/fake_source.py`).
   `pluginpath` is otherwise forced empty and the production image holds

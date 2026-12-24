@@ -22,12 +22,11 @@ from beets.util import pipeline
 lazy from beets.importer.stages import StageCoro, StageMessage
 
 from beets_ui.library.album_task import AlbumTask, ImportTarget
-from beets_ui.library.fields import AlbumInfo, Distance
 from beets_ui.library.inbox import read_tasks
+from beets_ui.library.match_detail import own_tags_detail, release_candidate
 from beets_ui.library.reasons import exception_reason
 from beets_ui.library.recovery import clean_up_interrupted
 from beets_ui.models.import_requests import ApplyAnswer, AsIsAnswer, SkipAnswer, StopAnswer
-from beets_ui.models.imports import Candidate
 lazy from beets_ui.library.import_run import ImportRun
 
 logger = logging.getLogger(__name__)
@@ -56,19 +55,6 @@ def run_import(target: ImportTarget, source: Path, run: ImportRun) -> None:
         run.end(None)
     finally:
         target.beets_library.close()
-
-
-def _candidate(match: AlbumMatch) -> Candidate:
-    info = AlbumInfo.model_validate(match.info)
-    distance = Distance.model_validate(match.distance).distance
-    return Candidate(
-        artist=info.artist,
-        album=info.album,
-        year=info.year,
-        track_count=len(info.tracks),
-        match=round((1 - distance) * 100, 1),
-        data_source=info.data_source,
-    )
 
 
 class _Session(ImportSession):
@@ -114,10 +100,12 @@ class _Session(ImportSession):
             msg = f"beets-ui imports only its own album tasks, not {type(task).__name__}"
             raise TypeError(msg)
         matches = [match for match in task.candidates or () if isinstance(match, AlbumMatch)]
+        relative = self.import_run.relative
         answer = self.import_run.ask(
             task.folders(),
             task.left_out(),
-            [_candidate(match) for match in matches],
+            [release_candidate(match, task.items, relative) for match in matches],
+            own_tags_detail(task.items, relative),
             task.lookup_error,
         )
         match answer:

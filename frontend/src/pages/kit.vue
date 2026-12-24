@@ -14,7 +14,7 @@ import Page from "../components/ui/Page.vue";
 import SiteHeader from "../components/ui/SiteHeader.vue";
 import Stack from "../components/ui/Stack.vue";
 import Table from "../components/ui/Table.vue";
-import type { Column } from "../components/ui/table";
+import type { Change, Column } from "../components/ui/table";
 import Text from "../components/ui/Text.vue";
 import TokenSample from "../components/ui/TokenSample.vue";
 import Tree from "../components/ui/Tree.vue";
@@ -30,6 +30,13 @@ const sampleColumns: Column<SampleRow>[] = [
   { label: "Name", value: (row) => row.name },
   { label: "Note", value: (row) => row.note },
   { label: "Count", value: (row) => row.count, numeric: true },
+];
+
+type SampleChange = { id: number; name: string; value: string | null | Change };
+
+const changeColumns: Column<SampleChange>[] = [
+  { label: "Name", value: (row) => row.name },
+  { label: "Value", value: (row) => row.value },
 ];
 
 type SampleFolder = { name: string; choosable: boolean; folders: SampleFolder[] };
@@ -64,6 +71,13 @@ const sampleRows: SampleRow[] = [
     note: "More text",
     count: "1:02:05",
   },
+];
+
+const sampleChanges: SampleChange[] = [
+  { id: 1, name: "A value kept", value: "Kept" },
+  { id: 2, name: "A value changed", value: { before: "Before", after: "After" } },
+  { id: 3, name: "A value added", value: { before: null, after: "Added" } },
+  { id: 4, name: "A value removed", value: { before: "Removed", after: null } },
 ];
 </script>
 
@@ -224,6 +238,17 @@ const sampleRows: SampleRow[] = [
           label="Sample table"
           :columns="sampleColumns"
           :rows="sampleRows"
+          :row-key="(row) => row.id"
+        />
+        <Text tone="muted">
+          A short table draws every row in the page's flow, so several fit on a page. A change shows
+          both values, the new one bold, and is marked.
+        </Text>
+        <Table
+          short
+          label="Sample short table"
+          :columns="changeColumns"
+          :rows="sampleChanges"
           :row-key="(row) => row.id"
         />
       </Stack>
