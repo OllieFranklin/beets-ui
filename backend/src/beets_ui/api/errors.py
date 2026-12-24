@@ -64,6 +64,8 @@ def status_of(code: ErrorCode) -> int:
             | "cleanup_pending"
             | "not_waiting"
             | "album_not_current"
+            | "duplicate_action_required"
+            | "duplicate_action_not_needed"
             | "library_exists"
             | "music_dir_not_empty"
         ):

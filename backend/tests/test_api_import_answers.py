@@ -18,7 +18,6 @@ from beets_ui.models.imports import (
     ImportWaiting,
     LeftOutFile,
     NotImportedAlbum,
-    SkippedAlbum,
     SkippedByAnswer,
 )
 from tests.importing import (
@@ -104,6 +103,7 @@ def test_an_import_waits_on_each_album_with_its_candidates_best_first(areas: Are
                 tags="candidate",
                 album_id=1,
                 track_count=2,
+                duplicates=None,
                 left_out=[LeftOutFile(path=f"{two}/{PASTEL_BLUES}/cover.jpg", reason="not_audio")],
             )
         ]
@@ -126,6 +126,7 @@ def test_applying_a_candidate_stores_its_tags_in_the_library_and_the_files(
                 tags="candidate",
                 album_id=1,
                 track_count=2,
+                duplicates=None,
                 left_out=PASTEL_BLUES_COVER,
             )
         ]
@@ -186,6 +187,7 @@ def test_answering_as_is_imports_the_files_own_tags(areas: Areas) -> None:
                 tags="own",
                 album_id=1,
                 track_count=2,
+                duplicates=None,
                 left_out=PASTEL_BLUES_COVER,
             )
         ]
@@ -294,6 +296,7 @@ def test_files_a_release_has_no_track_for_are_reported_as_left_out(areas: Areas)
                 tags="candidate",
                 album_id=1,
                 track_count=2,
+                duplicates=None,
                 left_out=[LeftOutFile(path="Trio/03 Three.mp3", reason="no_track_in_release")],
             )
         ]
@@ -324,28 +327,6 @@ def test_a_failed_lookup_is_reported_on_the_question_and_the_import_goes_on(
         assert waiting.question.lookup_error == "ConnectionError"
         assert status.status == "finished"
         assert ("Song", UNREACHABLE_ARTIST, "Away") in tracks(client)
-
-
-def test_an_album_matching_one_in_the_library_is_still_skipped_as_a_duplicate(
-    areas: Areas,
-) -> None:
-    with areas.client() as client:
-        _ = import_as_is(client, PASTEL_BLUES)
-        before = tracks(client)
-        waiting = start_waiting(client, PASTEL_BLUES)
-
-        status = answer_settled(
-            client,
-            {"action": "apply", "album": waiting.question.album, "candidate": CLOSE_MATCH},
-        )
-
-        assert status.status == "finished"
-        assert status.albums == [
-            SkippedAlbum(
-                result="skipped_duplicate", folders=[PASTEL_BLUES], left_out=PASTEL_BLUES_COVER
-            )
-        ]
-        assert tracks(client) == before
 
 
 # Shutting down.

@@ -43,7 +43,6 @@ added by the first story that needs it, not ahead of time.
 | `Badge`               | album states (kept, skipped) and change markers |
 | `Checkbox`            | choosing several albums in the inbox            |
 | `TextField`           | search and tag editing                          |
-| `ConfirmDialog`       | removing an album, stopping an import           |
 
 - **`Grid`** places children in columns from a fixed set of layouts, and
   drops to fewer columns on a narrow screen.

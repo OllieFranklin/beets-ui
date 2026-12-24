@@ -21,9 +21,11 @@ lazy from beets.events import ItemPathEventArgs
 lazy from beets.library import Album, Item, Library
 lazy from beets.util import MoveOperation
 
+from beets_ui.library.duplicates import album_name
 from beets_ui.library.fields import AlbumId, AlbumNames, ItemPath
 from beets_ui.library.reasons import exception_reason
 from beets_ui.library.saving import SavingRecorder, record_path
+from beets_ui.models.duplicates import DuplicateOutcome
 from beets_ui.models.imports import (
     ImportedAlbum,
     LeftOutFile,
@@ -32,6 +34,7 @@ from beets_ui.models.imports import (
     SkippedByAnswer,
 )
 lazy from beets_ui.library.beets_db import ScopedBeetsLibrary
+lazy from beets_ui.library.duplicates import DuplicateDecision
 lazy from beets_ui.library.import_run import ImportRun
 
 logger = logging.getLogger(__name__)
@@ -107,6 +110,9 @@ class AlbumTask(ImportTask):
         """Why looking the album up failed, if it did."""
         self.stopped: bool = False
         """Whether the album was skipped because the import was stopping."""
+        self.duplicate_decision: DuplicateDecision | None = None
+        """What the answer decided about the albums its option duplicates."""
+        self._duplicates: DuplicateOutcome | None = None
 
     @override
     def lookup_candidates(self, search_ids: list[str]) -> None:
@@ -138,6 +144,34 @@ class AlbumTask(ImportTask):
         may leave out more: files its release has no track for.
         """
         return list(self._left_out)
+
+    def resolve_duplicates(self, found: Sequence[object]) -> DuplicateAction:
+        """Beets' action for the albums it found as duplicates once the album
+        was answered: the answer's, if it decided about each of them. Skipped
+        as a duplicate otherwise, as when one was added to the library after
+        the question was asked.
+        """
+        albums = [album_name(album) for album in found]
+        decision = self.duplicate_decision
+        action = DuplicateAction.SKIP if decision is None else decision.resolve(albums)
+        if action is DuplicateAction.KEEP:
+            self._duplicates = DuplicateOutcome(action="keep_both", albums=albums)
+        return action
+
+    @override
+    def remove_duplicates(self, lib: Library) -> None:
+        """Beets removes the albums this one replaces, after adding it and
+        before copying its files. Each is added to the record first: its
+        files are deleted for good, which a cleanup cannot undo.
+        """
+        albums = [album_name(album) for album in self.find_duplicates(lib)]
+        recorder = _saving.get()
+        if recorder is None:
+            msg = "No record of the album being saved"
+            raise RuntimeError(msg)
+        recorder.replacing(albums)
+        self._duplicates = DuplicateOutcome(action="replace", albums=albums)
+        super().remove_duplicates(lib)
 
     @override
     def add(self, lib: Library) -> None:
@@ -213,5 +247,6 @@ class AlbumTask(ImportTask):
                 album_id=AlbumId.model_validate(album).id,
                 track_count=len(self.imported_items()),
                 left_out=left_out,
+                duplicates=self._duplicates,
             )
         )

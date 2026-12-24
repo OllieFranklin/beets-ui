@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { formatCount } from "../format";
-import type { AlbumResult } from "../queries/imports";
+import type { AlbumName, AlbumResult } from "../queries/imports";
 import LeftOutFiles from "./LeftOutFiles.vue";
 import Badge from "./ui/Badge.vue";
 import type { BadgeTone } from "./ui/badge";
@@ -13,6 +13,9 @@ const { albums } = defineProps<{ albums: AlbumResult[] }>();
 
 type Outcome = { badge: string; tone: BadgeTone; detail: string };
 
+const named = (albums: AlbumName[]): string =>
+  albums.map((album) => `${album.album_artist} – ${album.album}`).join(", ");
+
 function outcome(album: AlbumResult): Outcome {
   switch (album.result) {
     case "imported":
@@ -22,13 +25,21 @@ function outcome(album: AlbumResult): Outcome {
         detail: [
           album.tags === "candidate" ? "With the release's tags" : "With its files' own tags",
           formatCount(album.track_count, "track"),
+          ...(album.duplicates === null
+            ? []
+            : [
+                album.duplicates.action === "replace"
+                  ? `Replaced ${named(album.duplicates.albums)}`
+                  : `Kept beside ${named(album.duplicates.albums)}`,
+              ]),
         ].join(" · "),
       };
     case "skipped_duplicate":
       return {
         badge: "Already in the library",
         tone: "warning",
-        detail: "Skipped: the library has an album by this artist with this title",
+        detail:
+          "Skipped: the library has an album by this artist with this title that wasn't there when you answered",
       };
     case "skipped":
       return { badge: "Skipped", tone: "neutral", detail: "Skipped by your answer" };

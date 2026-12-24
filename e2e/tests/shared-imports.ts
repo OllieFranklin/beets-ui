@@ -4,10 +4,11 @@ import { join } from "node:path";
 
 import { expect, type APIRequestContext } from "@playwright/test";
 
-// Five tests import on e2e-app, the server every project shares, each an
+// Seven tests import on e2e-app, the server every project shares, each an
 // album of its own from the demo inbox: the api project's import of Pastel
-// Blues, and at each width the inbox page's (stopped once it waits) and the
-// import page's (added to the library with its files' own tags).
+// Blues, and at each width the inbox page's (stopped once it waits), the
+// import page's (added to the library with its files' own tags), and the
+// import page's of an album twice (the second time kept beside the first).
 //
 // One import runs at a time, and GET /api/import reports only the latest, so
 // a test that read its import's result while another test started the next

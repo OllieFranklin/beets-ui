@@ -140,6 +140,18 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AlbumName
+         * @description An album in the library, by its ID, album artist and title.
+         */
+        AlbumName: {
+            /** Album */
+            album: string;
+            /** Album Artist */
+            album_artist: string;
+            /** Album Id */
+            album_id: number;
+        };
+        /**
          * AlbumQuestion
          * @description An album waiting for an answer: ``POST /api/import/answer``.
          */
@@ -160,6 +172,11 @@ export interface components {
              */
             folders: string[];
             /**
+             * Formats
+             * @description Its files' formats, such as FLAC, each once, sorted, as for an ExistingAlbum.
+             */
+            formats: string[];
+            /**
              * Left Out
              * @description Files in its folders that will not be imported, whatever the answer.
              */
@@ -171,6 +188,11 @@ export interface components {
             lookup_error: string | null;
             /** @description What adding the album with its files' own tags would store: nothing changed. */
             own_tags: components["schemas"]["MatchDetail"];
+            /**
+             * Own Tags Duplicates
+             * @description Albums already in the library that Beets would find as duplicates if this option were chosen. If there are any, an answer choosing it needs a duplicate_action.
+             */
+            own_tags_duplicates: components["schemas"]["ExistingAlbum"][];
         };
         AlbumResult: components["schemas"]["ImportedAlbum"] | components["schemas"]["SkippedAlbum"] | components["schemas"]["SkippedByAnswer"] | components["schemas"]["NotImportedAlbum"];
         /** @enum {string} */
@@ -197,7 +219,7 @@ export interface components {
              * Error
              * @enum {string}
              */
-            error: "not_waiting" | "album_not_current" | "candidate_not_found";
+            error: "not_waiting" | "album_not_current" | "candidate_not_found" | "duplicate_action_required" | "duplicate_action_not_needed";
             /** Message */
             message: string;
         };
@@ -218,6 +240,8 @@ export interface components {
              * @description The candidate's index in the question.
              */
             candidate: number;
+            /** @description Required when the chosen option has duplicates, and refused when it has none. replace removes them from the library, and deletes their files and art in the music area for good; keep_both adds the album beside them. To leave the album out, answer skip. */
+            duplicate_action?: components["schemas"]["DuplicateChoice"] | null;
         };
         /**
          * AsIsAnswer
@@ -231,6 +255,8 @@ export interface components {
             action: "as_is";
             /** Album */
             album: number;
+            /** @description Required when the chosen option has duplicates, and refused when it has none. replace removes them from the library, and deletes their files and art in the music area for good; keep_both adds the album beside them. To leave the album out, answer skip. */
+            duplicate_action?: components["schemas"]["DuplicateChoice"] | null;
         };
         /**
          * Candidate
@@ -254,6 +280,11 @@ export interface components {
              */
             data_source: string | null;
             detail: components["schemas"]["MatchDetail"];
+            /**
+             * Duplicates
+             * @description Albums already in the library that Beets would find as duplicates if this option were chosen. If there are any, an answer choosing it needs a duplicate_action.
+             */
+            duplicates: components["schemas"]["ExistingAlbum"][];
             /** Label */
             label: string | null;
             /**
@@ -284,6 +315,54 @@ export interface components {
          * @description Create a library: no options.
          */
         CreateLibraryRequest: Record<string, never>;
+        /** @enum {string} */
+        DuplicateChoice: "replace" | "keep_both";
+        /**
+         * DuplicateOutcome
+         * @description What became of the albums already in the library that an imported
+         *     album duplicated, by the answer's ``duplicate_action``.
+         *
+         *     - ``replace``: they were removed from the library, and their files and
+         *       art in the music area deleted for good.
+         *     - ``keep_both``: they stay, and the album was added beside them.
+         */
+        DuplicateOutcome: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "replace" | "keep_both";
+            /** Albums */
+            albums: components["schemas"]["AlbumName"][];
+        };
+        /**
+         * ExistingAlbum
+         * @description An album already in the library that Beets finds as a duplicate of the
+         *     album being imported, if it is added with an option: one with the same
+         *     album artist and album title as the option gives it.
+         */
+        ExistingAlbum: {
+            /**
+             * Added
+             * @description When it was added to the library, if known.
+             */
+            added: string | null;
+            /** Album */
+            album: string;
+            /** Album Artist */
+            album_artist: string;
+            /** Album Id */
+            album_id: number;
+            /**
+             * Formats
+             * @description Its tracks' formats, such as FLAC, each once, sorted.
+             */
+            formats: string[];
+            /** Track Count */
+            track_count: number;
+            /** Year */
+            year: number | null;
+        };
         /**
          * FileChange
          * @description A file of the album, and the track it becomes.
@@ -514,6 +593,8 @@ export interface components {
         ImportedAlbum: {
             /** Album Id */
             album_id: number;
+            /** @description Null if the library had no album it duplicated. */
+            duplicates: components["schemas"]["DuplicateOutcome"] | null;
             /**
              * Folders
              * @description Relative to the inbox, with forward slashes.
@@ -687,6 +768,11 @@ export interface components {
              * @description Why the cleanup failed. Null when it is done.
              */
             message: string | null;
+            /**
+             * Replaced
+             * @description Albums already in the library that this album was replacing. Removing them had begun, so their files in the music area are gone, or partly gone, for good: the cleanup cannot bring them back.
+             */
+            replaced: components["schemas"]["AlbumName"][];
         };
         /**
          * InvalidLibraryData
@@ -904,7 +990,9 @@ export interface components {
         };
         /**
          * SkippedAlbum
-         * @description An album not imported because the library already has it.
+         * @description An album not imported because the library already has it, and the
+         *     answer did not decide about every album Beets found: one was added to the
+         *     library after the question was asked.
          *
          *     Beets finds it by album artist and album title. The library is unchanged.
          */

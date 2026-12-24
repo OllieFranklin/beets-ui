@@ -111,6 +111,7 @@ def test_an_album_an_import_failure_leaves_half_imported_is_cleaned_up_at_once(
         album="Pastel Blues",
         cleanup="done",
         message=None,
+        replaced=[],
         leftover_folders=[],
     )
     assert tracks(client) == LIBRARY_AS_READ

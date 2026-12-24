@@ -34,6 +34,7 @@ from beets_ui.models.match_detail import (
     ReleaseTrack,
     TextChange,
 )
+lazy from beets_ui.models.duplicates import ExistingAlbum
 
 type Relative = Callable[[bytes], str]
 """A file's path as the API reports it."""
@@ -55,9 +56,12 @@ def own_tags_detail(items: Sequence[Item], relative: Relative) -> MatchDetail:
     )
 
 
-def release_candidate(match: AlbumMatch, items: Sequence[Item], relative: Relative) -> Candidate:
+def release_candidate(
+    match: AlbumMatch, items: Sequence[Item], relative: Relative, duplicates: list[ExistingAlbum]
+) -> Candidate:
     """A release offered for the album whose files are ``items``, with what
-    adding the album with it (``APPLY``) would store.
+    adding the album with it (``APPLY``) would store, and the albums already
+    in the library it would duplicate.
     """
     info = AlbumInfo.model_validate(match.info)
     distance = Distance.model_validate(match.distance).distance
@@ -77,6 +81,7 @@ def release_candidate(match: AlbumMatch, items: Sequence[Item], relative: Relati
             for name, value in match.distance.items()
         ],
         detail=_candidate_detail(match, items, relative),
+        duplicates=duplicates,
     )
 
 

@@ -56,6 +56,15 @@ class AlbumNames(AlbumId):
     album: str
 
 
+class AlbumSummary(AlbumNames):
+    """What a question shows of an album already in the library: its year (0
+    when there is none) and when it was added, in seconds since the epoch.
+    """
+
+    year: int
+    added: float
+
+
 class AlbumArt(AlbumId):
     """A Beets ``Album``'s id and art file, as Beets stores it."""
 

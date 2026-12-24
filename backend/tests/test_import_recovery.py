@@ -9,6 +9,7 @@ an import, are in test_import_recovery_failures.py.
 """
 
 import hashlib
+import json
 import os
 import sqlite3
 from contextlib import closing
@@ -66,6 +67,7 @@ def test_an_album_a_restart_left_half_copied_is_cleaned_up_at_startup(
         album="Pastel Blues",
         cleanup="done",
         message=None,
+        replaced=[],
         leftover_folders=["Nina Simone/Pastel Blues"],
     )
     assert health == 200
@@ -171,6 +173,7 @@ def test_a_record_written_before_beets_added_the_album_removes_nothing(areas: Ar
         album="Pastel Blues",
         cleanup="done",
         message=None,
+        replaced=[],
         leftover_folders=[],
     )
     assert tracks_read == library
@@ -240,3 +243,16 @@ def test_an_import_that_saves_every_album_leaves_no_record_or_backup(areas: Area
 
     assert status.status == "finished"
     assert sorted(path.name for path in areas.config.iterdir()) == config_before
+
+
+def test_a_record_written_before_albums_could_be_replaced_is_cleaned_up(areas: Areas) -> None:
+    """An upgrade can find a record an earlier version wrote, without ``replaced``."""
+    record = {"folders": [PASTEL_BLUES], "album_id": None, "album_artist": None, "album": None}
+    (areas.config / RECORD_NAME).write_text(json.dumps({**record, "copies": []}), encoding="utf-8")
+
+    with areas.client() as client:
+        interrupted = interrupted_album(client)
+
+    assert interrupted.cleanup == "done"
+    assert interrupted.replaced == []
+    assert not (areas.config / RECORD_NAME).exists()

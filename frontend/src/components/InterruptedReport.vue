@@ -25,6 +25,15 @@ function name(interrupted: InterruptedAlbum): string {
     <Text v-else>
       Cleaning it up failed, so it may still be in the library. Details: {{ album.message }}
     </Text>
+    <Stack v-if="album.replaced.length > 0" gap="xs">
+      <Text>
+        It was replacing these albums, which Beets had begun removing. Their files in the music
+        folder are deleted, or partly deleted, and can't be brought back:
+      </Text>
+      <Text v-for="replaced in album.replaced" :key="replaced.album_id" size="sm">
+        {{ replaced.album_artist }} – {{ replaced.album }}
+      </Text>
+    </Stack>
     <Stack v-if="album.folders.length > 0" gap="xs">
       <Text>To import it again, import its folders in the inbox:</Text>
       <Text v-for="folder in album.folders" :key="folder" size="sm">{{ folder }}</Text>

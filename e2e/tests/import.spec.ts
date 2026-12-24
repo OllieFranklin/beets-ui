@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { whileImporting } from "./shared-imports";
 
@@ -84,4 +84,103 @@ test("an album imported from the inbox with its files' own tags, shown with noth
     await expect(table.getByRole("cell", { name: title, exact: true })).toBeVisible();
   }
   await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+});
+
+// Imported twice at each width, so the second import finds the first in the
+// library. No other test imports these albums.
+const importedTwice: Partial<Record<string, { folder: string; name: string; tracks: string[] }>> = {
+  narrow: {
+    folder: "The Velvet Underground - Loaded",
+    name: "The Velvet Underground – Loaded",
+    tracks: ["Who Loves the Sun", "Sweet Jane"],
+  },
+  wide: {
+    folder: "Yo La Tengo - Painful",
+    name: "Yo La Tengo – Painful",
+    tracks: ["Big Day Coming", "From a Motel 6"],
+  },
+};
+
+function albumTwiceFor(project: string): { folder: string; name: string; tracks: string[] } {
+  const album = importedTwice[project];
+  if (album === undefined) {
+    throw new Error(`No album to import twice for the ${project} project`);
+  }
+  return album;
+}
+
+// How long each look waits for the tracks before scrolling on.
+const LOOK_TIMEOUT = 500;
+
+/**
+ * Expects the library page to list `count` tracks titled `title`. Its table is
+ * virtual, drawing only the rows near the screen, and lists tracks in the
+ * order they were added, after those of other tests, so this scrolls down
+ * half a screen at a time until the tracks are drawn. Tracks added together
+ * are next to each other, well within the rows drawn around the screen.
+ */
+async function expectInLibrary(page: Page, title: string, count: number): Promise<void> {
+  const cells = page
+    .getByRole("table", { name: "Tracks" })
+    .getByRole("cell", { name: title, exact: true });
+  await expect(async () => {
+    await page.evaluate(() => {
+      window.scrollBy(0, window.innerHeight / 2);
+    });
+    await expect(cells).toHaveCount(count, { timeout: LOOK_TIMEOUT });
+  }).toPass();
+}
+
+test("an album imported again shows the one already in the library, and Keep both adds it beside it", async ({
+  page,
+}, testInfo) => {
+  const { folder, name, tracks } = albumTwiceFor(testInfo.project.name);
+
+  async function importFromInbox(): Promise<void> {
+    await page.goto("/inbox");
+    await page.getByRole("treeitem").filter({ hasText: folder }).first().click();
+    await page.getByRole("button", { name: "Import" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: folder })).toBeVisible();
+  }
+
+  await whileImporting(async () => {
+    await importFromInbox();
+    await expect(
+      page.getByRole("heading", { level: 3, name: "Already in the library" }),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "Add to library" }).click();
+    await expect(page.getByText(`The import of ${folder} has finished.`)).toBeVisible();
+
+    await importFromInbox();
+    await expect(
+      page.getByRole("heading", { level: 3, name: "Already in the library" }),
+    ).toBeVisible();
+    const compared = page.getByRole("table", {
+      name: "The album already in the library and the one being imported",
+    });
+    await expect(compared.getByRole("columnheader", { name: "In the library" })).toBeAttached();
+    await expect(compared.getByRole("columnheader", { name: "Being imported" })).toBeAttached();
+    const add = page.getByRole("button", { name: "Add to library" });
+    await expect(add).toBeDisabled();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, "the page scrolls sideways").toBe(0);
+
+    await page.getByRole("radio", { name: /Keep both/ }).click();
+    await add.click();
+
+    await expect(page.getByText(`The import of ${folder} has finished.`)).toBeVisible();
+    await expect(page.getByText(`Kept beside ${name}`)).toBeVisible();
+  });
+
+  await page
+    .getByRole("navigation", { name: "Pages" })
+    .getByRole("link", { name: "Library" })
+    .click();
+  await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+  for (const title of tracks) {
+    await expectInLibrary(page, title, 2);
+  }
+  await expect(page.getByRole("table", { name: "Tracks" })).toBeVisible();
 });

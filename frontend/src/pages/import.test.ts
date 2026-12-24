@@ -3,12 +3,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 
 import type {
+  AlbumName,
   AlbumQuestion,
   AlbumResult,
+  ExistingAlbum,
   ImportStatus,
   InterruptedAlbum,
   MatchDetail,
 } from "../queries/imports";
+import { createQueryClient } from "../queries/client";
 import { RUNNING_POLL_INTERVAL } from "../queries/imports";
 import {
   failToConnect,
@@ -38,6 +41,7 @@ const IMPORTED: Extract<AlbumResult, { result: "imported" }> = {
   album_id: 8,
   track_count: 2,
   left_out: [{ path: `${PASTEL}/cover.jpg`, reason: "not_audio" }],
+  duplicates: null,
 };
 
 const MYSTERONS = `${DUMMY}/01 Mysterons.flac`;
@@ -125,6 +129,7 @@ const QUESTION: AlbumQuestion = {
         { name: "tracks", value: 2.5 },
       ],
       detail: BEST,
+      duplicates: [],
     },
     {
       artist: null,
@@ -140,9 +145,12 @@ const QUESTION: AlbumQuestion = {
       // A penalty a plugin adds, which beets-ui has no words for.
       penalties: [{ name: "plugin_mood", value: 60 }],
       detail: POOR,
+      duplicates: [],
     },
   ],
   own_tags: OWN_TAGS,
+  own_tags_duplicates: [],
+  formats: ["FLAC"],
   lookup_error: null,
 };
 
@@ -178,6 +186,7 @@ const INTERRUPTED: InterruptedAlbum = {
   folders: [PASTEL],
   leftover_folders: ["Nina Simone/Pastel Blues"],
   message: null,
+  replaced: [],
 };
 
 type Sent = unknown[];
@@ -212,8 +221,12 @@ function serve(
   return { sent, fetches: () => fetches };
 }
 
-async function mountPage(): Promise<VueWrapper> {
-  const wrapper = mountWithQueries(ImportPage, { router: await routerAt("/import") });
+/** Mounts the page, with `queryClient` for a test that loads the status again itself. */
+async function mountPage(queryClient = createQueryClient()): Promise<VueWrapper> {
+  const wrapper = mountWithQueries(ImportPage, {
+    queryClient,
+    router: await routerAt("/import"),
+  });
   await flushPromises();
   return wrapper;
 }
@@ -408,6 +421,7 @@ describe("the import page", () => {
         folders: [],
         leftover_folders: [],
         message: "The record could not be read; moved it to import-saving.json.1.invalid.",
+        replaced: [],
       },
     });
 
@@ -673,5 +687,211 @@ describe("following a running import", () => {
 
     await advance(5);
     expect(fetches()).toBe(3);
+  });
+});
+
+describe("an album already in the library", () => {
+  const EXISTING: ExistingAlbum = {
+    album_id: 5,
+    album_artist: "Portishead",
+    album: "Dummy",
+    year: 1994,
+    track_count: 11,
+    formats: ["MP3"],
+    added: "2025-03-14T12:00:00Z",
+  };
+
+  // The best release and the files' own tags would duplicate it; the other
+  // release would not.
+  function withDuplicates(): ImportStatus {
+    const [best, poor] = QUESTION.candidates;
+    if (best === undefined || poor === undefined) {
+      throw new Error("The question has two releases");
+    }
+    return waiting({
+      candidates: [{ ...best, duplicates: [EXISTING] }, poor],
+      own_tags_duplicates: [EXISTING],
+    });
+  }
+
+  function decisions(wrapper: VueWrapper) {
+    return wrapper.findAll(
+      "[role=radiogroup][aria-label='What to do with the album already in the library'] [role=radio]",
+    );
+  }
+
+  async function decide(wrapper: VueWrapper, name: string): Promise<void> {
+    const [decision] = decisions(wrapper).filter((each) => each.text().startsWith(name));
+    if (decision === undefined) {
+      throw new Error(`No choice ${name}`);
+    }
+    await decision.trigger("click");
+    await flushPromises();
+  }
+
+  /** The confirm dialog, which Reka UI renders at the end of the document. */
+  function dialog(): HTMLElement | null {
+    return document.body.querySelector("[role=alertdialog]");
+  }
+
+  async function pressInDialog(name: string): Promise<void> {
+    const [pressed] = [...(dialog()?.querySelectorAll("button") ?? [])].filter(
+      (each) => each.textContent.trim() === name,
+    );
+    if (pressed === undefined) {
+      throw new Error(`No button ${name} in the dialog`);
+    }
+    pressed.click();
+    await flushPromises();
+  }
+
+  it("is shown next to the album being imported, and Add to library waits for a choice", async () => {
+    const wrapper = await show(withDuplicates());
+
+    expect(wrapper.text()).toContain(
+      "The library already has an album by this artist with this title. Choose whether to replace it or keep both. To leave this album out, skip it.",
+    );
+    const table = wrapper.get(
+      "[role=table][aria-label='The album already in the library and the one being imported']",
+    );
+    expect(table.findAll("[role=columnheader]").map((each) => each.text())).toEqual([
+      "Detail",
+      "In the library",
+      "Being imported",
+    ]);
+    const rows = table.findAll("[role=row]").slice(1);
+    expect(rows.map((row) => row.findAll("[role=cell]").map((cell) => cell.text()))).toEqual([
+      ["DetailAlbum artist", "In the libraryPortishead", "Being importedPortishead"],
+      ["DetailAlbum", "In the libraryDummy", "Being importedDummy"],
+      ["DetailYear", "In the library1994", "Being imported—none"],
+      ["DetailTracks", "In the library11 tracks", "Being imported1 track"],
+      ["DetailFormats", "In the libraryMP3", "Being importedFLAC"],
+      ["DetailAdded", "In the library14 Mar 2025", "Being importedNot yet"],
+    ]);
+    expect(decisions(wrapper).map((each) => each.attributes("aria-checked"))).toEqual([
+      "false",
+      "false",
+    ]);
+    expect(button(wrapper, "Add to library").attributes("disabled")).toBeDefined();
+  });
+
+  it("is not shown for an option that wouldn't duplicate it, which adds without a choice", async () => {
+    const { sent } = serve([json(withDuplicates()), json(running)]);
+    const wrapper = await mountPage();
+    await decide(wrapper, "Keep both");
+
+    await choose(wrapper, 1);
+    await button(wrapper, "Add to library").trigger("click");
+    await flushPromises();
+
+    expect(sent).toEqual([{ action: "apply", album: 3, candidate: 1 }]);
+  });
+
+  it("must be decided about again after choosing another option", async () => {
+    const wrapper = await show(withDuplicates());
+    await decide(wrapper, "Keep both");
+
+    await choose(wrapper, 2);
+
+    expect(decisions(wrapper).map((each) => each.attributes("aria-checked"))).toEqual([
+      "false",
+      "false",
+    ]);
+    expect(button(wrapper, "Add to library").attributes("disabled")).toBeDefined();
+  });
+
+  it("is kept beside the album added once Keep both is chosen", async () => {
+    const { sent } = serve([json(withDuplicates()), json(running)]);
+    const wrapper = await mountPage();
+
+    await decide(wrapper, "Keep both");
+    await button(wrapper, "Add to library").trigger("click");
+    await flushPromises();
+
+    expect(dialog()).toBeNull();
+    expect(sent).toEqual([
+      { action: "apply", album: 3, candidate: 0, duplicate_action: "keep_both" },
+    ]);
+  });
+
+  it("is replaced only once replacing is confirmed, and cancelling sends nothing", async () => {
+    const { sent } = serve([json(withDuplicates()), json(running)]);
+    const wrapper = await mountPage();
+    await choose(wrapper, 2);
+    await decide(wrapper, "Replace it");
+
+    await button(wrapper, "Add to library").trigger("click");
+    await flushPromises();
+
+    expect(dialog()?.textContent).toContain("Replace Portishead – Dummy?");
+    expect(dialog()?.textContent).toContain(
+      "The album already in the library will be removed, and its files deleted from the music folder. They can't be brought back.",
+    );
+    await pressInDialog("Cancel");
+    expect(dialog()).toBeNull();
+    expect(sent).toEqual([]);
+
+    await button(wrapper, "Add to library").trigger("click");
+    await flushPromises();
+    await pressInDialog("Replace and add");
+
+    expect(dialog()).toBeNull();
+    expect(sent).toEqual([{ action: "as_is", album: 3, duplicate_action: "replace" }]);
+  });
+
+  it("closes the confirmation, sending nothing, when the next album waits before it is answered", async () => {
+    // Another tab answers while this one is confirming: the status, loaded
+    // again, shows the next album, which has no duplicates.
+    const { sent } = serve([json(withDuplicates()), json(waiting({ album: 4, folders: [WHITE] }))]);
+    const queryClient = createQueryClient();
+    const wrapper = await mountPage(queryClient);
+    await decide(wrapper, "Replace it");
+    await button(wrapper, "Add to library").trigger("click");
+    await flushPromises();
+    expect(dialog()).not.toBeNull();
+
+    await queryClient.refetchQueries();
+    await flushPromises();
+
+    expect(wrapper.get("h2").text()).toBe(WHITE);
+    expect(dialog()).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
+  it("is named in the result of an album that replaced it or was kept beside it", async () => {
+    const replaced: AlbumName = { album_id: 5, album_artist: "Portishead", album: "Dummy" };
+    const wrapper = await show({
+      status: "finished",
+      folder: FOLDER,
+      albums: [
+        { ...IMPORTED, duplicates: { action: "replace", albums: [replaced] } },
+        { ...IMPORTED, folders: [DUMMY], duplicates: { action: "keep_both", albums: [replaced] } },
+      ],
+      left_out: [],
+    });
+
+    const text = wrapper.text();
+    expect(text).toContain(
+      `Imported${PASTEL}With the release's tags · 2 tracks · Replaced Portishead – Dummy`,
+    );
+    expect(text).toContain(
+      `Imported${DUMMY}With the release's tags · 2 tracks · Kept beside Portishead – Dummy`,
+    );
+  });
+
+  it("is named, with its files gone, in the cleanup of an album that was replacing it", async () => {
+    const wrapper = await show({
+      status: "interrupted",
+      interrupted: {
+        ...INTERRUPTED,
+        replaced: [{ album_id: 5, album_artist: "Portishead", album: "Dummy" }],
+      },
+    });
+
+    const text = wrapper.text();
+    expect(text).toContain(
+      "It was replacing these albums, which Beets had begun removing. Their files in the music folder are deleted, or partly deleted, and can't be brought back:",
+    );
+    expect(text).toContain("Portishead – Dummy");
   });
 });

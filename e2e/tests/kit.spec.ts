@@ -8,3 +8,14 @@ test("the kit page looks as accepted", async ({ page }) => {
 
   await expect(page).toHaveScreenshot("kit.png", { fullPage: true });
 });
+
+test("the kit's confirm dialog looks as accepted", async ({ page }) => {
+  await page.goto("/kit");
+  await page.getByRole("button", { name: "Open the confirm dialog" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Delete the sample?" });
+  await expect(dialog).toBeVisible();
+  // It starts on Cancel, the safe answer.
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+
+  await expect(page).toHaveScreenshot("kit-confirm-dialog.png");
+});

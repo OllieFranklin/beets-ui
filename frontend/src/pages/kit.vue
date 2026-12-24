@@ -7,6 +7,7 @@ import Badge from "../components/ui/Badge.vue";
 import Button from "../components/ui/Button.vue";
 import ChoiceList from "../components/ui/ChoiceList.vue";
 import Cluster from "../components/ui/Cluster.vue";
+import ConfirmDialog from "../components/ui/ConfirmDialog.vue";
 import Disclosure from "../components/ui/Disclosure.vue";
 import Heading from "../components/ui/Heading.vue";
 import Link from "../components/ui/Link.vue";
@@ -61,6 +62,9 @@ const sampleOptions = [
   { key: "second", name: "Another option", note: "With a line of detail" },
 ];
 const chosenOption = ref<string | undefined>("first");
+
+// Closed until its button opens it; the screenshot test opens it.
+const confirming = ref(false);
 
 const sampleRows: SampleRow[] = [
   { id: 1, name: "A short value", note: "Text", count: "4:44" },
@@ -139,7 +143,22 @@ const sampleChanges: SampleChange[] = [
           <Button disabled>A disabled button</Button>
           <Button variant="secondary">A secondary button</Button>
           <Button variant="secondary" disabled>A disabled secondary button</Button>
+          <Button variant="danger">A danger button</Button>
+          <Button variant="danger" disabled>A disabled danger button</Button>
         </Cluster>
+      </Stack>
+
+      <Stack>
+        <Heading :level="2">Confirm dialog</Heading>
+        <Text tone="muted">Asks before an action that can't be undone. It starts on Cancel.</Text>
+        <Button variant="secondary" @click="confirming = true">Open the confirm dialog</Button>
+        <ConfirmDialog
+          v-model:open="confirming"
+          title="Delete the sample?"
+          confirm-label="Delete it"
+        >
+          <Text>What the action does, and why it can't be undone.</Text>
+        </ConfirmDialog>
       </Stack>
 
       <Stack>

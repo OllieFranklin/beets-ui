@@ -182,9 +182,11 @@ class Held:
         self._release.set()
 
 
-def start_and_hold(areas: Areas, held: Held, folder: str) -> TestClient:
-    """Import ``folder``, answer its first album with its own tags, and return
-    once ``held`` holds the import.
+def start_and_hold(
+    areas: Areas, held: Held, folder: str, duplicate_action: str | None = None
+) -> TestClient:
+    """Import ``folder``, answer its first album with its own tags (and
+    ``duplicate_action``, if given), and return once ``held`` holds the import.
     """
     client = areas.client()
     response = client.post("/api/import", json={"folder": folder})
@@ -192,7 +194,10 @@ def start_and_hold(areas: Areas, held: Held, folder: str) -> TestClient:
     # The album waits for an answer before it saves.
     waiting = settle(client)
     assert waiting.status == "waiting", waiting
-    accepted = answer(client, {"action": "as_is", "album": waiting.question.album})
+    body: dict[str, str | int] = {"action": "as_is", "album": waiting.question.album}
+    if duplicate_action is not None:
+        body["duplicate_action"] = duplicate_action
+    accepted = answer(client, body)
     assert accepted.status_code == 202, accepted.text
     assert held.reached.wait(30), "The import did not reach the point to hold it at"
     return client
