@@ -44,7 +44,7 @@ decides about the albums the edited tags duplicate.
   the replace happened before it was saved, and its files are gone. The
   review warns, and so does the confirmation to remove it, and the removed
   album's result names the album as gone
-  ([importing.md](importing.md#the-review)). Carrying out the replace only
+  ([import-review.md](import-review.md)). Carrying out the replace only
   on Keep would mean changing when Beets removes duplicates, inside its
   pipeline.
 

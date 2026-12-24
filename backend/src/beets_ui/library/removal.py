@@ -3,7 +3,7 @@
 As ``beet remove -d`` would for one album: its rows, its tracks' files, its
 art and the folders that leaves empty in the music area. Its rows go first,
 in one transaction, so the library never keeps an album whose files have
-been deleted. See engineering/importing.md#the-review.
+been deleted. See engineering/import-review.md.
 """
 
 import logging
