@@ -10,7 +10,6 @@ from itertools import count
 from threading import Lock, Thread
 lazy from collections.abc import Iterator
 
-from beets_ui.library.album_task import ImportAreas, ImportTarget
 from beets_ui.library.beets_db import ScopedBeetsLibrary
 from beets_ui.library.config import load_plugins
 from beets_ui.library.import_errors import (
@@ -19,6 +18,7 @@ from beets_ui.library.import_errors import (
     NotWaitingError,
 )
 from beets_ui.library.import_run import ImportRun
+from beets_ui.library.import_target import ImportAreas, ImportTarget
 from beets_ui.library.inbox import resolve_folder
 from beets_ui.library.relookup import is_release_id
 from beets_ui.library.saving import has_record
@@ -111,11 +111,14 @@ class Importer:
             return None
 
     def answer(self, answer: Answer) -> ImportRunning:
-        """Answer the waiting album's question, and return the import's status
-        as it goes on.
+        """Answer the waiting album's question, or its review once it is saved,
+        and return the import's status as it goes on.
 
         Raises :class:`NotWaitingError` if no album is waiting,
         :class:`AlbumNotCurrentError` if the answer names another album,
+        :class:`NotReviewingError` for keep or remove while a question waits,
+        :class:`ReviewWaitingError` for a question's answer while a review
+        waits,
         :class:`RevisionNotCurrentError` if it applies a candidate from an
         earlier list, :class:`CandidateNotFoundError` if it names a candidate
         the album does not have, :class:`BlankSearchError` for a search

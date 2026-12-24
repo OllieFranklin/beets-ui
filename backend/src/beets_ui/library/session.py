@@ -21,12 +21,14 @@ lazy from beets.autotag import AlbumMatch
 # Defined by Beets for type checking only. Annotations are never evaluated.
 lazy from beets.importer.stages import StageCoro, StageMessage
 
-from beets_ui.library.album_task import AlbumTask, ImportTarget
+from beets_ui.library.album_task import AlbumTask
 from beets_ui.library.inbox import read_tasks
 from beets_ui.library.reasons import exception_reason
 from beets_ui.library.recovery import clean_up_interrupted
 from beets_ui.library.relookup import AlbumQuestionLoop
+from beets_ui.library.removal import RemovalFailedError
 lazy from beets_ui.library.import_run import ImportRun
+lazy from beets_ui.library.import_target import ImportTarget
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +37,8 @@ def run_import(target: ImportTarget, source: Path, run: ImportRun) -> None:
     """Run the import session to the end, and record how it ended.
 
     If it fails while an album is saving, that album is cleaned up at once.
+    If removing an album in its review fails, the failure names the files
+    left behind.
     """
     try:
         with target.beets_library.music_dir_context():
@@ -49,7 +53,8 @@ def run_import(target: ImportTarget, source: Path, run: ImportRun) -> None:
         interrupted = clean_up_interrupted(
             library=areas.library, music_dir=areas.music_dir, inbox_dir=areas.inbox_dir
         )
-        run.end(exception_reason(error), interrupted)
+        reason = error.message if isinstance(error, RemovalFailedError) else exception_reason(error)
+        run.end(reason, interrupted)
     else:
         run.end(None)
     finally:

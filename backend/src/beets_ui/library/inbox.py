@@ -21,12 +21,13 @@ from beets.importer.tasks import albums_in_dir
 from beets.library import Item, ReadError
 from beets.util import sorted_walk
 
-from beets_ui.library.album_task import AlbumTask, ImportTarget
+from beets_ui.library.album_task import AlbumTask
 from beets_ui.library.fields import WaveInfo
 from beets_ui.library.import_errors import ImportFolderNotFoundError, InvalidImportFolderError
 from beets_ui.library.paths import relative_report
-from beets_ui.models.imports import LeftOutFile, LeftOutReason
+from beets_ui.models.left_out import LeftOutFile, LeftOutReason
 lazy from beets_ui.library.import_run import ImportRun
+lazy from beets_ui.library.import_target import ImportTarget
 
 _WAVE_FORMAT_MPEGLAYER3 = 0x55
 """The WAV format tag of MP3 audio, which Beets would remux into a new file."""

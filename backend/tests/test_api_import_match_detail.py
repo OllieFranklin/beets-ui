@@ -18,7 +18,7 @@ from beets_ui.models.match_detail import (
     ReleaseTrack,
     TextChange,
 )
-from tests.importing import Areas, answer_settled, files, start_waiting
+from tests.importing import Areas, answer_kept, files, start_waiting
 from tests.inbox_builder import InboxFile, build_inbox
 from tests.seed import PASTEL_BLUES, SHORT_RELEASE
 lazy from beets_ui.models.imports import AlbumQuestion
@@ -35,7 +35,7 @@ _ItemRows = TypeAdapter(list[tuple[int, int, str, str]])
 def _waiting_question(areas: Areas, folder: str) -> AlbumQuestion:
     with areas.client() as client:
         question = start_waiting(client, folder).question
-        _ = answer_settled(client, {"action": "stop", "album": question.album})
+        _ = answer_kept(client, {"action": "stop", "album": question.album})
     return question
 
 
@@ -199,7 +199,7 @@ def _shown(detail: MatchDetail) -> tuple[dict[str, str | None], list[tuple[int, 
 def test_adding_a_candidate_stores_the_values_its_question_showed(areas: Areas) -> None:
     with areas.client() as client:
         question = start_waiting(client, PASTEL_BLUES).question
-        status = answer_settled(
+        status = answer_kept(
             client,
             {"action": "apply", "album": question.album, "revision": 1, "candidate": POOR_MATCH},
         )
@@ -215,7 +215,7 @@ def test_adding_a_candidate_stores_the_values_its_question_showed(areas: Areas) 
 def test_adding_the_files_own_tags_stores_the_values_its_question_showed(areas: Areas) -> None:
     with areas.client() as client:
         question = start_waiting(client, PASTEL_BLUES).question
-        status = answer_settled(client, {"action": "as_is", "album": question.album, "revision": 1})
+        status = answer_kept(client, {"action": "as_is", "album": question.album, "revision": 1})
     assert status.status == "finished", status
 
     tags, items = _stored(areas)
@@ -235,4 +235,4 @@ def test_working_out_the_detail_writes_nothing(areas: Areas) -> None:
         assert files(areas.config) == config_before
         assert files(areas.music) == {}
 
-        _ = answer_settled(client, {"action": "stop", "album": question.album})
+        _ = answer_kept(client, {"action": "stop", "album": question.album})

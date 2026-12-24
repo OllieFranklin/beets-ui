@@ -31,7 +31,7 @@ from beets.util.id_extractors import PATTERN_BY_SOURCE, extract_release_id
 lazy from beets.events import WriteEventArgs
 lazy from beets.library import Item
 
-from tests.fake_source import searches_open
+from tests.fake_source import searched, searches_open
 from tests.seed import (
     FULL_DISK_RELEASE,
     RELEASES,
@@ -49,7 +49,8 @@ class FakeSourcePlugin(MetadataSourcePlugin):
     """Data source ``FakeSource``. Offers every release by the artist Beets
     searches for, whatever the album, and a release by its ID. Fails for
     :data:`UNREACHABLE_ARTIST` and :data:`UNREACHABLE_RELEASE_ID`. A search
-    waits while a test holds it (:data:`tests.fake_source.searches_open`).
+    waits while a test holds it (:data:`tests.fake_source.searches_open`), and
+    is recorded (:data:`tests.fake_source.searched`).
     """
 
     @override
@@ -57,6 +58,7 @@ class FakeSourcePlugin(MetadataSourcePlugin):
         self, items: Sequence[Item], artist: str, album: str, va_likely: bool
     ) -> Iterable[AlbumInfo]:
         _ = searches_open.wait(30)
+        searched.append(artist)
         if artist == UNREACHABLE_ARTIST:
             msg = "The fake source cannot be reached for this artist"
             raise ConnectionError(msg)

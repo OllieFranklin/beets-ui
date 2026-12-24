@@ -201,7 +201,62 @@ export interface components {
              */
             revision: number;
         };
-        AlbumResult: components["schemas"]["ImportedAlbum"] | components["schemas"]["SkippedAlbum"] | components["schemas"]["SkippedByAnswer"] | components["schemas"]["NotImportedAlbum"];
+        AlbumResult: components["schemas"]["ImportedAlbum"] | components["schemas"]["RemovedAlbum"] | components["schemas"]["SkippedAlbum"] | components["schemas"]["SkippedByAnswer"] | components["schemas"]["NotImportedAlbum"];
+        /**
+         * AlbumReview
+         * @description An album just saved, waiting to be kept or removed:
+         *     ``POST /api/import/answer`` with ``keep`` or ``remove``.
+         *
+         *     Its tags are read from the files on disk: each copy in the music folder
+         *     and the original in the inbox it came from. The album's tags are those
+         *     every track agrees on, both before and now. A tag the tracks disagree on
+         *     is listed on each track instead.
+         */
+        AlbumReview: {
+            /**
+             * Album
+             * @description The album's number, as its question had it. An answer names it, so an answer meant for another album is refused.
+             */
+            album: number;
+            /** Album Artist */
+            album_artist: string;
+            /**
+             * Album Id
+             * @description Its ID in the library.
+             */
+            album_id: number;
+            /** Album Title */
+            album_title: string;
+            /** @description What became of the albums already in the library that it duplicated, or null. An album it replaced is gone already, and removing this one won't bring it back. */
+            duplicates: components["schemas"]["DuplicateOutcome"] | null;
+            /**
+             * Folders
+             * @description Its folders in the inbox, relative to it, with forward slashes.
+             */
+            folders: string[];
+            /**
+             * Path
+             * @description The folder in the music folder that holds its tracks, relative to it, with forward slashes.
+             */
+            path: string;
+            /**
+             * Release Id
+             * @description The MusicBrainz release it was matched to, or null with its own tags.
+             */
+            release_id: string | null;
+            /**
+             * Tags
+             * @description The album's tags, by tag name.
+             */
+            tags: components["schemas"]["TagComparison"][];
+            /** Track Count */
+            track_count: number;
+            /**
+             * Tracks
+             * @description In the album's order.
+             */
+            tracks: components["schemas"]["ReviewedTrack"][];
+        };
         /** @enum {string} */
         AlbumTag: "albumartist" | "album" | "year" | "label" | "country" | "media" | "albumdisambig" | "catalognum";
         /**
@@ -226,7 +281,7 @@ export interface components {
              * Error
              * @enum {string}
              */
-            error: "not_waiting" | "album_not_current" | "revision_not_current" | "candidate_not_found" | "duplicate_action_required" | "duplicate_action_not_needed" | "blank_search" | "invalid_release_id";
+            error: "not_waiting" | "album_not_current" | "not_reviewing" | "review_waiting" | "revision_not_current" | "candidate_not_found" | "duplicate_action_required" | "duplicate_action_not_needed" | "blank_search" | "invalid_release_id";
             /** Message */
             message: string;
         };
@@ -514,6 +569,34 @@ export interface components {
             folder: string;
         };
         /**
+         * ImportReviewing
+         * @description An album has just been saved, and waits in its review to be kept or
+         *     removed. The next album is not looked up until it is answered.
+         */
+        ImportReviewing: {
+            /**
+             * Albums
+             * @description Each album Beets found that has finished, in Beets' order.
+             */
+            albums: components["schemas"]["AlbumResult"][];
+            /**
+             * Folder
+             * @description The imported folder, relative to the inbox.
+             */
+            folder: string;
+            /**
+             * Left Out
+             * @description Files in folders that held no importable audio, so belong to no album.
+             */
+            left_out: components["schemas"]["LeftOutFile"][];
+            review: components["schemas"]["AlbumReview"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "reviewing";
+        };
+        /**
          * ImportRunning
          * @description An album is being read, looked up or saved.
          */
@@ -541,7 +624,7 @@ export interface components {
              */
             status: "running";
         };
-        ImportStatus: components["schemas"]["ImportRunning"] | components["schemas"]["ImportWaiting"] | components["schemas"]["ImportFinished"] | components["schemas"]["ImportStopped"] | components["schemas"]["ImportFailed"] | components["schemas"]["ImportInterrupted"];
+        ImportStatus: components["schemas"]["ImportRunning"] | components["schemas"]["ImportWaiting"] | components["schemas"]["ImportReviewing"] | components["schemas"]["ImportFinished"] | components["schemas"]["ImportStopped"] | components["schemas"]["ImportFailed"] | components["schemas"]["ImportInterrupted"];
         /**
          * ImportStopped
          * @description The import was stopped, by the stop answer or by the app shutting down.
@@ -823,6 +906,19 @@ export interface components {
             /** Message */
             message: string;
         };
+        /**
+         * KeepAnswer
+         * @description Keep the album under review in the library, and go on with the next.
+         */
+        KeepAnswer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "keep";
+            /** Album */
+            album: number;
+        };
         KeptCandidates: components["schemas"]["SearchKept"] | components["schemas"]["RescanKept"];
         /**
          * LeftOutFile
@@ -1025,6 +1121,50 @@ export interface components {
             track: number | null;
         };
         /**
+         * RemoveAnswer
+         * @description Remove the album under review from the library, as ``beet remove -d``
+         *     would: its rows, its copies in the music folder, its art and the folders
+         *     that leaves empty. The inbox is unchanged. Then go on with the next. An
+         *     album it replaced is not brought back.
+         */
+        RemoveAnswer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "remove";
+            /** Album */
+            album: number;
+        };
+        /**
+         * RemovedAlbum
+         * @description An album added to the library, then removed from it in its review: its
+         *     rows, its copies in the music folder, its art and its emptied folders are
+         *     gone. Its originals stay in the inbox, to import again.
+         */
+        RemovedAlbum: {
+            /**
+             * Folders
+             * @description Relative to the inbox, with forward slashes.
+             */
+            folders: string[];
+            /**
+             * Left Out
+             * @description Files in its folders that were not imported.
+             */
+            left_out: components["schemas"]["LeftOutFile"][];
+            /**
+             * Replaced
+             * @description Albums already in the library that it replaced when it was added. They are gone for good: removing it did not bring them back.
+             */
+            replaced: components["schemas"]["AlbumName"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            result: "removed";
+        };
+        /**
          * RescanAnswer
          * @description Read the album's files from its folders again, and look it up again
          *     with their tags. The album waits again once it has been looked up.
@@ -1059,6 +1199,33 @@ export interface components {
              * @constant
              */
             reason: "no_audio";
+        };
+        /**
+         * ReviewedTrack
+         * @description A track of the album under review, and its tags that are not the
+         *     album's (``AlbumReview.tags``).
+         */
+        ReviewedTrack: {
+            /**
+             * Original
+             * @description Its original in the inbox, relative to it, with forward slashes, as a LeftOutFile's path.
+             */
+            original: string;
+            /**
+             * Original Error
+             * @description Why the original could not be read, such as ReadError: its before values are then null. Null when it was read.
+             */
+            original_error: string | null;
+            /**
+             * Path
+             * @description Its copy in the music folder, relative to it, with forward slashes, escaped as the original's path.
+             */
+            path: string;
+            /**
+             * Tags
+             * @description By tag name.
+             */
+            tags: components["schemas"]["TagComparison"][];
         };
         /**
          * SearchAnswer
@@ -1166,7 +1333,7 @@ export interface components {
         /**
          * StopAnswer
          * @description Stop the whole import. Albums already imported stay. An album being
-         *     saved finishes first.
+         *     saved finishes first. An album in its review is kept.
          */
         StopAnswer: {
             /**
@@ -1177,6 +1344,33 @@ export interface components {
             /** Album */
             album: number;
         };
+        /** @enum {string} */
+        TagChange: "unchanged" | "changed" | "added" | "removed";
+        /**
+         * TagComparison
+         * @description One tag Beets manages, as read from the inbox original (``before``)
+         *     and from the library copy (``now``).
+         *
+         *     A value Beets reads as empty (an empty text, 0, false or no values) is
+         *     null: Beets stores it as no value. A tag empty in both files is not
+         *     listed.
+         *
+         *     - ``unchanged``: the same in both.
+         *     - ``changed``: in both, with different values.
+         *     - ``added``: only in the copy.
+         *     - ``removed``: only in the original.
+         */
+        TagComparison: {
+            before: components["schemas"]["TagValue"] | null;
+            change: components["schemas"]["TagChange"];
+            now: components["schemas"]["TagValue"] | null;
+            /**
+             * Tag
+             * @description Beets' name for the tag, such as albumartist or mb_trackid.
+             */
+            tag: string;
+        };
+        TagValue: string | number | boolean | string[];
         /**
          * TextChange
          * @description A value before (from the files) and after (as the option would store it).
@@ -1357,7 +1551,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ApplyAnswer"] | components["schemas"]["AsIsAnswer"] | components["schemas"]["SkipAnswer"] | components["schemas"]["StopAnswer"] | components["schemas"]["SearchAnswer"] | components["schemas"]["ReleaseIdAnswer"] | components["schemas"]["RescanAnswer"];
+                "application/json": components["schemas"]["ApplyAnswer"] | components["schemas"]["AsIsAnswer"] | components["schemas"]["SkipAnswer"] | components["schemas"]["StopAnswer"] | components["schemas"]["SearchAnswer"] | components["schemas"]["ReleaseIdAnswer"] | components["schemas"]["RescanAnswer"] | components["schemas"]["KeepAnswer"] | components["schemas"]["RemoveAnswer"];
             };
         };
         responses: {

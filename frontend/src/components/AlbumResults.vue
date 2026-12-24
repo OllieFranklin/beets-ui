@@ -34,6 +34,17 @@ function outcome(album: AlbumResult): Outcome {
               ]),
         ].join(" · "),
       };
+    case "removed":
+      return {
+        badge: "Removed",
+        tone: "neutral",
+        detail: [
+          "Removed from the library in its review; its originals are still in the inbox",
+          ...(album.replaced.length === 0
+            ? []
+            : [`${named(album.replaced)}, which it replaced, is gone`]),
+        ].join(" · "),
+      };
     case "skipped_duplicate":
       return {
         badge: "Already in the library",

@@ -138,7 +138,7 @@ def test_the_app_waits_beets_default_5_s_for_a_lock(tmp_path: Path) -> None:
 # Importing, with beets-ui's committed config or another file in its place.
 
 # Looks albums up in the fake source, never on MusicBrainz, and answers each
-# with its own tags.
+# with its own tags, keeping it in its review.
 IMPORT = """
 import json, sys, time
 from pathlib import Path
@@ -153,11 +153,14 @@ if config_file:
 use_fake_source()
 client = TestClient(create_app(None, Locations(Path(config), Path(music), Path(inbox))))
 assert client.post("/api/import", json={"folder": folder}).status_code == 202
-while (status := client.get("/api/import").json())["status"] in ("running", "waiting"):
+while (status := client.get("/api/import").json())["status"] in ("running", "waiting", "reviewing"):
     if status["status"] == "waiting":
         question = status["question"]
         answer = {"action": "as_is", "album": question["album"], "revision": question["revision"]}
         client.post("/api/import/answer", json=answer)
+    if status["status"] == "reviewing":
+        keep = {"action": "keep", "album": status["review"]["album"]}
+        client.post("/api/import/answer", json=keep)
     time.sleep(0.01)
 print(json.dumps(status))
 """

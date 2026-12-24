@@ -64,6 +64,8 @@ def status_of(code: ErrorCode) -> int:
             | "cleanup_pending"
             | "not_waiting"
             | "album_not_current"
+            | "not_reviewing"
+            | "review_waiting"
             | "duplicate_action_required"
             | "duplicate_action_not_needed"
             | "revision_not_current"

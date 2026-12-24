@@ -54,6 +54,11 @@ LOADED = "The Velvet Underground - Loaded"
 width: the second time, the first is already in the library."""
 PAINFUL = "Yo La Tengo - Painful"
 """As ``LOADED``, at the other screen width."""
+SIMPLE_THINGS = "Zero 7 - Simple Things"
+"""A plain album, for the end-to-end tests to import and remove in its review at
+one screen width."""
+STRIDULUM = "Zola Jesus - Stridulum"
+"""As ``SIMPLE_THINGS``, at the other screen width."""
 
 INBOX_FILES = (
     InboxFile(
@@ -202,6 +207,42 @@ INBOX_FILES = (
         album="Painful",
         track=2,
         year=1993,
+    ),
+    InboxFile(
+        f"{SIMPLE_THINGS}/01 I Have Seen.flac",
+        "flac",
+        title="I Have Seen",
+        artist="Zero 7",
+        album="Simple Things",
+        track=1,
+        year=2001,
+    ),
+    InboxFile(
+        f"{SIMPLE_THINGS}/02 Polaris.mp3",
+        "mp3",
+        title="Polaris",
+        artist="Zero 7",
+        album="Simple Things",
+        track=2,
+        year=2001,
+    ),
+    InboxFile(
+        f"{STRIDULUM}/01 Night.mp3",
+        "mp3",
+        title="Night",
+        artist="Zola Jesus",
+        album="Stridulum",
+        track=1,
+        year=2010,
+    ),
+    InboxFile(
+        f"{STRIDULUM}/02 Trust Me.flac",
+        "flac",
+        title="Trust Me",
+        artist="Zola Jesus",
+        album="Stridulum",
+        track=2,
+        year=2010,
     ),
 )
 """The demo inbox: albums of generated audio files, waiting to be imported."""

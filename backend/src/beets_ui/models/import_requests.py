@@ -57,7 +57,7 @@ class SkipAnswer(StrictModel):
 
 class StopAnswer(StrictModel):
     """Stop the whole import. Albums already imported stay. An album being
-    saved finishes first.
+    saved finishes first. An album in its review is kept.
     """
 
     action: Literal["stop"]
@@ -95,6 +95,27 @@ class RescanAnswer(StrictModel):
     album: int
 
 
+class KeepAnswer(StrictModel):
+    """Keep the album under review in the library, and go on with the next."""
+
+    action: Literal["keep"]
+    album: int
+
+
+class RemoveAnswer(StrictModel):
+    """Remove the album under review from the library, as ``beet remove -d``
+    would: its rows, its copies in the music folder, its art and the folders
+    that leaves empty. The inbox is unchanged. Then go on with the next. An
+    album it replaced is not brought back.
+    """
+
+    action: Literal["remove"]
+    album: int
+
+
+type ReviewAnswer = KeepAnswer | RemoveAnswer
+"""An answer about an album under review."""
+
 type LookupAnswer = SearchAnswer | ReleaseIdAnswer | RescanAnswer
 """An answer that looks the album up again rather than deciding about it."""
 
@@ -105,7 +126,9 @@ type Answer = Annotated[
     | StopAnswer
     | SearchAnswer
     | ReleaseIdAnswer
-    | RescanAnswer,
+    | RescanAnswer
+    | KeepAnswer
+    | RemoveAnswer,
     Field(discriminator="action"),
 ]
 

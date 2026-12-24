@@ -12,13 +12,9 @@ import pytest
 lazy from fastapi.testclient import TestClient
 
 from beets_ui.models.duplicates import AlbumName, DuplicateOutcome, ExistingAlbum
-from beets_ui.models.imports import (
-    ImportedAlbum,
-    ImportFailed,
-    ImportWaiting,
-    LeftOutFile,
-    SkippedAlbum,
-)
+from beets_ui.models.import_results import ImportedAlbum, SkippedAlbum
+from beets_ui.models.imports import ImportFailed, ImportWaiting
+from beets_ui.models.left_out import LeftOutFile
 from tests.importing import (
     LIBRARY_AS_READ,
     PASTEL_BLUES_COPIES,
@@ -26,7 +22,7 @@ from tests.importing import (
     Held,
     album_count,
     answer,
-    answer_settled,
+    answer_kept,
     current,
     files,
     import_as_is,
@@ -121,7 +117,7 @@ def test_replace_leaves_only_the_new_album_and_deletes_the_old_albums_files(
         # second file has a path the new album's does not.
         old_copies = files(areas.music)
 
-        status = answer_settled(
+        status = answer_kept(
             client,
             {
                 "action": "apply",
@@ -163,7 +159,7 @@ def test_keep_both_adds_the_album_beside_the_one_already_in_the_library(areas: A
         waiting = _import_twice(client)
         old_copies = files(areas.music)
 
-        status = answer_settled(
+        status = answer_kept(
             client,
             {
                 "action": "as_is",
@@ -279,7 +275,7 @@ def test_skip_leaves_an_album_with_duplicates_out(areas: Areas) -> None:
         waiting = _import_twice(client)
         before = tracks(client)
 
-        status = answer_settled(client, {"action": "skip", "album": waiting.question.album})
+        status = answer_kept(client, {"action": "skip", "album": waiting.question.album})
 
         assert status.status == "finished"
         assert [album.result for album in status.albums] == ["skipped"]
@@ -298,7 +294,7 @@ def test_an_album_added_to_the_library_after_the_question_is_skipped_as_a_duplic
         added = add_album(areas.library, "Nina Simone", "Pastel Blues", ["Sinnerman"])
         before = tracks(client)
 
-        status = answer_settled(
+        status = answer_kept(
             client, {"action": "as_is", "album": waiting.question.album, "revision": 1}
         )
 
@@ -322,7 +318,7 @@ def test_an_album_added_after_the_question_beside_one_decided_about_is_skipped(
         _ = add_album(areas.library, "Nina Simone", "Pastel Blues", ["Sinnerman"])
         music = files(areas.music)
 
-        status = answer_settled(
+        status = answer_kept(
             client,
             {
                 "action": "as_is",

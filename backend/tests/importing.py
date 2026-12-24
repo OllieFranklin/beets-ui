@@ -18,17 +18,12 @@ from beets_ui.app import create_app
 from beets_ui.library import saving
 from beets_ui.library.sqlite import read_only_connection
 from beets_ui.locations import Locations
-from beets_ui.models.imports import (
-    ImportInterrupted,
-    ImportStatus,
-    ImportWaiting,
-    InterruptedAlbum,
-    LeftOutFile,
-)
+from beets_ui.models.imports import ImportInterrupted, ImportStatus, ImportWaiting, InterruptedAlbum
 from tests.inbox_builder import build_inbox
 from tests.library_builder import TrackSpec, build_library
 from tests.seed import INBOX_FILES
 lazy from beets_ui.models.imports import AlbumQuestion
+lazy from beets_ui.models.left_out import LeftOutFile
 
 type _MaybeStatus = ImportStatus | None
 _Status = TypeAdapter[_MaybeStatus](_MaybeStatus)
@@ -108,11 +103,25 @@ def answer_settled(client: TestClient, body: dict[str, str | int]) -> ImportStat
     return settle(client)
 
 
+def keep_reviewed(client: TestClient, status: ImportStatus) -> ImportStatus:
+    """Keep the album under review, if one is, and settle."""
+    if status.status != "reviewing":
+        return status
+    return answer_settled(client, {"action": "keep", "album": status.review.album})
+
+
+def answer_kept(client: TestClient, body: dict[str, str | int]) -> ImportStatus:
+    """Answer, settle, and keep the album if it waits in its review."""
+    return keep_reviewed(client, answer_settled(client, body))
+
+
 def finish_as_is(client: TestClient) -> ImportStatus:
-    """Answer each album with its own tags until the import ends."""
+    """Answer each album with its own tags, and keep it in its review, until
+    the import ends.
+    """
     status = settle(client)
     while status.status == "waiting":
-        status = answer_settled(
+        status = answer_kept(
             client, {"action": "as_is", "album": status.question.album, "revision": 1}
         )
     return status

@@ -17,6 +17,11 @@ test clears it to hold a search while it runs.
 """
 searches_open.set()
 
+searched: list[str] = []
+"""The artist of each search of the fake source, in order, in this process. A
+test clears it to see which albums are looked up from then on.
+"""
+
 
 def use_fake_source() -> None:
     """Name the fake source in place of ``musicbrainz``, after beets-ui has

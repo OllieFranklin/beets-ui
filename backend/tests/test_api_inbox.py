@@ -13,8 +13,8 @@ from beets_ui.library import inbox_listing, list_inbox
 from beets_ui.library.inbox_listing import importable_albums
 from beets_ui.library.paths import relative_report
 from beets_ui.locations import Locations
-from beets_ui.models.imports import LeftOutFile
 from beets_ui.models.inbox import Inbox, InboxAlbum, InboxFolder
+from beets_ui.models.left_out import LeftOutFile
 from tests.importing import Areas, files, import_as_is, make_areas
 from tests.inbox_builder import InboxFile, build_inbox
 from tests.seed import (
@@ -24,6 +24,8 @@ from tests.seed import (
     MEZZANINE,
     PAINFUL,
     PASTEL_BLUES,
+    SIMPLE_THINGS,
+    STRIDULUM,
     WHITE_ALBUM,
 )
 
@@ -118,7 +120,7 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
             disc_count=2,
             left_out=[],
         ),
-        # Two plain albums, alike.
+        # Plain albums, alike.
         *(
             InboxAlbum(
                 folders=[folder],
@@ -128,7 +130,7 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
                 disc_count=1,
                 left_out=[],
             )
-            for folder in (LOADED, PAINFUL)
+            for folder in (LOADED, PAINFUL, SIMPLE_THINGS, STRIDULUM)
         ),
     ]
     assert inbox.left_out == []
@@ -198,7 +200,9 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
                         albums=[album],
                         folders=[],
                     )
-                    for album, folder in enumerate((LOADED, PAINFUL), start=5)
+                    for album, folder in enumerate(
+                        (LOADED, PAINFUL, SIMPLE_THINGS, STRIDULUM), start=5
+                    )
                 ),
             ],
         )
@@ -483,7 +487,7 @@ def test_an_inbox_that_does_not_exist_is_refused_without_its_path(
 def test_the_inbox_is_listed_without_a_library(areas: Areas) -> None:
     areas.library.unlink()
 
-    assert len(_inbox(areas.client()).albums) == 7
+    assert len(_inbox(areas.client()).albums) == 9
 
 
 def test_an_empty_inbox_has_no_albums_or_folders(tmp_path: Path) -> None:
