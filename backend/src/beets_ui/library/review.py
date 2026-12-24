@@ -1,0 +1,168 @@
+"""The review of an album an import has just saved: every tag Beets manages,
+read from the inbox original and from the library copy.
+
+See engineering/importing.md#the-review.
+"""
+
+import logging
+import os
+from dataclasses import dataclass
+lazy from collections.abc import Callable, Sequence
+lazy from pathlib import Path
+
+from beets.library import Album, Item, ReadError
+from pydantic import TypeAdapter, ValidationError
+
+from beets_ui.library.fields import AlbumNames, ItemPath
+from beets_ui.library.paths import relative_report
+from beets_ui.library.reasons import exception_reason
+from beets_ui.models.review import AlbumReview, ReviewedTrack, TagChange, TagComparison, TagValue
+lazy from beets_ui.models.duplicates import DuplicateOutcome
+
+logger = logging.getLogger(__name__)
+
+_NOT_COMPARED = frozenset({"lyrics"})
+"""Tags left out of the review for now: lyrics come with the lyrics plugin."""
+
+type _MaybeValue = TagValue | None
+_VALUE = TypeAdapter[_MaybeValue](_MaybeValue, config={"strict": True})
+
+type _Tags = dict[str, TagValue]
+"""A file's tags that have a value."""
+
+
+def _compared_tags() -> list[str]:
+    """The tags Beets reads from a file and writes to it, by name."""
+    return sorted(Item.writable_media_fields - _NOT_COMPARED)
+
+
+def _value(item: Item, tag: str) -> TagValue | None:
+    """``item``'s value for ``tag``, or None if Beets reads it as empty."""
+    try:
+        value = _VALUE.validate_python(item.get(tag))
+    except ValidationError:
+        logger.exception("Tag %s of %s has a value the review cannot show", tag, item.path)
+        raise
+    if value is None or value == "" or value == [] or value is False:
+        return None
+    if not isinstance(value, bool) and value == 0:
+        return None
+    return value
+
+
+def _read(path: bytes, tags: list[str]) -> _Tags:
+    item = Item.from_path(path)
+    return {tag: value for tag in tags if (value := _value(item, tag)) is not None}
+
+
+def _compare(tag: str, before: TagValue | None, now: TagValue | None) -> TagComparison | None:
+    change: TagChange
+    if before is None and now is None:
+        return None
+    if before is None:
+        change = "added"
+    elif now is None:
+        change = "removed"
+    else:
+        change = "unchanged" if before == now else "changed"
+    return TagComparison(tag=tag, before=before, now=now, change=change)
+
+
+def _agreed(tags: Sequence[_Tags], tag: str) -> bool:
+    """Whether every file has the same value for ``tag``, or none."""
+    return len({repr(file.get(tag)) for file in tags}) <= 1
+
+
+class _TrackTags:
+    """A track's tags before and now, and why its original could not be read."""
+
+    def __init__(self, original: bytes, copy: bytes, tags: list[str]) -> None:
+        self.original: bytes = original
+        self.copy: bytes = copy
+        self.error: str | None = None
+        self.before: _Tags = {}
+        try:
+            self.before = _read(original, tags)
+        except ReadError as error:
+            # The inbox may have changed since the album was read.
+            logger.exception("The original %s could not be read for the review", original)
+            self.error = exception_reason(error)
+        self.now: _Tags = _read(copy, tags)
+
+
+@dataclass(frozen=True)
+class SavedAlbum:
+    """An album an import has just saved, as its review needs it."""
+
+    number: int
+    """Its number, as its question had it."""
+    album: Album
+    copies: Sequence[tuple[bytes, Item]]
+    """Each inbox original, with the track in the library copied from it."""
+    folders: list[str]
+    duplicates: DuplicateOutcome | None
+
+
+def album_review(
+    saved: SavedAlbum, relative: Callable[[bytes], str], music_dir: Path
+) -> AlbumReview:
+    """The review of ``saved``. ``relative`` reports an inbox path as the API
+    does, and ``music_dir`` is the music area as Beets has it, which each
+    copy's path starts with.
+    """
+    tags = _compared_tags()
+    tracks = [
+        _TrackTags(original, ItemPath.model_validate(item).path, tags)
+        for original, item in saved.copies
+    ]
+    album_level = frozenset(Album.item_keys)
+    album_tags = [
+        tag
+        for tag in tags
+        if tag in album_level
+        and _agreed([track.before for track in tracks], tag)
+        and _agreed([track.now for track in tracks], tag)
+    ]
+    first = tracks[0] if tracks else None
+    names = AlbumNames.model_validate(saved.album)
+    return AlbumReview(
+        album=saved.number,
+        album_id=names.id,
+        album_artist=names.albumartist,
+        album_title=names.album,
+        release_id=None if first is None else _text(first.now.get("mb_albumid")),
+        track_count=len(tracks),
+        folders=saved.folders,
+        path=_folder([track.copy for track in tracks], music_dir),
+        duplicates=saved.duplicates,
+        tags=_comparisons(album_tags, first),
+        tracks=[
+            ReviewedTrack(
+                original=relative(track.original),
+                path=relative_report(track.copy, music_dir),
+                original_error=track.error,
+                tags=_comparisons([tag for tag in tags if tag not in album_tags], track),
+            )
+            for track in tracks
+        ],
+    )
+
+
+def _comparisons(tags: list[str], track: _TrackTags | None) -> list[TagComparison]:
+    if track is None:
+        return []
+    compared = (_compare(tag, track.before.get(tag), track.now.get(tag)) for tag in tags)
+    return [comparison for comparison in compared if comparison is not None]
+
+
+def _text(value: TagValue | None) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _folder(copies: list[bytes], music_dir: Path) -> str:
+    """The folder that holds every copy, relative to the music area."""
+    if not copies:
+        return "."
+    # Decoded as Beets does, so that encoding them again gives back their bytes.
+    folder = os.path.commonpath([Path(os.fsdecode(copy)).parent for copy in copies])
+    return relative_report(os.fsencode(folder), music_dir)

@@ -34,8 +34,15 @@ album artist, album, year, track count, formats, when it was added).
   Before Beets removes them, `AlbumTask.remove_duplicates` adds each album's
   ID, album artist and title to the record of the album being saved
   ([importing.md](importing.md#interrupted-imports)).
-- **Results.** An imported album's result names the albums it replaced or
-  was kept beside (`DuplicateOutcome`).
+- **Results.** An imported album's result, and its review, name the albums
+  it replaced or was kept beside (`DuplicateOutcome`).
+- **Removing it in the review** does not bring back an album it replaced:
+  the replace happened before it was saved, and its files are gone. The
+  review warns, and so does the confirmation to remove it, and the removed
+  album's result names the album as gone
+  ([importing.md](importing.md#the-review)). Carrying out the replace only
+  on Keep would mean changing when Beets removes duplicates, inside its
+  pipeline.
 
 Merge and upgrade, Beets' other actions, are not offered (open questions 11
 and 17 in [docs/design/import.md](../docs/design/import.md#open-questions)).

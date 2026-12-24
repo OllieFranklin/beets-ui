@@ -19,6 +19,9 @@ export type FileChange = components["schemas"]["FileChange"];
 export type ReleaseTrack = components["schemas"]["ReleaseTrack"];
 export type AlbumResult = components["schemas"]["AlbumResult"];
 export type InterruptedAlbum = components["schemas"]["InterruptedAlbum"];
+export type AlbumReview = components["schemas"]["AlbumReview"];
+export type ReviewedTrack = components["schemas"]["ReviewedTrack"];
+export type TagComparison = components["schemas"]["TagComparison"];
 export type Answer =
   | components["schemas"]["ApplyAnswer"]
   | components["schemas"]["AsIsAnswer"]
@@ -26,7 +29,9 @@ export type Answer =
   | components["schemas"]["StopAnswer"]
   | components["schemas"]["SearchAnswer"]
   | components["schemas"]["ReleaseIdAnswer"]
-  | components["schemas"]["RescanAnswer"];
+  | components["schemas"]["RescanAnswer"]
+  | components["schemas"]["KeepAnswer"]
+  | components["schemas"]["RemoveAnswer"];
 
 const importKey = ["import"] as const;
 
@@ -36,8 +41,8 @@ export const RUNNING_POLL_INTERVAL = 1000;
 /**
  * The current or last import (`GET /api/import`), or null if none has run
  * since the server started. While it is running, looking an album up or
- * saving one, it is fetched again every second. Once it waits for an answer
- * or has ended, it changes only when it is answered or another import starts,
+ * saving one, it is fetched again every second. Once it waits for an answer,
+ * or for an album's review, or has ended, it changes only when it is answered or another import starts,
  * which refetch it.
  */
 export function useImport() {

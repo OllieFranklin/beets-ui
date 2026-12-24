@@ -77,6 +77,24 @@ test("an album imported from the inbox with its files' own tags, after its relea
     expect(overflow, "the page scrolls sideways").toBe(0);
     await page.getByRole("button", { name: "Add to library" }).click();
 
+    // Added, it waits in its review. Its files were copied unchanged, so every
+    // tag is unchanged, and hidden until asked for.
+    await expect(page.getByText(/This album is now in your library/)).toBeVisible();
+    await expect(page.getByRole("heading", { level: 3, name: "The album's tags" })).toBeVisible();
+    await expect(page.getByRole("table")).toHaveCount(0);
+    await page.getByRole("button", { name: "Show unchanged tags" }).click();
+    const albumTags = page.getByRole("table", { name: "The album's tags" });
+    await expect(albumTags.getByRole("cell", { name: "unchanged" }).first()).toBeVisible();
+    await expect(page.getByRole("cell", { name: "changed", exact: true })).toHaveCount(0);
+    for (const title of tracks) {
+      await expect(page.getByRole("cell", { name: title, exact: true })).toHaveCount(2);
+    }
+    const reviewOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(reviewOverflow, "the review scrolls sideways").toBe(0);
+    await page.getByRole("button", { name: "Keep" }).click();
+
     await expect(page.getByText(`The import of ${folder} has finished.`)).toBeVisible();
     await expect(
       page.getByText(`With its files' own tags · ${String(tracks.length)} tracks`),
@@ -157,6 +175,7 @@ test("an album imported again shows the one already in the library, and Keep bot
       page.getByRole("heading", { level: 3, name: "Already in the library" }),
     ).toHaveCount(0);
     await page.getByRole("button", { name: "Add to library" }).click();
+    await page.getByRole("button", { name: "Keep" }).click();
     await expect(page.getByText(`The import of ${folder} has finished.`)).toBeVisible();
 
     await importFromInbox();
@@ -177,6 +196,10 @@ test("an album imported again shows the one already in the library, and Keep bot
 
     await page.getByRole("radio", { name: /Keep both/ }).click();
     await add.click();
+    await expect(
+      page.getByText(`It was added beside ${name}, already in the library.`),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Keep" }).click();
 
     await expect(page.getByText(`The import of ${folder} has finished.`)).toBeVisible();
     await expect(page.getByText(`Kept beside ${name}`)).toBeVisible();
@@ -191,4 +214,88 @@ test("an album imported again shows the one already in the library, and Keep bot
     await expectInLibrary(page, title, 2);
   }
   await expect(page.getByRole("table", { name: "Tracks" })).toBeVisible();
+});
+
+// Removed in its review at each width. No other test imports these albums.
+const removed: Partial<Record<string, { folder: string; name: string; tracks: string[] }>> = {
+  narrow: {
+    folder: "Zero 7 - Simple Things",
+    name: "Zero 7 – Simple Things",
+    tracks: ["I Have Seen", "Polaris"],
+  },
+  wide: {
+    folder: "Zola Jesus - Stridulum",
+    name: "Zola Jesus – Stridulum",
+    tracks: ["Night", "Trust Me"],
+  },
+};
+
+function albumRemovedFor(project: string): { folder: string; name: string; tracks: string[] } {
+  const album = removed[project];
+  if (album === undefined) {
+    throw new Error(`No album to remove for the ${project} project`);
+  }
+  return album;
+}
+
+/**
+ * Expects the library page to list no track titled `title`. Its table is
+ * virtual (see `expectInLibrary`), so this looks at every part of it, half a
+ * screen at a time, from the top to the bottom of the page.
+ */
+async function expectNotInLibrary(page: Page, title: string): Promise<void> {
+  const cells = page
+    .getByRole("table", { name: "Tracks" })
+    .getByRole("cell", { name: title, exact: true });
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
+  for (;;) {
+    await expect(cells).toHaveCount(0);
+    const atBottom = await page.evaluate(() => {
+      const bottom = window.scrollY + window.innerHeight >= document.body.scrollHeight - 1;
+      window.scrollBy(0, window.innerHeight / 2);
+      return bottom;
+    });
+    if (atBottom) {
+      return;
+    }
+  }
+}
+
+test("an album removed in its review leaves the library, and stays in the inbox", async ({
+  page,
+}, testInfo) => {
+  const { folder, name, tracks } = albumRemovedFor(testInfo.project.name);
+
+  await whileImporting(async () => {
+    await page.goto("/inbox");
+    await page.getByRole("treeitem").filter({ hasText: folder }).first().click();
+    await page.getByRole("button", { name: "Import" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: folder })).toBeVisible();
+    await expect(page.getByText(/you review its tags, and can still remove it/)).toBeVisible();
+    await page.getByRole("button", { name: "Add to library" }).click();
+
+    await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+    await page.getByRole("button", { name: "Remove from library" }).click();
+    const dialog = page.getByRole("alertdialog", { name: `Remove ${name} from the library?` });
+    await expect(dialog.getByText(/The originals stay in the inbox/)).toBeVisible();
+    await dialog.getByRole("button", { name: "Remove from library" }).click();
+
+    await expect(page.getByText(`The import of ${folder} has finished.`)).toBeVisible();
+    await expect(page.getByText(/Removed from the library in its review/)).toBeVisible();
+  });
+
+  await page
+    .getByRole("navigation", { name: "Pages" })
+    .getByRole("link", { name: "Library" })
+    .click();
+  await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Tracks" })).toBeVisible();
+  for (const title of tracks) {
+    await expectNotInLibrary(page, title);
+  }
+
+  await page.goto("/inbox");
+  await expect(page.getByRole("treeitem").filter({ hasText: folder })).not.toHaveCount(0);
 });

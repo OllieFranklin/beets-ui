@@ -103,11 +103,25 @@ def answer_settled(client: TestClient, body: dict[str, str | int]) -> ImportStat
     return settle(client)
 
 
+def keep_reviewed(client: TestClient, status: ImportStatus) -> ImportStatus:
+    """Keep the album under review, if one is, and settle."""
+    if status.status != "reviewing":
+        return status
+    return answer_settled(client, {"action": "keep", "album": status.review.album})
+
+
+def answer_kept(client: TestClient, body: dict[str, str | int]) -> ImportStatus:
+    """Answer, settle, and keep the album if it waits in its review."""
+    return keep_reviewed(client, answer_settled(client, body))
+
+
 def finish_as_is(client: TestClient) -> ImportStatus:
-    """Answer each album with its own tags until the import ends."""
+    """Answer each album with its own tags, and keep it in its review, until
+    the import ends.
+    """
     status = settle(client)
     while status.status == "waiting":
-        status = answer_settled(
+        status = answer_kept(
             client, {"action": "as_is", "album": status.question.album, "revision": 1}
         )
     return status

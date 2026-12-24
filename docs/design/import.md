@@ -3,7 +3,8 @@
 Status: **partly built**. The API imports a folder of the inbox, album by
 album, waits for an answer about each (a release, the files' own tags, or
 skip, and whether to replace an album already in the library or keep both),
-and cleans up an album an interrupted import left half-imported. The
+reviews each album once it is saved, to keep or remove it, and cleans up an
+album an interrupted import left half-imported. The
 inbox page lists the inbox as albums and starts an import of one folder.
 How those work is in [importing.md](../../engineering/importing.md) and
 [inbox-listing.md](../../engineering/inbox-listing.md). This note keeps only
@@ -111,7 +112,8 @@ will find, and imports one folder at a time
 The import page at `/import` follows the current or last import, says
 whether it is working (looking up or saving, without saying which) or
 waits, lists the albums finished so far, and offers Skip this album and
-Stop the import for every waiting album. How it loads and answers is in
+Stop the import for every waiting album. Once an album is in the library,
+its ways out are Keep and Remove from library, in its review. How it loads and answers is in
 [server-state.md](../../engineering/server-state.md). Still to come:
 
 - **You see**, at all times:
@@ -126,9 +128,6 @@ Stop the import for every waiting album. How it loads and answers is in
       changed.
     - **several albums:** Skip this album, until it is added to the library,
       and Stop, which ends the whole import.
-
-    Once an album is in the library, its way out is removing it, in the
-    review.
 - **Underneath:** skipping while an album is still loading is remembered, and
   answered as `SKIP` when Beets asks about it.
 
@@ -162,7 +161,8 @@ penalties behind a release's score, in words, the album's tags from → to,
 which file goes to which track with disc, number and title changes, the
 release's tracks with no file, and the files not on the release, with each
 changed value marked. Add to library, the one forward action, adds the
-chosen option; Skip and Stop sit apart from it. A failed lookup is
+chosen option, and the question says the album can still be removed in its
+review; Skip and Stop sit apart from it. A failed lookup is
 explained. When the chosen option would duplicate an album already in the
 library, it is shown next to the album being imported, and Add to library
 waits until you choose to replace it, after confirming, or keep both
@@ -178,8 +178,6 @@ when that was your search or a release ID. Still to come:
   - For a candidate found by an audio fingerprint, that it was.
 
   You can:
-  - **Add to library**, the one forward action. Once the review can remove
-    an album, it says you can undo afterwards.
   - **Edit tags**, only for the files' own tags. With no release to take tags
     from, the files' tags are the album's identity, and lyrics and art are
     looked up with them, so they need fixing before the album is added.
@@ -237,25 +235,26 @@ when that was your search or a release ID. Still to come:
   offered, would need the same. Question 11 decides whether beets-ui should
   do better.
 
-  Stop, pressed while an album is saving, takes effect when saving has
-  finished, at the review, so beets-ui itself never leaves an album
-  half-imported.
-
 ### 6. Review ⏸
 
 This is where you make the tags perfect, with the plugins' results in front
 of you.
 
+Once an album is saved, the import waits in its review
+([importing.md](../../engineering/importing.md#the-review)). The import page
+says it is in the library and where, shows any duplicate it replaced or was
+kept beside, and the tags Beets manages, the album's and then each track's,
+before (the inbox original) and now (the library copy), read from both
+files, with each change marked; unchanged tags are hidden until you ask.
+Keep goes on; Remove from library, after confirming, removes it as
+`beet remove -d` would. Still to come:
+
 - **You see:**
-  - The album: its cover, where it now is in the music folder, and any
-    warnings (no lyrics for some tracks, no cover art found, what happened to
-    a duplicate).
-  - The album's tags, and then each track's tags, as three columns: before
-    (the inbox original), now (the library copy) and what changed it (the
-    match, a plugin by name, or you). Changes are marked: changed, added,
-    blanked (`zero`) or removed (`scrub`). Each track shows its new file
-    path, its lyrics (text expandable) and its embedded art. Unchanged tags
-    are hidden unless you ask for them.
+  - The album's cover, and warnings such as no lyrics for some tracks, or no
+    cover art found.
+  - A third column: what changed each tag (the match, a plugin by name, or
+    you), and blanked (`zero`) and removed (`scrub`) told apart. Each track
+    shows its lyrics (text expandable) and its embedded art.
   - The release ID, which identifies the release and can't be edited here.
 
   You can:
@@ -264,23 +263,16 @@ of you.
     update as you type. If you change a title, artist or album, you are
     offered to look up lyrics and cover art again with the new values,
     because they were looked up with the old ones.
-  - **Keep** it: this saves any edits and moves on to the next album, or
-    finishes.
-  - **Remove from library**, after confirming. The album leaves the library
-    and its folder is deleted. The originals are still in the inbox, and you
-    can import it again when this import ends.
+  - **Keep** it, which saves any edits.
 
-- **Underneath:** the review waits at the end of saving
-  (`ImportTask.finalize`), on the import's one thread, so the import doesn't
-  continue until you answer (question 2). The comparison reads the tags
-  straight from both files on disk, so it shows every change, including
-  those made only in the files (`scrub`, `embedart`).
+- **Underneath:**
   - Edits are written to the library copy together, as `beet modify` would.
     Because tags are written again, `zero` and `scrub` run again, which keeps
     the result consistent. If an edit changes the path, the files are moved.
   - Looking up lyrics and art again runs what `beet lyrics` and
     `beet fetchart` do, for this album only.
-  - **Remove** works like `beet remove -d` for this album.
+  - The comparison reads raw tags too, once `scrub` can remove tags Beets
+    doesn't manage.
 
 ### 7. Between albums
 
@@ -314,7 +306,6 @@ answer for an album that no longer waits is in
 | Situation                                        | Result                                                                        |
 | ------------------------------------------------ | ----------------------------------------------------------------------------- |
 | You close the browser tab                        | The import keeps waiting. Reopen the import page to carry on, or stop it.     |
-| You stop during the review                       | Not decided yet (question 10).                                                |
 | A plugin fails, e.g. the lyrics site is down     | The album still imports. The failure is shown while saving and in the review. |
 | A plugin tries to ask a question in the terminal | It fails with a clear error instead of hanging the server.                    |
 
@@ -409,11 +400,11 @@ valid.
    variable does not cross threads. Doing it means a stage of beets-ui's own
    that answers, adds and copies on one thread, after parallel read and
    lookup stages.
-2. Holding the next album's question until the current review is finished.
-   From the spike (#32): on one thread this needs nothing more. A review
-   that waits at the end of saving holds the next album's lookup and
-   question until it ends. If lookups later run ahead (question 1), only the
-   question is held.
+2. **Answered (#76):** the review waits at the end of saving, on the
+   import's one thread, so the next album is not looked up or asked about
+   until it is answered
+   ([importing.md](../../engineering/importing.md#the-review)). If lookups
+   later run ahead (question 1), only the question is held.
 3. **Answered (#52):** duplicates are found for each option while the album
    waits, and decided before Add to library
    ([import-duplicates.md](../../engineering/import-duplicates.md)).
@@ -432,16 +423,14 @@ valid.
    but doesn't write the separate synced-lyrics tag (SYLT). Only its own
    command does that. Check what ends up in the files compared with what
    `beet import` produces today.
-10. Stopping, or a restart, while an album is in the review. It is already in
-    the library. Removing it matches "the current album is lost"; leaving it
-    matches what killing `beet import` would do. Decide which.
-11. Removing an album after choosing **replace** or **merge** for a duplicate:
-    the old album is already gone, and removing can't bring it back. Options:
-    warn, or only carry out the replace or merge when you keep the album.
-    Also decide whether **merge** is worth offering at all, since it is the
-    hardest to explain and to undo. The same applies to a restart while the
-    new album is saving: the startup cleanup removes the new album, and the
-    old one is already gone.
+10. **Answered (#76):** stopping, or a restart, during the review keeps the
+    album, as killing `beet import` would leave it
+    ([importing.md](../../engineering/importing.md#the-review)).
+11. **Answered for replace (#76):** removing an album that replaced another
+    warns that the old one is gone
+    ([import-duplicates.md](../../engineering/import-duplicates.md)). Still
+    open: whether **merge** is worth offering at all, since it is the hardest
+    to explain and to undo, and how removing a merged album would work.
 12. Folders of unrelated loose tracks, which Beets treats as one album: warn
     and allow them, or refuse them until singletons are supported.
 13. `beet mbsync` (refreshing albums from MusicBrainz) would overwrite tags

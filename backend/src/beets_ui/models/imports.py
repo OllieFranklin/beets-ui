@@ -1,6 +1,6 @@
 """The import's status, and each album's question. Served by ``/api/import``
-(``api/imports.py``). Each album's result is in ``import_results.py``, and
-what a client sends in ``import_requests.py``.
+(``api/imports.py``). Each album's result is in ``import_results.py``, its
+review in ``review.py``, and what a client sends in ``import_requests.py``.
 """
 
 from typing import Annotated, Literal
@@ -13,6 +13,7 @@ lazy from beets_ui.models.duplicates import AlbumDuplicates, AlbumName
 lazy from beets_ui.models.import_results import AlbumResult
 lazy from beets_ui.models.left_out import AlbumFolders, LeftOutFile
 lazy from beets_ui.models.match_detail import MatchDetail
+lazy from beets_ui.models.review import AlbumReview
 
 
 class SearchKept(StrictModel):
@@ -149,6 +150,15 @@ class ImportWaiting(_ImportFields):
     question: AlbumQuestion
 
 
+class ImportReviewing(_ImportFields):
+    """An album has just been saved, and waits in its review to be kept or
+    removed. The next album is not looked up until it is answered.
+    """
+
+    status: Literal["reviewing"]
+    review: AlbumReview
+
+
 class ImportFinished(_ImportFields):
     status: Literal["finished"]
 
@@ -187,6 +197,7 @@ class ImportInterrupted(StrictModel):
 type ImportStatus = Annotated[
     ImportRunning
     | ImportWaiting
+    | ImportReviewing
     | ImportFinished
     | ImportStopped
     | ImportFailed

@@ -94,6 +94,8 @@ const messageBodyCodes = {
   cleanup_pending: true,
   not_waiting: true,
   album_not_current: true,
+  not_reviewing: true,
+  review_waiting: true,
   candidate_not_found: true,
   duplicate_action_required: true,
   duplicate_action_not_needed: true,
@@ -209,6 +211,10 @@ function bodyMessage(body: ErrorBody): string {
       return "Nothing waits for an answer any more: it may have been answered in another tab. The import is shown as it is now.";
     case "album_not_current":
       return "That album no longer waits for an answer: it may have been answered in another tab. The import is shown as it is now.";
+    case "not_reviewing":
+      return "That album hasn't been added to the library yet, so there is nothing to keep or remove. The import is shown as it is now.";
+    case "review_waiting":
+      return "That album is already in the library, waiting in its review: keep it or remove it. The import is shown as it is now.";
     case "candidate_not_found":
       return "That release is no longer offered for the album. The import is shown as it is now: choose again.";
     case "duplicate_action_required":

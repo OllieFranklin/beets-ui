@@ -1,7 +1,8 @@
 # Importing
 
-How beets-ui imports albums from the inbox into the library, and how an
-import waits for an answer about each album. Read this before changing the
+How beets-ui imports albums from the inbox into the library, how an import
+waits for an answer about each album, and how it reviews each album it
+saves. Read this before changing the
 import's modules in the library adapter (`backend/src/beets_ui/library/`,
 listed in [backend.md](backend.md#module-layout)), the `/api/import`
 endpoints, or the fake metadata source and network guard tests use. How an
@@ -13,10 +14,12 @@ general, and what it trusts Beets with, is in [beets.md](beets.md).
 
 `POST /api/import` imports a folder of the inbox, given relative to it, as
 `beet import <folder>` would: every album Beets finds in it, each looked up
-and then waiting for an answer. `Importer` runs it as a Beets
+and then waiting for an answer, and once saved, waiting in its
+[review](#the-review). `Importer` runs it as a Beets
 `ImportSession` on a background thread and returns at once.
 `GET /api/import` reports it, and `POST /api/import/answer` answers the album
-that waits. One import runs at a time; a waiting import counts as running.
+that waits. One import runs at a time; an import waiting on a question or a review counts
+as running.
 
 - **Before starting**, everything that can be checked is: the areas (as for
   reading), that the music folder, the config folder and the library can be
@@ -76,7 +79,8 @@ that waits. One import runs at a time; a waiting import counts as running.
   name that is not valid UTF-8 are escaped (`caf\xe9.jpg`), so the status
   is always valid JSON.
 - **Results.** Each album reports its result when Beets finalizes it
-  (`AlbumTask.finalize`), one of the result models in `models/imports.py`.
+  (`AlbumTask.finalize`), after its review, one of the result models in
+  `models/import_results.py`.
   An exception from Beets fails the import, with a
   message that names its type (and an `OSError`'s reason) but no host path;
   the server log has it in full. The status lives in memory: after a restart
@@ -162,13 +166,61 @@ which are not looked up any more, so each is reported as `not_imported` and
 the import ends as `stopped`. Beets' own way, raising `ImportAbortError`,
 would end it without reporting them. In Beets' threaded pipeline it also
 drops albums already added and queued for copying, leaving them
-half-imported; `beet` has that problem.
+half-imported; `beet` has that problem. An album already saved is kept: Stop
+during its review keeps it, and a stop while an album saves reaches its
+review as a keep, so that album is not reviewed.
 
 **Shutting down** stops the import the same way: the app's lifespan calls
 `Importer.shutdown`, which waits up to 10 s (`SHUTDOWN_TIMEOUT` in
-`app.py`, inside Compose's 15 s grace) for it to end. A waiting import ends
-at once. One looking an album up again ends once that lookup has finished:
+`app.py`, inside Compose's 15 s grace) for it to end. An import waiting on a
+question or a review ends at once; an album in its review is kept. One looking an album up again ends once that lookup has finished:
 the album is not asked about again, and is not imported.
+
+## The review
+
+Once an album is saved, the import waits in its review before it goes on:
+`GET /api/import` reports `"status": "reviewing"` with the review
+(`models/review.py`), numbered as the album's question was. `keep` and
+`remove` answer it.
+
+- **Where it waits.** `AlbumTask.finalize` waits for the answer before it
+  calls Beets' own `finalize`. Beets' `manipulate_files` has copied the
+  files, written their tags and run `import_task_files` by then, and
+  `AlbumTask.manipulate_files` has deleted the record of the album being
+  saved ([import-recovery.md](import-recovery.md)). So the album under
+  review is fully saved, and a restart or a failure has nothing to clean
+  up. The pipeline runs on one thread, so the next album is not read or
+  looked up until the review is answered: holding the next album needs
+  nothing more.
+- **What it compares.** `review.py` reads each copy in the music area, and
+  the inbox original it was copied from (noted before Beets copies it),
+  with Beets' `Item.from_path`, which reads them with mediafile. It
+  compares the tags Beets writes (`Item.writable_media_fields`), apart from
+  lyrics, which come with the lyrics plugin. A value Beets reads as empty
+  (an empty text, 0, false or no values) counts as no value. A tag of the
+  album (`Album.item_keys`) that every track agrees on, both before and now,
+  is listed once for the album; any other tag, on each track. An original
+  that can no longer be read is reported on its track, with no values
+  before. The page hides unchanged tags until asked.
+- **Keep** reports the album as `imported`, and Beets' `finalize` runs as
+  usual.
+- **Remove** works like `beet remove -d` for the album (`removal.py`): its
+  rows and its tracks' rows go first, in one transaction, rolled back if it
+  fails, since Beets commits even then. Then its tracks' files and its art
+  are deleted, and the folders left empty in the music area pruned. A file
+  outside the music area, in the inbox, or that another album points at is
+  never deleted, as in the cleanup. The album is reported as `removed`,
+  naming any album it replaced: that one is gone already
+  ([import-duplicates.md](import-duplicates.md)), and is not brought back.
+  Beets' `finalize` is not run for it: with resuming and incremental imports
+  forced off, it would only tell plugins that the album was imported.
+- **A removal that fails** fails the import. If the rows cannot be removed,
+  nothing is deleted. If a file cannot be deleted, the rest still are, and
+  the failure names each file left in the music area. Either way the
+  library never keeps an album whose files have been deleted.
+- **Stop and restarts.** Stop keeps the album and ends the import, and so
+  does shutting down. A restart during the review needs nothing: there is no
+  record. This matches what killing `beet import` would leave.
 
 ## Tests
 
@@ -180,6 +232,8 @@ No test reaches MusicBrainz.
   title spells an apostrophe differently from the file's), a release with a
   track that has no file, and a poor match, and for an album a test builds,
   a release with fewer tracks than its files. It fails for one artist.
+  It records the artist of each search (`searched` in
+  `tests/fake_source.py`), so a test can see which albums were looked up.
   It looks a release up by its ID, given bare or as a link, which it reads
   through Beets' own `extract_release_id` with a pattern the plugin adds
   for its source, and fails for one ID. It searches by artist alone, as at
@@ -217,8 +271,10 @@ No test reaches MusicBrainz.
 `inbox_dir_not_configured`, `inbox_dir_not_found` or `library_not_writable`,
 400 `invalid_folder`, 404 `folder_not_found`, and 409 `import_running` or
 `cleanup_pending`. `POST /api/import/answer` refuses with 409 `not_waiting`,
-`album_not_current`, `revision_not_current`, `duplicate_action_required`
-or `duplicate_action_not_needed`, 404 `candidate_not_found`, 400
+`album_not_current`, `revision_not_current`, `duplicate_action_required`,
+`duplicate_action_not_needed`, `not_reviewing` (keep or remove while a
+question waits) or `review_waiting` (a question's answer while a review
+waits), 404 `candidate_not_found`, 400
 `blank_search` or `invalid_release_id`, and 422 for a malformed answer.
 Messages never include a host path.
 
@@ -226,7 +282,8 @@ Messages never include a host path.
 
 - The import relies on Beets internals beyond the plugin surface: its
   pipeline stages, `ImportTask.add`, `lookup_candidates`,
-  `manipulate_files`, `finalize`, `set_choice`, `find_duplicates` and
+  `manipulate_files`, `finalize` (skipped for a removed album),
+  `Item.writable_media_fields`, `Album.item_keys`, `set_choice`, `find_duplicates` and
   `remove_duplicates`, `ImportSession.choose_match` and
   `get_duplicate_action`,
   `albums_in_dir`, and the listener registry. A Beets upgrade must be checked
@@ -249,8 +306,8 @@ Messages never include a host path.
   `library_unreadable`. Commits that long are not expected at this size.
 - The record survives a stopped process, not a power cut: the folder is not
   synced after the rename.
-- Removing empty folders can remove an empty folder that was there before
-  the import. A folder holding only clutter such as `.DS_Store` is kept.
+- Removing empty folders, in a cleanup or a removal, can remove an empty
+  folder that was there before the import. A folder holding only clutter such as `.DS_Store` is kept.
 - Replacing deletes the old album's files for good. If saving the new album
   is interrupted after that, the cleanup removes the new album too, and the
   old one is already gone: the backup it takes holds library rows only, and

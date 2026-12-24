@@ -128,6 +128,7 @@
           "mapping": {
             "imported": "#/components/schemas/ImportedAlbum",
             "not_imported": "#/components/schemas/NotImportedAlbum",
+            "removed": "#/components/schemas/RemovedAlbum",
             "skipped": "#/components/schemas/SkippedByAnswer",
             "skipped_duplicate": "#/components/schemas/SkippedAlbum"
           },
@@ -136,6 +137,9 @@
         "oneOf": [
           {
             "$ref": "#/components/schemas/ImportedAlbum"
+          },
+          {
+            "$ref": "#/components/schemas/RemovedAlbum"
           },
           {
             "$ref": "#/components/schemas/SkippedAlbum"
@@ -147,6 +151,101 @@
             "$ref": "#/components/schemas/NotImportedAlbum"
           }
         ]
+      },
+      "AlbumReview": {
+        "additionalProperties": false,
+        "description": "An album just saved, waiting to be kept or removed:\n``POST /api/import/answer`` with ``keep`` or ``remove``.\n\nIts tags are read from the files on disk: each copy in the music folder\nand the original in the inbox it came from. The album's tags are those\nevery track agrees on, both before and now. A tag the tracks disagree on\nis listed on each track instead.",
+        "properties": {
+          "album": {
+            "description": "The album's number, as its question had it. An answer names it, so an answer meant for another album is refused.",
+            "title": "Album",
+            "type": "integer"
+          },
+          "album_artist": {
+            "title": "Album Artist",
+            "type": "string"
+          },
+          "album_id": {
+            "description": "Its ID in the library.",
+            "title": "Album Id",
+            "type": "integer"
+          },
+          "album_title": {
+            "title": "Album Title",
+            "type": "string"
+          },
+          "duplicates": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DuplicateOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What became of the albums already in the library that it duplicated, or null. An album it replaced is gone already, and removing this one won't bring it back."
+          },
+          "folders": {
+            "description": "Its folders in the inbox, relative to it, with forward slashes.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "path": {
+            "description": "The folder in the music folder that holds its tracks, relative to it, with forward slashes.",
+            "title": "Path",
+            "type": "string"
+          },
+          "release_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The MusicBrainz release it was matched to, or null with its own tags.",
+            "title": "Release Id"
+          },
+          "tags": {
+            "description": "The album's tags, by tag name.",
+            "items": {
+              "$ref": "#/components/schemas/TagComparison"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "track_count": {
+            "title": "Track Count",
+            "type": "integer"
+          },
+          "tracks": {
+            "description": "In the album's order.",
+            "items": {
+              "$ref": "#/components/schemas/ReviewedTrack"
+            },
+            "title": "Tracks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "album",
+          "album_id",
+          "album_artist",
+          "album_title",
+          "release_id",
+          "track_count",
+          "folders",
+          "path",
+          "duplicates",
+          "tags",
+          "tracks"
+        ],
+        "title": "AlbumReview",
+        "type": "object"
       },
       "AlbumTag": {
         "enum": [
@@ -211,6 +310,8 @@
             "enum": [
               "not_waiting",
               "album_not_current",
+              "not_reviewing",
+              "review_waiting",
               "revision_not_current",
               "candidate_not_found",
               "duplicate_action_required",
@@ -814,6 +915,50 @@
         "title": "ImportRequest",
         "type": "object"
       },
+      "ImportReviewing": {
+        "additionalProperties": false,
+        "description": "An album has just been saved, and waits in its review to be kept or\nremoved. The next album is not looked up until it is answered.",
+        "properties": {
+          "albums": {
+            "description": "Each album Beets found that has finished, in Beets' order.",
+            "items": {
+              "$ref": "#/components/schemas/AlbumResult"
+            },
+            "title": "Albums",
+            "type": "array"
+          },
+          "folder": {
+            "description": "The imported folder, relative to the inbox.",
+            "title": "Folder",
+            "type": "string"
+          },
+          "left_out": {
+            "description": "Files in folders that held no importable audio, so belong to no album.",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutFile"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "review": {
+            "$ref": "#/components/schemas/AlbumReview"
+          },
+          "status": {
+            "const": "reviewing",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder",
+          "albums",
+          "left_out",
+          "status",
+          "review"
+        ],
+        "title": "ImportReviewing",
+        "type": "object"
+      },
       "ImportRunning": {
         "additionalProperties": false,
         "description": "An album is being read, looked up or saved.",
@@ -872,6 +1017,7 @@
             "failed": "#/components/schemas/ImportFailed",
             "finished": "#/components/schemas/ImportFinished",
             "interrupted": "#/components/schemas/ImportInterrupted",
+            "reviewing": "#/components/schemas/ImportReviewing",
             "running": "#/components/schemas/ImportRunning",
             "stopped": "#/components/schemas/ImportStopped",
             "waiting": "#/components/schemas/ImportWaiting"
@@ -884,6 +1030,9 @@
           },
           {
             "$ref": "#/components/schemas/ImportWaiting"
+          },
+          {
+            "$ref": "#/components/schemas/ImportReviewing"
           },
           {
             "$ref": "#/components/schemas/ImportFinished"
@@ -1418,6 +1567,27 @@
         "title": "InvalidLibraryData",
         "type": "object"
       },
+      "KeepAnswer": {
+        "additionalProperties": false,
+        "description": "Keep the album under review in the library, and go on with the next.",
+        "properties": {
+          "action": {
+            "const": "keep",
+            "title": "Action",
+            "type": "string"
+          },
+          "album": {
+            "title": "Album",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "album"
+        ],
+        "title": "KeepAnswer",
+        "type": "object"
+      },
       "KeptCandidates": {
         "discriminator": {
           "mapping": {
@@ -1809,6 +1979,70 @@
         "title": "ReleaseTrack",
         "type": "object"
       },
+      "RemoveAnswer": {
+        "additionalProperties": false,
+        "description": "Remove the album under review from the library, as ``beet remove -d``\nwould: its rows, its copies in the music folder, its art and the folders\nthat leaves empty. The inbox is unchanged. Then go on with the next. An\nalbum it replaced is not brought back.",
+        "properties": {
+          "action": {
+            "const": "remove",
+            "title": "Action",
+            "type": "string"
+          },
+          "album": {
+            "title": "Album",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "album"
+        ],
+        "title": "RemoveAnswer",
+        "type": "object"
+      },
+      "RemovedAlbum": {
+        "additionalProperties": false,
+        "description": "An album added to the library, then removed from it in its review: its\nrows, its copies in the music folder, its art and its emptied folders are\ngone. Its originals stay in the inbox, to import again.",
+        "properties": {
+          "folders": {
+            "description": "Relative to the inbox, with forward slashes.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "left_out": {
+            "description": "Files in its folders that were not imported.",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutFile"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "replaced": {
+            "description": "Albums already in the library that it replaced when it was added. They are gone for good: removing it did not bring them back.",
+            "items": {
+              "$ref": "#/components/schemas/AlbumName"
+            },
+            "title": "Replaced",
+            "type": "array"
+          },
+          "result": {
+            "const": "removed",
+            "title": "Result",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result",
+          "folders",
+          "left_out",
+          "replaced"
+        ],
+        "title": "RemovedAlbum",
+        "type": "object"
+      },
       "RescanAnswer": {
         "additionalProperties": false,
         "description": "Read the album's files from its folders again, and look it up again\nwith their tags. The album waits again once it has been looked up.",
@@ -1859,6 +2093,50 @@
           "left_out"
         ],
         "title": "RescanKept",
+        "type": "object"
+      },
+      "ReviewedTrack": {
+        "additionalProperties": false,
+        "description": "A track of the album under review, and its tags that are not the\nalbum's (``AlbumReview.tags``).",
+        "properties": {
+          "original": {
+            "description": "Its original in the inbox, relative to it, with forward slashes, as a LeftOutFile's path.",
+            "title": "Original",
+            "type": "string"
+          },
+          "original_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the original could not be read, such as ReadError: its before values are then null. Null when it was read.",
+            "title": "Original Error"
+          },
+          "path": {
+            "description": "Its copy in the music folder, relative to it, with forward slashes, escaped as the original's path.",
+            "title": "Path",
+            "type": "string"
+          },
+          "tags": {
+            "description": "By tag name.",
+            "items": {
+              "$ref": "#/components/schemas/TagComparison"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "original",
+          "path",
+          "original_error",
+          "tags"
+        ],
+        "title": "ReviewedTrack",
         "type": "object"
       },
       "SearchAnswer": {
@@ -2024,7 +2302,7 @@
       },
       "StopAnswer": {
         "additionalProperties": false,
-        "description": "Stop the whole import. Albums already imported stay. An album being\nsaved finishes first.",
+        "description": "Stop the whole import. Albums already imported stay. An album being\nsaved finishes first. An album in its review is kept.",
         "properties": {
           "action": {
             "const": "stop",
@@ -2042,6 +2320,79 @@
         ],
         "title": "StopAnswer",
         "type": "object"
+      },
+      "TagChange": {
+        "enum": [
+          "unchanged",
+          "changed",
+          "added",
+          "removed"
+        ],
+        "type": "string"
+      },
+      "TagComparison": {
+        "additionalProperties": false,
+        "description": "One tag Beets manages, as read from the inbox original (``before``)\nand from the library copy (``now``).\n\nA value Beets reads as empty (an empty text, 0, false or no values) is\nnull: Beets stores it as no value. A tag empty in both files is not\nlisted.\n\n- ``unchanged``: the same in both.\n- ``changed``: in both, with different values.\n- ``added``: only in the copy.\n- ``removed``: only in the original.",
+        "properties": {
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TagValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "change": {
+            "$ref": "#/components/schemas/TagChange"
+          },
+          "now": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TagValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tag": {
+            "description": "Beets' name for the tag, such as albumartist or mb_trackid.",
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "before",
+          "now",
+          "change"
+        ],
+        "title": "TagComparison",
+        "type": "object"
+      },
+      "TagValue": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "integer"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        ]
       },
       "TextChange": {
         "additionalProperties": false,
@@ -2325,7 +2676,9 @@
                   "mapping": {
                     "apply": "#/components/schemas/ApplyAnswer",
                     "as_is": "#/components/schemas/AsIsAnswer",
+                    "keep": "#/components/schemas/KeepAnswer",
                     "release_id": "#/components/schemas/ReleaseIdAnswer",
+                    "remove": "#/components/schemas/RemoveAnswer",
                     "rescan": "#/components/schemas/RescanAnswer",
                     "search": "#/components/schemas/SearchAnswer",
                     "skip": "#/components/schemas/SkipAnswer",
@@ -2354,6 +2707,12 @@
                   },
                   {
                     "$ref": "#/components/schemas/RescanAnswer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/KeepAnswer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RemoveAnswer"
                   }
                 ],
                 "title": "Answer"

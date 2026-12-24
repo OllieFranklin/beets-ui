@@ -50,6 +50,8 @@ CreationRefusal = Literal["library_exists", "music_dir_not_empty"]
 AnswerRefusal = Literal[
     "not_waiting",
     "album_not_current",
+    "not_reviewing",
+    "review_waiting",
     "revision_not_current",
     "candidate_not_found",
     "duplicate_action_required",

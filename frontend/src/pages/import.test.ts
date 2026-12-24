@@ -188,6 +188,13 @@ const ENDED: Pick<ImportStatus & { status: "finished" }, "folder" | "albums" | "
     { result: "skipped_duplicate", folders: [WHITE], left_out: [] },
     { result: "skipped", folders: [AGAETIS], left_out: [] },
     { result: "not_imported", folders: [`${FOLDER}/Unread`], left_out: [] },
+    { result: "removed", folders: [`${FOLDER}/Removed`], left_out: [], replaced: [] },
+    {
+      result: "removed",
+      folders: [`${FOLDER}/Replacing`],
+      left_out: [],
+      replaced: [{ album_id: 4, album_artist: "Portishead", album: "Dummy" }],
+    },
   ],
   left_out: [{ path: `${FOLDER}/Scans/front.jpg`, reason: "not_audio" }],
 };
@@ -325,7 +332,7 @@ describe("the import page", () => {
     expect(leftOut.attributes("open")).toBeUndefined();
     expect(leftOut.text()).toContain(`${DUMMY}/03 Strangers.wav: MP3 audio in a WAV file`);
     expect(statuses(wrapper)).toContain(
-      "Nothing has been written yet. Choose the release these files are, or their own tags, then add the album to the library.",
+      "Nothing has been written yet. Choose the release these files are, or their own tags, then add the album to the library. Once it's added, you review its tags, and can still remove it.",
     );
     expect(wrapper.get("[role=radiogroup]").attributes("aria-label")).toBe(
       "Releases, best match first",
@@ -381,6 +388,8 @@ describe("the import page", () => {
       `Already in the library${WHITE}Skipped: the library has an album by this artist with this title`,
       `Skipped${AGAETIS}Skipped by your answer`,
       `Not imported${FOLDER}/UnreadThe import was stopped`,
+      `Removed${FOLDER}/RemovedRemoved from the library in its review; its originals are still in the inbox`,
+      `Removed${FOLDER}/ReplacingRemoved from the library in its review; its originals are still in the inbox · Portishead – Dummy, which it replaced, is gone`,
       "1 file in no album",
     ]) {
       expect(text).toContain(expected);

@@ -22,17 +22,20 @@ lazy from beets.util import MoveOperation
 from beets_ui.library.duplicates import album_name
 from beets_ui.library.fields import AlbumId, AlbumNames, ItemPath
 from beets_ui.library.reasons import exception_reason
+from beets_ui.library.removal import remove_album
+from beets_ui.library.review import SavedAlbum, album_review
 from beets_ui.library.saving import SavingRecorder
 from beets_ui.models.duplicates import DuplicateOutcome
 from beets_ui.models.import_results import (
     ImportedAlbum,
     NotImportedAlbum,
+    RemovedAlbum,
     SkippedAlbum,
     SkippedByAnswer,
 )
 from beets_ui.models.left_out import LeftOutFile
 lazy from beets_ui.library.duplicates import DuplicateDecision
-lazy from beets_ui.library.import_run import ImportRun
+lazy from beets_ui.library.import_run import ImportRun, ReviewDecision
 lazy from beets_ui.library.import_target import ImportTarget
 
 logger = logging.getLogger(__name__)
@@ -86,6 +89,10 @@ class AlbumTask(ImportTask):
         self.duplicate_decision: DuplicateDecision | None = None
         """What the answer decided about the albums its option duplicates."""
         self._duplicates: DuplicateOutcome | None = None
+        self.number: int | None = None
+        """The album's number, once it is asked about."""
+        self._originals: list[bytes] = []
+        """The inbox original of each imported item, in order, once copied."""
 
     @override
     def lookup_candidates(self, search_ids: list[str]) -> None:
@@ -188,6 +195,7 @@ class AlbumTask(ImportTask):
         """Beets copies the files, stores their paths and runs the
         ``import_task_files`` handlers. Then the album has saved.
         """
+        self._originals = [ItemPath.model_validate(item).path for item in self.imported_items()]
         super().manipulate_files(session, operation, write)
         recorder = _saving.get()
         if recorder is None:
@@ -198,22 +206,41 @@ class AlbumTask(ImportTask):
 
     @override
     def finalize(self, session: ImportSession) -> None:
-        """Beets' last step for the album: report its result."""
-        super().finalize(session)
+        """Beets' last step for the album: an album saved waits in its review
+        first, then is kept or removed. Then report its result.
+        """
         folders = self.folders()
         left_out = list(self._left_out)
         if self.duplicate_action is DuplicateAction.SKIP:
+            super().finalize(session)
             self._import_run.add_album(
                 SkippedAlbum(result="skipped_duplicate", folders=folders, left_out=left_out)
             )
             return
         if self.skip:
+            super().finalize(session)
             self._import_run.add_album(
                 NotImportedAlbum(result="not_imported", folders=folders, left_out=left_out)
                 if self.stopped
                 else SkippedByAnswer(result="skipped", folders=folders, left_out=left_out)
             )
             return
+        album: Album = self.album
+        if self._review(session, album) == "remove":
+            remove_album(album, self._target.beets_library, self._target.areas)
+            replaced = (
+                []
+                if self._duplicates is None or self._duplicates.action != "replace"
+                else self._duplicates.albums
+            )
+            self._import_run.add_album(
+                RemovedAlbum(
+                    result="removed", folders=folders, left_out=left_out, replaced=replaced
+                )
+            )
+            # Not finalized: Beets would report it to plugins as imported.
+            return
+        super().finalize(session)
         if isinstance(self.match, AlbumMatch):
             # Beets imports only the files the release has a track for.
             left_out.extend(
@@ -223,7 +250,6 @@ class AlbumTask(ImportTask):
                 )
                 for item in self.match.extra_items
             )
-        album: Album = self.album
         self._import_run.add_album(
             ImportedAlbum(
                 result="imported",
@@ -235,3 +261,20 @@ class AlbumTask(ImportTask):
                 duplicates=self._duplicates,
             )
         )
+
+    def _review(self, session: ImportSession, album: Album) -> ReviewDecision:
+        """Wait for the answer to the album's review, on the import's thread,
+        so the next album is not looked up until it is answered.
+        """
+        if self.number is None:
+            msg = "An album was saved without being asked about"
+            raise RuntimeError(msg)
+        saved = SavedAlbum(
+            number=self.number,
+            album=album,
+            copies=list(zip(self._originals, self.imported_items(), strict=True)),
+            folders=self.folders(),
+            duplicates=self._duplicates,
+        )
+        review = album_review(saved, self._import_run.relative, session.lib.directory)
+        return self._import_run.review(review)

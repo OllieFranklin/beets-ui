@@ -111,11 +111,14 @@ class Importer:
             return None
 
     def answer(self, answer: Answer) -> ImportRunning:
-        """Answer the waiting album's question, and return the import's status
-        as it goes on.
+        """Answer the waiting album's question, or its review once it is saved,
+        and return the import's status as it goes on.
 
         Raises :class:`NotWaitingError` if no album is waiting,
         :class:`AlbumNotCurrentError` if the answer names another album,
+        :class:`NotReviewingError` for keep or remove while a question waits,
+        :class:`ReviewWaitingError` for a question's answer while a review
+        waits,
         :class:`RevisionNotCurrentError` if it applies a candidate from an
         earlier list, :class:`CandidateNotFoundError` if it names a candidate
         the album does not have, :class:`BlankSearchError` for a search

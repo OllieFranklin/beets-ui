@@ -175,7 +175,7 @@ function names(): string {
     </Stack>
     <Alert tone="info">
       Nothing has been written yet. Choose the release these files are, or their own tags, then add
-      the album to the library.
+      the album to the library. Once it's added, you review its tags, and can still remove it.
     </Alert>
     <Alert v-if="question.lookup_error !== null" tone="warning">
       Looking the album up failed ({{ question.lookup_error }}), so no releases are offered. Its

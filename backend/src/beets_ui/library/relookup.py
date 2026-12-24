@@ -23,7 +23,9 @@ from beets_ui.library.reasons import exception_reason
 from beets_ui.models.import_requests import (
     ApplyAnswer,
     AsIsAnswer,
+    KeepAnswer,
     ReleaseIdAnswer,
+    RemoveAnswer,
     RescanAnswer,
     SearchAnswer,
     SkipAnswer,
@@ -57,6 +59,7 @@ class AlbumQuestionLoop:
         self._run: ImportRun = run
         self._lib: Library = lib
         self._album: int = run.new_album()
+        task.number = self._album
         self._revision: int = 1
         self._matches: list[tuple[AlbumMatch, CandidateOrigin]] = self._looked_up()
         self._kept: KeptCandidates | None = None
@@ -98,6 +101,10 @@ class AlbumQuestionLoop:
                     )
                 case RescanAnswer():
                     self._rescan()
+                case KeepAnswer() | RemoveAnswer():
+                    # Refused while a question waits (ImportRun.answer).
+                    msg = "A review's answer reached an album's question"
+                    raise RuntimeError(msg)
 
     def _question(self) -> AlbumQuestion:
         """The question as the album now stands. The albums each option

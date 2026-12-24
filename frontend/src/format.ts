@@ -30,6 +30,22 @@ export function formatDate(moment: string): string {
   return dateFormat.format(new Date(moment));
 }
 
+type TagValue = components["schemas"]["TagValue"];
+
+/** A tag's value as read from a file: a list's values joined, a flag as yes. */
+export function formatTagValue(value: TagValue | null): string | null {
+  if (value === null) {
+    return null;
+  }
+  if (Array.isArray(value)) {
+    return value.join("; ");
+  }
+  if (typeof value === "boolean") {
+    return value ? "yes" : "no";
+  }
+  return String(value);
+}
+
 type LeftOutReason = components["schemas"]["LeftOutFile"]["reason"];
 
 /** Why the import leaves a file out, as the owner reads it. */
