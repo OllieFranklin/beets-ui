@@ -24,7 +24,7 @@ from beets_ui.library.reasons import exception_reason, library_reason
 from beets_ui.library.saving import SavingRecord, new_record_path, record_path
 from beets_ui.library.schema import pending_changes
 from beets_ui.models.duplicates import AlbumName
-from beets_ui.models.imports import InterruptedAlbum
+from beets_ui.models.interrupted import InterruptedAlbum
 
 logger = logging.getLogger(__name__)
 

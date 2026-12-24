@@ -19,9 +19,7 @@ lazy import pytest
 
 from beets_ui.library import saving
 from beets_ui.library.saving import RECORD_NAME
-from beets_ui.models.imports import (
-    InterruptedAlbum,
-)
+from beets_ui.models.interrupted import InterruptedAlbum
 from tests.importing import (
     PASTEL_BLUES_COPIES,
     Areas,
