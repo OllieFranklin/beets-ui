@@ -1,5 +1,5 @@
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { failToConnect, json, mountWithQueries, neverRespond, respondWith } from "../testing";
@@ -38,7 +38,7 @@ describe("the server's version", () => {
 
   it("renders any server-supplied version verbatim as text, never as markup", async () => {
     await fc.assert(
-      fc.asyncProperty(fc.string(), async (version) => {
+      fc.property(fc.string(), async (version) => {
         respondWith(json({ status: "ok", version }));
 
         const wrapper = mountWithQueries(ServerVersion);

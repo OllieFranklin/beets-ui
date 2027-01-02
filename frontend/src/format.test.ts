@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { formatLength } from "./format";
@@ -19,8 +19,8 @@ describe("a track's length", () => {
     expect(formatLength(seconds)).toBe(written);
   });
 
-  it("reads back as the same whole number of seconds", () => {
-    fc.assert(
+  it("reads back as the same whole number of seconds", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 0, max: 1_000_000 }), (seconds) => {
         const parts = formatLength(seconds).split(":").map(Number);
         const total = parts.reduce((sum, part) => sum * 60 + part, 0);
