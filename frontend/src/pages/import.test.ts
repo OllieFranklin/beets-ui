@@ -1255,7 +1255,7 @@ describe("editing the files' own tags", () => {
         tracks: { [MYSTERONS]: { track: 4 } },
       },
     ]);
-    expect(wrapper.findAll("input")).not.toContain(expect.anything());
+    expect(wrapper.find(`input[aria-label="${TITLE}"]`).exists()).toBe(false);
     expect(wrapper.text()).toContain(
       "Adding the album with its files' own tags, as you edited them, would store:",
     );
@@ -1317,6 +1317,32 @@ describe("editing the files' own tags", () => {
       `That tag can't be left empty, so nothing was changed. Details: The title of the track of '${MYSTERONS}' can't be blank.`,
     ]);
     expect(field(wrapper, TITLE).element.value).toBe("");
+  });
+
+  it("chooses the best release again after a refused edit and a search", async () => {
+    // The first answer, the edit, is refused; the second, a search, finds
+    // the releases of revision 2.
+    let answers = 0;
+    serve([() => (answers === 2 ? json(waiting({ revision: 2 })) : json(waiting()))()], () => {
+      answers += 1;
+      const refused = json({ error: "blank_tag", message: "The title can't be blank." }, 400);
+      return Promise.resolve((answers === 1 ? refused : json(running, 202))());
+    });
+    const wrapper = await mountPage();
+    await edit(wrapper);
+    await field(wrapper, TITLE).setValue("");
+    await button(wrapper, "Save edits").trigger("click");
+    await flushPromises();
+    await button(wrapper, "Cancel").trigger("click");
+    await choose(wrapper, 1);
+
+    await field(wrapper, "Artist").setValue("Portishead");
+    await field(wrapper, "Album").setValue("Dummy");
+    await button(wrapper, "Search").trigger("click");
+    await flushPromises();
+
+    expect(options(wrapper)[0]?.attributes("aria-checked")).toBe("true");
+    expect(options(wrapper)[1]?.attributes("aria-checked")).toBe("false");
   });
 
   it("allows no answer while the edits are sent, or applied", async () => {

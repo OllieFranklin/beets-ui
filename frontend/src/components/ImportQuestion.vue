@@ -87,10 +87,24 @@ watch([() => question.album, () => question.revision], (_now, [album, revision])
   }
 });
 
+// Only the revision after accepted edits keeps them chosen: a refusal, or any
+// other answer, means the next revision isn't the edit's.
 function sendEdits(edits: EditOwnTagsAnswer): void {
   editedFrom = { album: edits.album, revision: edits.revision };
   emit("answer", edits);
 }
+function sendAnswer(answer: Answer): void {
+  editedFrom = null;
+  emit("answer", answer);
+}
+watch(
+  () => editRefusal,
+  (refusal) => {
+    if (refusal !== null) {
+      editedFrom = null;
+    }
+  },
+);
 
 // How a release was found, when it wasn't by looking the album up.
 const origins = {
@@ -184,8 +198,7 @@ function send(): void {
   const action = duplicateChoice.value;
   const decided =
     duplicates.value.length === 0 || action === undefined ? {} : { duplicate_action: action };
-  emit(
-    "answer",
+  sendAnswer(
     option.candidate === null
       ? { action: "as_is", album: question.album, revision: question.revision, ...decided }
       : {
@@ -317,14 +330,14 @@ function names(): string {
         <Button
           variant="secondary"
           :disabled="answering"
-          @click="emit('answer', { action: 'skip', album: question.album })"
+          @click="sendAnswer({ action: 'skip', album: question.album })"
         >
           Skip this album
         </Button>
         <Button
           variant="secondary"
           :disabled="answering"
-          @click="emit('answer', { action: 'stop', album: question.album })"
+          @click="sendAnswer({ action: 'stop', album: question.album })"
         >
           Stop the import
         </Button>
@@ -342,7 +355,7 @@ function names(): string {
       :key="question.album"
       :album="question.album"
       :answering="answering"
-      @answer="emit('answer', $event)"
+      @answer="sendAnswer"
     />
   </Stack>
 </template>
