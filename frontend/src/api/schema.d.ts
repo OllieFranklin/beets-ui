@@ -158,7 +158,7 @@ export interface components {
         AlbumQuestion: {
             /**
              * Album
-             * @description The album's number, from 1, counted across every import since the app started. An answer names it, so an answer meant for another import's album is refused.
+             * @description The album's number, counted across every import since the app started, from the time it started in milliseconds, so no two albums share one, even across a restart. An answer names it, so an answer meant for another import's album, or one from before a restart, is refused.
              */
             album: number;
             /**

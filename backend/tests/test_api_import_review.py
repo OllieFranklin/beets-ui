@@ -292,6 +292,40 @@ def test_a_restart_during_a_review_finds_nothing_to_clean_up(areas: Areas) -> No
     assert files(areas.music) == music
 
 
+def test_a_removal_meant_for_an_album_reviewed_before_a_restart_is_refused(
+    areas: Areas,
+) -> None:
+    """A page left open across a restart, still showing the album it kept,
+    cannot remove the album reviewed after it.
+    """
+    with areas.client() as client:
+        before_restart = add_as_is_for_review(client, PASTEL_BLUES).review.album
+
+    with areas.client() as client:
+        after_restart = add_as_is_for_review(client, AGAETIS_BYRJUN).review.album
+        music = files(areas.music)
+
+        response = answer(client, {"action": "remove", "album": before_restart})
+
+        assert response.status_code == 409, response.text
+        assert response.json() == {
+            "error": "album_not_current",
+            "message": (
+                f"Album {before_restart} is not waiting for an answer; album {after_restart} is."
+            ),
+        }
+        still = current(client)
+        assert isinstance(still, ImportReviewing)
+        assert still.review.album == after_restart
+        assert tracks(client) == [
+            *LIBRARY_AS_READ,
+            *PASTEL_BLUES_AS_READ,
+            ("Svefn-g-englar", "Sigur Rós", "Ágætis byrjun"),
+            ("Starálfur", "Sigur Rós", "Ágætis byrjun"),
+        ]
+    assert files(areas.music) == music
+
+
 def test_answering_a_review_returns_the_import_as_it_goes_on(areas: Areas) -> None:
     with areas.client() as client:
         waiting_review = add_as_is_for_review(client, PASTEL_BLUES)

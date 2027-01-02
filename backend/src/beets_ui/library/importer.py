@@ -6,6 +6,7 @@ engineering/importing.md.
 """
 
 import logging
+import time
 from itertools import count
 from threading import Lock, Thread
 lazy from collections.abc import Iterator
@@ -45,7 +46,11 @@ class Importer:
         self._interrupted: InterruptedAlbum | None = None
         self._thread: Thread | None = None
         # Shared by every import, so that no two questions have one number.
-        self._numbers: Iterator[int] = count(1)
+        # From the time the app started, in milliseconds, so that an answer
+        # meant for an album of an earlier run of the app, such as from a
+        # page left open across a restart, names no album of this run: it
+        # is refused, not applied to another album (engineering/importing.md).
+        self._numbers: Iterator[int] = count(time.time_ns() // 1_000_000)
 
     def interrupted(self, album: InterruptedAlbum) -> None:
         """Report ``album``, cleaned up at startup, until the next import starts."""
