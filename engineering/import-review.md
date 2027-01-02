@@ -2,8 +2,8 @@
 
 How an import reviews each album it saves: what the review compares, editing
 its tags, and keeping or removing the album. Read this before changing
-`review.py`, `review_edits.py`, `edit_values.py`, `edit_undo.py`,
-`editable_tags.py` or `removal.py` in the library adapter, `models/review.py`, the review's wait
+`review.py`, `review_edits.py`, `editable_tags.py`, `removal.py` or the
+`edit_*.py` modules in the library adapter, `models/review.py`, the review's wait
 in `settling.py`, or the `keep` and `remove` answers. How an import
 runs and waits for answers is in [importing.md](importing.md).
 
@@ -129,28 +129,36 @@ and closing the page discard them, and the server holds no half-edited album.
   files' own tags also gets those Beets worked out as it was added, such as
   a missing album artist. A cleared tag is deleted under every name Beets
   reads it from, such as a barcode's `UPC`. Each edited tag is then read back,
-  and the row stores what the file holds, since a format may round a number;
-  the save fails if a cleared tag still has a value, or another has none. A
+  and the rows, the album's included, store what the file holds, since a
+  format may round a number; the save fails if a cleared tag still has a value, or another has none. A
   file is moved only if the edits change the path Beets gives it, and the
-  album's art goes with it. Beets removes the folders this empties.
+  album's art goes with it (`edit_moves.py`). If another track still had the
+  name it needs, as when two tracks swap, it moves again once all have moved.
+  Beets removes the folders this empties.
 - **All or nothing.** Beets logs a failed write and goes on, which would
   leave the library and the file disagreeing. Here each file to be changed is
   first copied to a hidden folder in the music area (`.beets-ui-edit-…`), and
   the rows change in one transaction, committed last. Art is copied there too,
-  before it is moved. If any step fails, the commit included, the transaction
-  is rolled back and `put_back` (`edit_undo.py`) restores every file and the
-  art. The album then waits in
-  its review again, read again from the files, with the reason in
-  `save_error`, and the import does not fail. The page still holds the edits,
-  so Keep can be pressed again: while they are saved, the status gives the
-  review as `saving`, so the page never takes it down. The folder of copies
-  is deleted either way, unless a file could not be put back: `save_error`
-  then names those files and the folder. It also names any moved file that
+  before it is moved. If any step fails, the commit included, the rows are
+  rolled back (`discard_changes` in `beets_db.py`, which closes the
+  connection if even that fails) and `put_back` (`edit_undo.py`) restores
+  every file and the art. Each place a file may be moved to is noted before
+  the move, because a plugin can fail after Beets has moved a file and before
+  its row says so. Only those places are deleted, and none held a file, so
+  one that was already there is never touched.
+- **After a failed save** the album waits in its review again, read again
+  from the files, with the reason in `save_error`, and the import does not
+  fail, whatever went wrong. The page still holds the edits, so Keep can be
+  pressed again: while they are saved, the status gives the review as
+  `saving`, so the page never takes it down. The folder of copies is deleted
+  only after a commit, or once every file is back. Otherwise `save_error`
+  names it, and the files not put back. It also names any moved file that
   could not be deleted, though the original is back in its place.
 - **Refused while saving.** A month without a year, or a day without a month,
   fails the save: a file can't hold it, and whether the edits leave one
   depends on each track's row. So does a path that a link leads into the
-  inbox, which is never written.
+  inbox, which is never written, and an edit to a track the library no longer
+  has.
 - **On the page,** an album tag the tracks disagree on shows each of its
   values, and typing over them sets it everywhere. A track whose original
   can't be read lists no tags, so its tags can't be edited on the page,

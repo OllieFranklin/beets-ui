@@ -320,6 +320,119 @@ def test_a_moved_file_that_cannot_be_deleted_is_named_though_the_original_is_bac
     assert list(areas.music.glob(".beets-ui-edit-*")) == []
 
 
+class _BrokenConnection:
+    """A connection that can neither commit nor roll back."""
+
+    @classmethod
+    def of(cls, *_library: object) -> _BrokenConnection:
+        return cls()
+
+    def commit(self) -> None:
+        msg = "disk I/O error"
+        raise sqlite3.OperationalError(msg)
+
+    def rollback(self) -> None:
+        self.commit()
+
+
+def test_a_library_that_cannot_be_rolled_back_still_puts_every_file_back(
+    areas: Areas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with areas.client() as client:
+        review = add_as_is_for_review(client, PASTEL_BLUES).review
+        music, rows = files(areas.music), track_rows(areas, "title", "album", "path")
+        monkeypatch.setattr(
+            "beets_ui.library.beets_db.ScopedBeetsLibrary.sqlite_connection",
+            _BrokenConnection.of,
+        )
+
+        failed = _keep_failing(client, review, EDITS)
+
+        monkeypatch.undo()
+        assert failed.save_error == (
+            "The library could not be changed (OperationalError). Nothing was changed."
+        )
+        assert files(areas.music) == music
+        assert track_rows(areas, "title", "album", "path") == rows
+        _assert_second_keep_saves(client, areas, review)
+
+
+def test_copies_are_kept_when_putting_files_back_fails_unexpectedly(
+    areas: Areas, monkeypatch: pytest.MonkeyPatch, full_disk: set[str]
+) -> None:
+    def failing(*_args: object) -> None:
+        msg = "unexpected"
+        raise RuntimeError(msg)
+
+    with areas.client() as client:
+        review = add_as_is_for_review(client, PASTEL_BLUES).review
+        before = (areas.music / FIRST).read_bytes()
+        full_disk.add(Path(SECOND).name)
+        monkeypatch.setattr("beets_ui.library.review_edits.put_back", failing)
+
+        status = answer_settled(client, {"action": "keep", "album": review.album, **EDITS})
+
+        monkeypatch.undo()
+    assert isinstance(status, ImportReviewing), status
+    [kept] = areas.music.glob(".beets-ui-edit-*")
+    assert status.review.save_error == (
+        f"The edits could not be saved (OSError: {os.strerror(errno.ENOSPC)}). "
+        "The album's files may not all be as they were. "
+        f"Copies of them from before are in {kept.name} in the music folder."
+    )
+    assert before in [file.read_bytes() for file in kept.iterdir()]
+
+
+@pytest.fixture
+def failing_once_moved() -> Iterator[set[str]]:
+    """File names a plugin fails for once a file has been moved to one."""
+    yield fake_source.fail_once_moved
+    fake_source.fail_once_moved.clear()
+
+
+@pytest.mark.parametrize(
+    ("there", "moved_to"),
+    [
+        ([], "01 Husband.flac"),
+        # Beets picks a name of its own if the one it wants is taken.
+        ([EDITED[0]], "01 Husband.1.flac"),
+    ],
+)
+def test_a_file_moved_before_its_move_fails_is_deleted_but_never_one_already_there(
+    areas: Areas, failing_once_moved: set[str], there: list[str], moved_to: str
+) -> None:
+    with areas.client() as client:
+        review = add_as_is_for_review(client, PASTEL_BLUES).review
+        for path in there:
+            (areas.music / path).parent.mkdir()
+            _ = (areas.music / path).write_bytes(b"another file")
+        music = files(areas.music)
+        failing_once_moved.add(moved_to)
+
+        failed = _keep_failing(client, review, EDITS)
+
+        assert failed.save_error is not None
+        assert failed.save_error.startswith(f"{FIRST} could not be moved (")
+        assert failed.save_error.endswith(". Nothing was changed.")
+        assert files(areas.music) == music
+
+
+def test_an_edit_to_a_track_the_library_no_longer_has_is_not_dropped(areas: Areas) -> None:
+    with areas.client() as client:
+        review = add_as_is_for_review(client, PASTEL_BLUES).review
+        music = files(areas.music)
+        with closing(sqlite3.connect(areas.library)) as conn, conn:
+            _ = conn.execute("DELETE FROM items WHERE title LIKE 'Nobody%'")
+
+        failed = _keep_failing(client, review, EDITS)
+
+        assert failed.save_error == (
+            f"The library no longer has these tracks: {SECOND}. Nothing was changed."
+        )
+    assert files(areas.music) == music
+    assert track_rows(areas, "title", "album") == [("Be My Husband", "Pastel Blues")]
+
+
 @pytest.mark.parametrize(
     ("action", "status_name", "result"),
     [("stop", "stopped", "imported"), ("remove", "finished", "removed")],

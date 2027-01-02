@@ -8,9 +8,9 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
-lazy from beets.library import Album, Item
+lazy from beets.library import Item
 
-from beets_ui.library.fields import AlbumArt, ItemPath
+from beets_ui.library.fields import ItemPath
 from beets_ui.library.music_files import prune
 from beets_ui.library.paths import relative_report
 lazy from beets_ui.library.edit_values import Values
@@ -31,6 +31,8 @@ class EditedTrack:
     """A copy of the file as it was."""
     edits: Values
     """Every tag to set on it, the album's included."""
+    places: list[bytes] = field(default_factory=list[bytes])
+    """Each place it may have been moved to. None held a file when it was noted."""
 
     def current(self) -> bytes:
         """Where its file is now."""
@@ -41,15 +43,12 @@ class EditedTrack:
 class EditedArt:
     """An album's art file being moved."""
 
-    album: Album
     stored: bytes
     """Its path before the edits, as Beets stores it."""
     backup: Path
     """A copy of the file."""
-
-    def current(self) -> bytes:
-        """Where the file is now, as far as Beets knows."""
-        return AlbumArt.model_validate(self.album).artpath or self.stored
+    places: list[bytes]
+    """Each place it may have been moved to. None held a file when it was noted."""
 
 
 @dataclass
@@ -81,10 +80,12 @@ def put_back(changes: EditChanges, music_dir: Path) -> PutBack:
     changed: list[EditedTrack | EditedArt] = [*changes.tracks]
     # Art that was not moved is as it was: only tracks are written to.
     if (art := changes.art) is not None and (
-        art.current() != art.stored or not Path(os.fsdecode(art.stored)).exists()
+        not _exists(art.stored) or any(_exists(place) for place in art.places)
     ):
         changed.append(art)
-    moved = [file.current() for file in changed if file.current() != file.stored]
+    # Not where the library says each is: a move can fail after the file has
+    # moved, and before its row says so.
+    moved = [place for file in changed for place in file.places]
     # All of them first: one may have moved to where another was.
     undeleted = {path for path in moved if not _delete(path)}
     restored = {file.stored for file in changed if _restore(file.backup, file.stored)}
@@ -101,6 +102,10 @@ def put_back(changes: EditChanges, music_dir: Path) -> PutBack:
             if path in undeleted and path not in restored
         ],
     )
+
+
+def _exists(path: bytes) -> bool:
+    return Path(os.fsdecode(path)).exists()
 
 
 def _delete(path: bytes) -> bool:

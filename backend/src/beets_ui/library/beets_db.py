@@ -12,6 +12,7 @@ library for writing. Reading and importing refuse a library that would need
 a migration before Beets opens it, so none runs there.
 """
 
+import logging
 import sqlite3
 from pathlib import Path
 from typing import Literal, override
@@ -30,6 +31,8 @@ from beets_ui.library.errors import (
 from beets_ui.library.sqlite import FileMode, database_uri
 
 configure()
+
+logger = logging.getLogger(__name__)
 
 BEETS_VERSION: str = beets.__version__
 """The pinned Beets version, which names migration backups."""
@@ -110,6 +113,18 @@ class ScopedBeetsLibrary(Library):
     def sqlite_connection(self) -> sqlite3.Connection:
         """The current thread's connection, opened by Beets."""
         return self._connection()
+
+    def discard_changes(self) -> None:
+        """Roll back what the current transaction has changed. Beets commits a
+        transaction even when an exception leaves it, so if rolling back fails,
+        the connections are closed, which also discards it. Beets then opens
+        another.
+        """
+        try:
+            self.sqlite_connection().rollback()
+        except sqlite3.Error:
+            logger.exception("Rolling back %s failed: closing its connections", self.path)
+            self._close()
 
     def close(self) -> None:
         """Close every connection this library opened."""
