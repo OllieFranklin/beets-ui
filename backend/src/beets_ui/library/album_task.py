@@ -13,29 +13,21 @@ from beets.autotag import AlbumMatch
 from beets.importer import Action, DuplicateAction, ImportSession, ImportTask
 
 # Defined by Beets for type checking only. Annotations are never evaluated.
-lazy from beets.library import Album, Item, Library
+lazy from beets.library import Item, Library
 lazy from beets.util import MoveOperation
 
-from beets_ui.library.duplicates import album_name, replaced_albums
-from beets_ui.library.fields import AlbumId, AlbumNames, ItemPath
-from beets_ui.library.reasons import ExplainedError, exception_reason
-from beets_ui.library.removal import remove_album
-from beets_ui.library.review import SavedAlbum, album_review, review_unavailable
+from beets_ui.library.duplicates import album_name
+from beets_ui.library.fields import AlbumNames, ItemPath
+from beets_ui.library.reasons import exception_reason
+from beets_ui.library.review import SavedAlbum
 from beets_ui.library.saving import SavingRecorder, saving_now
+from beets_ui.library.settling import settle
 from beets_ui.models.duplicates import DuplicateOutcome
-from beets_ui.models.import_results import (
-    FailedAlbum,
-    ImportedAlbum,
-    NotImportedAlbum,
-    RemovedAlbum,
-    SkippedAlbum,
-    SkippedByAnswer,
-)
+from beets_ui.models.import_results import NotImportedAlbum, SkippedAlbum, SkippedByAnswer
 from beets_ui.models.left_out import LeftOutFile
 lazy from beets_ui.library.duplicates import DuplicateDecision
 lazy from beets_ui.library.import_run import ImportRun
 lazy from beets_ui.library.import_target import ImportTarget
-lazy from beets_ui.models.review import AlbumReview
 
 logger = logging.getLogger(__name__)
 
@@ -226,71 +218,26 @@ class AlbumTask(ImportTask):
                 )
                 for item in self.match.extra_items
             )
-        album: Album = self.album
-        # Saved, and its record deleted: whatever happens, a result says what became of it.
-        replaced = replaced_albums(self._duplicates)
-        failed = FailedAlbum(
-            result="failed",
-            folders=folders,
-            left_out=left_out,
-            failure="review_unavailable",
-            in_library=True,
-            album_id=AlbumId.model_validate(album).id,
-            files_left=[],
-            replaced=replaced,
-        )
-        try:
-            review = self._album_review(session, album)
-        except Exception as error:
-            self._import_run.add_album(failed)
-            raise review_unavailable(album, error) from error
-        if self._import_run.review(review) == "remove":
-            removal = remove_album(album, self._target.beets_library, self._target.areas)
-            if removal.failure is not None:
-                self._import_run.add_album(removal.failed(failed))
-                raise ExplainedError(removal.failure)
-            self._import_run.add_album(
-                RemovedAlbum(
-                    result="removed", folders=folders, left_out=left_out, replaced=replaced
-                )
-            )
-            # Not finalized: Beets would report it to plugins as imported.
-            return
-        self._import_run.add_album(
-            ImportedAlbum(
-                result="imported",
-                folders=folders,
-                tags=(
-                    "candidate"
-                    if self.apply
-                    else "own_edited"
-                    if self.choice_flag is Action.RETAG
-                    else "own"
-                ),
-                album_id=AlbumId.model_validate(album).id,
-                track_count=len(self.imported_items()),
-                left_out=left_out,
-                duplicates=self._duplicates,
-            )
-        )
-        # After its result: if a plugin's handler fails, the import fails,
-        # and the album is still reported, as kept.
-        super().finalize(session)
-
-    def _album_review(self, session: ImportSession, album: Album) -> AlbumReview:
-        """The review of ``album``, just saved. The import waits for its
-        answer on the import's thread, so the next album is not looked up
-        until it is answered.
-        """
         if self.number is None:
             msg = "An album was saved without being asked about"
             raise RuntimeError(msg)
         saved = SavedAlbum(
             number=self.number,
-            album=album,
+            album=self.album,
             copies=list(zip(self._originals, self.imported_items(), strict=True)),
-            folders=self.folders(),
+            folders=folders,
+            left_out=left_out,
             duplicates=self._duplicates,
-            applied=self.apply,
+            tags=(
+                "candidate"
+                if self.apply
+                else "own_edited"
+                if self.choice_flag is Action.RETAG
+                else "own"
+            ),
         )
-        return album_review(saved, self._import_run.relative, session.lib.directory)
+        # A removed album is not finalized: Beets would report it to plugins
+        # as imported. A kept one is, after its result: if a plugin's handler
+        # fails, the import fails, and the album is still reported, as kept.
+        if settle(saved, self._import_run, self._target):
+            super().finalize(session)

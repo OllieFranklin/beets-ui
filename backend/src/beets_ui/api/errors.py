@@ -63,6 +63,8 @@ def status_of(code: ErrorCode) -> int:
             | "invalid_release_id"
             | "blank_tag"
             | "invalid_number"
+            | "tag_not_editable"
+            | "invalid_value"
         ):
             return status.HTTP_400_BAD_REQUEST
         case "album_not_in_inbox" | "candidate_not_found" | "track_not_found":
@@ -77,6 +79,7 @@ def status_of(code: ErrorCode) -> int:
             | "duplicate_action_required"
             | "duplicate_action_not_needed"
             | "revision_not_current"
+            | "copy_unreadable"
             | "library_exists"
             | "music_dir_not_empty"
         ):

@@ -4,14 +4,15 @@ import { join } from "node:path";
 
 import { expect, type APIRequestContext } from "@playwright/test";
 
-// Eleven tests import on e2e-app, the server every project shares, each an
+// Fifteen tests import on e2e-app, the server every project shares, each an
 // album of its own, or two, from the demo inbox: the api project's import of
 // Pastel Blues, and at each width the inbox page's (stopped once it waits), its
-// import of two albums in one go (both skipped), the import page's (added to the library with its files' own tags, and kept in
+// import of two albums in one go (both skipped), the import page's (added to
+// the library with its files' own tags, and kept in
 // its review), the import page's of an album twice (the second time kept
 // beside the first), the import page's of an album whose tags are edited
-// before it is added, and the import page's of an album removed in its
-// review.
+// before it is added, the import page's of an album removed in its review,
+// and the import page's of an album edited in its review.
 //
 // One import runs at a time, and GET /api/import reports only the latest, so
 // a test that read its import's result while another test started the next

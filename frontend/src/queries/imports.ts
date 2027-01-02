@@ -26,6 +26,9 @@ export type TrackTagEdits = components["schemas"]["TrackTagEdits"];
 export type AlbumReview = components["schemas"]["AlbumReview"];
 export type ReviewedTrack = components["schemas"]["ReviewedTrack"];
 export type TagComparison = components["schemas"]["TagComparison"];
+export type TagValue = components["schemas"]["TagValue"];
+export type EditableTag = components["schemas"]["EditableTag"];
+export type KeepAnswer = components["schemas"]["KeepAnswer"];
 export type Answer =
   | components["schemas"]["ApplyAnswer"]
   | components["schemas"]["AsIsAnswer"]
@@ -35,7 +38,7 @@ export type Answer =
   | components["schemas"]["SearchAnswer"]
   | components["schemas"]["ReleaseIdAnswer"]
   | components["schemas"]["RescanAnswer"]
-  | components["schemas"]["KeepAnswer"]
+  | KeepAnswer
   | components["schemas"]["RemoveAnswer"];
 
 const importKey = ["import"] as const;

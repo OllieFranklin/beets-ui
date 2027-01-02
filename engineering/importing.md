@@ -51,7 +51,8 @@ as running.
   other failure while saving: Beets' `Item.try_write` would only log it,
   leaving the library and the file disagreeing, so the reader's
   `_ImportedItem` overrides it to raise. With its own tags, unedited, the
-  files are copied unchanged.
+  files are copied unchanged, and written only if you edit them in the
+  review ([import-review.md](import-review.md#editing)).
   An album already in the library is replaced, kept beside, or skipped, as
   the answer decides ([import-duplicates.md](import-duplicates.md)).
 - **Looking up.** Beets asks each metadata source plugin for releases, and
@@ -84,8 +85,9 @@ as running.
   (`AlbumTask.finalize`), after its review, one of the result models in
   `models/import_results.py`. An imported album says which tags it was added
   with: a candidate's, its files' own, or its files' own as edited
-  (`own_edited`). A chosen album the reader no longer finds has no task, so
-  the reader reports it (`not_found`).
+  (`own_edited`), and whether you then edited it in its review (`edited`).
+  A chosen album the reader no longer finds has no task, so the reader
+  reports it (`not_found`).
   An exception from Beets fails the import, with a
   message that names its type (and an `OSError`'s reason) but no host path;
   the server log has it in full. The status lives in memory: after a restart
@@ -186,8 +188,9 @@ the album is not asked about again, and is not imported.
 
 ## The review
 
-Once an album is saved, the import waits in its review, to keep it or remove
-it, before it goes on. How, and what it compares, is in
+Once an album is saved, the import waits in its review, to keep it, with any
+edits to its tags, or remove it, before it goes on. How, and what it compares,
+is in
 [import-review.md](import-review.md).
 
 ## Tests
@@ -243,9 +246,10 @@ No test reaches MusicBrainz.
 `album_not_current`, `revision_not_current`, `duplicate_action_required`,
 `duplicate_action_not_needed`, `not_reviewing` (keep or remove while a
 question waits) or `review_waiting` (a question's answer while a review
-waits), 404 `candidate_not_found` or `track_not_found`, 400 `blank_search`,
-`invalid_release_id`, `blank_tag` or `invalid_number`, and 422 for a
-malformed answer.
+waits) or `copy_unreadable` (a review's edits while a copy can't be read), 404
+`candidate_not_found` or `track_not_found`, 400 `blank_search`,
+`invalid_release_id`, `blank_tag`, `invalid_number`, `tag_not_editable` or
+`invalid_value`, and 422 for a malformed answer.
 Messages never include a host path.
 
 ## Consequences and limitations
@@ -253,7 +257,8 @@ Messages never include a host path.
 - The import relies on Beets internals beyond the plugin surface: its
   pipeline stages, `ImportTask.add`, `lookup_candidates`,
   `manipulate_files`, `finalize` (skipped for a removed album),
-  `Item.writable_media_fields`, `Album.item_keys`, `set_choice`, `find_duplicates` and
+  `Item.writable_media_fields`, `Album.item_keys`, `TYPE_BY_FIELD` (each
+  tag's type), `Item.write`, `destination` and `move`, `Album.move_art`, `set_choice`, `find_duplicates` and
   `remove_duplicates`, `ImportSession.choose_match` and
   `get_duplicate_action`,
   `albums_in_dir`, and the listener registry. A Beets upgrade must be checked

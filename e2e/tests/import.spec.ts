@@ -384,3 +384,56 @@ test("an album removed in its review leaves the library, and stays in the inbox"
   await page.goto("/inbox");
   await expect(page.getByRole("treeitem").filter({ hasText: folder })).not.toHaveCount(0);
 });
+
+// Edited in its review at each width. No other test imports these albums.
+const editedInReview: Partial<Record<string, { folder: string; file: string; title: string }>> = {
+  narrow: { folder: "Zomby - Ultra", file: "01 Reflection.flac", title: "Reflection" },
+  wide: { folder: "Zomby - Dedication", file: "01 Witch Hunt.mp3", title: "Witch Hunt" },
+};
+
+function albumEditedInReviewFor(project: string): { folder: string; file: string; title: string } {
+  const album = editedInReview[project];
+  if (album === undefined) {
+    throw new Error(`No album to edit in its review for the ${project} project`);
+  }
+  return album;
+}
+
+test("a title edited in an album's review is in the library once the album is kept", async ({
+  page,
+}, testInfo) => {
+  const { folder, file, title } = albumEditedInReviewFor(testInfo.project.name);
+  const newTitle = `${title} (Corrected)`;
+
+  await whileImporting(async () => {
+    await page.goto("/inbox");
+    await page.getByRole("treeitem").filter({ hasText: folder }).first().click();
+    await page.getByRole("button", { name: "Import 1 album" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: folder })).toBeVisible();
+    await page.getByRole("button", { name: "Add to library" }).click();
+
+    await page.getByRole("button", { name: `Edit the tags of ${file}` }).click();
+    const field = page.getByRole("textbox", { name: `title of ${file}`, exact: true });
+    await expect(field).toHaveValue(title);
+    await field.fill(newTitle);
+    await expect(page.getByText("1 unsaved edit", { exact: true })).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, "the review scrolls sideways").toBe(0);
+    await page.getByRole("button", { name: "Save edits and keep" }).click();
+
+    await expect(page.getByText(`The import of ${folder} has finished.`)).toBeVisible();
+    await expect(page.getByText(/Edited in its review/)).toBeVisible();
+  });
+
+  await page
+    .getByRole("navigation", { name: "Pages" })
+    .getByRole("link", { name: "Library" })
+    .click();
+  await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+  await expectInLibrary(page, newTitle, 1);
+  await expect(
+    page.getByRole("table", { name: "Tracks" }).getByRole("cell", { name: newTitle, exact: true }),
+  ).toBeVisible();
+});

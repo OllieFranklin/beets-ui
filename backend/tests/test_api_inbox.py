@@ -20,6 +20,7 @@ from tests.seed import (
     ARKHON,
     COLOSSAL_YOUTH,
     CONATUS,
+    DEDICATION,
     DUMMY,
     LOADED,
     MEZZANINE,
@@ -29,6 +30,7 @@ from tests.seed import (
     SIMPLE_THINGS,
     STRIDULUM,
     TAIGA,
+    ULTRA,
     VERSIONS,
     WHITE_ALBUM,
 )
@@ -157,6 +159,8 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
                 STRIDULUM,
                 TAIGA,
                 VERSIONS,
+                DEDICATION,
+                ULTRA,
             )
         ),
     ]
@@ -217,6 +221,8 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
                             STRIDULUM,
                             TAIGA,
                             VERSIONS,
+                            DEDICATION,
+                            ULTRA,
                         ),
                         start=5,
                     )

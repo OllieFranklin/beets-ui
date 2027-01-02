@@ -29,6 +29,16 @@ to it to make a library copy, or the original it came from, unreadable by
 the time the album is reviewed, and clears it after.
 """
 
+full_when_written: set[str] = set()
+"""File names whose tags can't be written, as when the disk is full. A test
+adds to it, and clears it after.
+"""
+
+fail_once_moved: set[str] = set()
+"""File names a plugin fails for just after Beets has moved a file to one, and
+before Beets stores where it is. A test adds to it, and clears it after.
+"""
+
 
 def use_fake_source() -> None:
     """Name the fake source in place of ``musicbrainz``, after beets-ui has

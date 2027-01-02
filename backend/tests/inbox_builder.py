@@ -18,7 +18,7 @@ lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
 
 from beets.library import Item
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 type FileFormat = Literal["flac", "mp3", "mp3_in_wav", "not_audio"]
 """What a file holds, whatever its name.
@@ -159,3 +159,19 @@ class FileTags(BaseModel):
 def read_tags(path: Path) -> FileTags:
     """The tags of the audio file at ``path``. Only reads it."""
     return FileTags.model_validate(Item.from_path(os.fsencode(path)))
+
+
+def write_tags(path: Path, tags: Mapping[str, str | list[str]]) -> None:
+    """Set ``tags``, by Beets' names, in the audio file at ``path``."""
+    item = Item.from_path(os.fsencode(path))
+    item.update(tags)
+    item.write()
+
+
+type AnyTag = str | int | float | bool | list[str] | None
+_AnyTag = TypeAdapter[AnyTag](AnyTag, config={"strict": True})
+
+
+def read_tag(path: Path, tag: str) -> AnyTag:
+    """One tag of the audio file at ``path``, by Beets' name. Only reads it."""
+    return _AnyTag.validate_python(Item.from_path(os.fsencode(path)).get(tag))

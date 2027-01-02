@@ -7,11 +7,10 @@ Updated from Beets' pipeline thread (``session.py``, ``album_task.py``,
 
 from dataclasses import dataclass, field
 from threading import Event, Lock
-from typing import Literal
 lazy from collections.abc import Callable, Iterator, Sequence
 lazy from pathlib import Path
 
-from beets_ui.library.answer_checks import check_question_answer
+from beets_ui.library.answer_checks import check_question_answer, check_review_edits
 from beets_ui.library.import_errors import (
     AlbumNotCurrentError,
     NotReviewingError,
@@ -38,13 +37,12 @@ from beets_ui.models.imports import (
     ImportStopped,
     ImportWaiting,
 )
+lazy from beets_ui.models.import_requests import ReviewAnswer
 lazy from beets_ui.models.import_results import FinishedAlbum
 lazy from beets_ui.models.imports import AlbumQuestion
 lazy from beets_ui.models.interrupted import InterruptedAlbum
 lazy from beets_ui.models.left_out import LeftOutFile
 lazy from beets_ui.models.review import AlbumReview
-
-type ReviewDecision = Literal["keep", "remove"]
 
 
 @dataclass
@@ -75,6 +73,7 @@ class ImportRun:
     _waiting: _Waiting | None = None
     _looking_up: AlbumQuestion | None = None
     _editing: AlbumQuestion | None = None
+    _saving: AlbumReview | None = None
     _stopping: bool = False
     _ended: bool = False
     _failure: str | None = None
@@ -94,6 +93,7 @@ class ImportRun:
 
     def add_album(self, album: FinishedAlbum) -> None:
         with self._lock:
+            self._saving = None
             self._albums.append(album)
 
     def add_left_out(self, files: Sequence[LeftOutFile]) -> None:
@@ -127,18 +127,20 @@ class ImportRun:
         waiting.answered.wait()
         return waiting.answer
 
-    def review(self, review: AlbumReview) -> ReviewDecision:
-        """Wait for the answer to ``review``, on Beets' thread. A stop, before
-        or while it waits, keeps the album: it is saved, as killing
-        ``beet import`` would leave it.
+    def review(self, review: AlbumReview) -> ReviewAnswer | None:
+        """Wait for the answer to ``review``, on Beets' thread. None for a stop,
+        before or while it waits, which keeps the album as it is: it is saved,
+        as killing ``beet import`` would leave it.
         """
         with self._lock:
+            self._saving = None
             if self._stopping:
-                return "keep"
+                return None
             waiting = _Waiting(asked=review)
             self._waiting = waiting
         waiting.answered.wait()
-        return "remove" if isinstance(waiting.answer, RemoveAnswer) else "keep"
+        answer = waiting.answer
+        return answer if isinstance(answer, KeepAnswer | RemoveAnswer) else None
 
     def answer(self, answer: Answer) -> ImportRunning:
         """Hand ``answer`` to the album waiting, and return the import's status
@@ -150,15 +152,7 @@ class ImportRun:
             if waiting is None:
                 raise NotWaitingError
             asked = waiting.asked
-            if answer.album != asked.album:
-                raise AlbumNotCurrentError(answer.album, asked.album)
-            if isinstance(asked, AlbumReview):
-                if not isinstance(answer, KeepAnswer | RemoveAnswer | StopAnswer):
-                    raise ReviewWaitingError
-            elif isinstance(answer, KeepAnswer | RemoveAnswer):
-                raise NotReviewingError
-            else:
-                check_question_answer(answer, asked, self.is_release_id)
+            self._check(answer, asked)
             if isinstance(answer, StopAnswer):
                 self._stopping = True
             if isinstance(asked, AlbumQuestion):
@@ -166,10 +160,26 @@ class ImportRun:
                     self._looking_up = asked
                 if isinstance(answer, EditOwnTagsAnswer):
                     self._editing = asked
+            elif isinstance(answer, KeepAnswer) and answer.has_edits():
+                self._saving = asked
             waiting.answer = answer
             self._waiting = None
             waiting.answered.set()
             return self._running()
+
+    def _check(self, answer: Answer, asked: AlbumQuestion | AlbumReview) -> None:
+        """Refuse ``answer`` if it cannot answer ``asked``, what waits."""
+        if answer.album != asked.album:
+            raise AlbumNotCurrentError(answer.album, asked.album)
+        if isinstance(asked, AlbumReview):
+            if not isinstance(answer, KeepAnswer | RemoveAnswer | StopAnswer):
+                raise ReviewWaitingError
+            if isinstance(answer, KeepAnswer):
+                check_review_edits(answer, asked)
+        elif isinstance(answer, KeepAnswer | RemoveAnswer):
+            raise NotReviewingError
+        else:
+            check_question_answer(answer, asked, self.is_release_id)
 
     def _running(self) -> ImportRunning:
         return ImportRunning(
@@ -179,6 +189,7 @@ class ImportRun:
             left_out=list(self._left_out),
             looking_up=self._looking_up,
             editing=self._editing,
+            saving=self._saving,
         )
 
     def stop(self) -> None:
@@ -200,6 +211,7 @@ class ImportRun:
             self._waiting = None
             self._looking_up = None
             self._editing = None
+            self._saving = None
             self._failure = failure
             self._interrupted = interrupted
 

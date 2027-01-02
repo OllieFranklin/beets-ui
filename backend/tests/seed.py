@@ -69,6 +69,11 @@ OKOVI = "Zola Jesus - Okovi"
 TAIGA = "Zola Jesus - Taiga"
 VERSIONS = "Zola Jesus - Versions"
 """As ``ARKHON`` and ``OKOVI``, at the other screen width."""
+DEDICATION = "Zomby - Dedication"
+"""A plain album, for the end-to-end tests to edit in its review at one screen
+width."""
+ULTRA = "Zomby - Ultra"
+"""As ``DEDICATION``, at the other screen width."""
 
 INBOX_FILES = (
     InboxFile(
@@ -361,6 +366,42 @@ INBOX_FILES = (
         album="Versions",
         track=2,
         year=2013,
+    ),
+    InboxFile(
+        f"{DEDICATION}/01 Witch Hunt.mp3",
+        "mp3",
+        title="Witch Hunt",
+        artist="Zomby",
+        album="Dedication",
+        track=1,
+        year=2011,
+    ),
+    InboxFile(
+        f"{DEDICATION}/02 Natalia's Song.flac",
+        "flac",
+        title="Natalia's Song",
+        artist="Zomby",
+        album="Dedication",
+        track=2,
+        year=2011,
+    ),
+    InboxFile(
+        f"{ULTRA}/01 Reflection.flac",
+        "flac",
+        title="Reflection",
+        artist="Zomby",
+        album="Ultra",
+        track=1,
+        year=2016,
+    ),
+    InboxFile(
+        f"{ULTRA}/02 Burst.mp3",
+        "mp3",
+        title="Burst",
+        artist="Zomby",
+        album="Ultra",
+        track=2,
+        year=2016,
     ),
 )
 """The demo inbox: albums of generated audio files, waiting to be imported."""

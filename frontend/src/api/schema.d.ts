@@ -209,7 +209,8 @@ export interface components {
         /**
          * AlbumReview
          * @description An album just saved, waiting to be kept or removed:
-         *     ``POST /api/import/answer`` with ``keep`` or ``remove``.
+         *     ``POST /api/import/answer`` with ``keep``, which can edit its tags, or
+         *     ``remove``.
          *
          *     Its tags are read from the files on disk: each copy in the music folder
          *     and the original in the inbox it came from. The album's tags are those
@@ -236,6 +237,11 @@ export interface components {
             /** @description What became of the albums already in the library that it duplicated, or null. An album it replaced is gone already, and removing this one won't bring it back. */
             duplicates: components["schemas"]["DuplicateOutcome"] | null;
             /**
+             * Editable
+             * @description Every tag that can be edited, by tag name, including those with no value. None can be while any track has a copy_error.
+             */
+            editable: components["schemas"]["EditableTag"][];
+            /**
              * Folders
              * @description Its folders in the inbox, relative to it, with forward slashes.
              */
@@ -250,6 +256,11 @@ export interface components {
              * @description The MusicBrainz release it was matched to, or null with its own tags.
              */
             release_id: string | null;
+            /**
+             * Save Error
+             * @description Why saving the last keep's edits failed, or null. The album is still in the library, as it was before them, and waits again.
+             */
+            save_error: string | null;
             /**
              * Tags
              * @description The album's tags, by tag name.
@@ -309,7 +320,7 @@ export interface components {
              * Error
              * @enum {string}
              */
-            error: "not_waiting" | "album_not_current" | "not_reviewing" | "review_waiting" | "revision_not_current" | "candidate_not_found" | "duplicate_action_required" | "duplicate_action_not_needed" | "blank_search" | "invalid_release_id" | "blank_tag" | "invalid_number" | "track_not_found";
+            error: "not_waiting" | "album_not_current" | "not_reviewing" | "review_waiting" | "revision_not_current" | "candidate_not_found" | "duplicate_action_required" | "duplicate_action_not_needed" | "blank_search" | "invalid_release_id" | "blank_tag" | "invalid_number" | "track_not_found" | "tag_not_editable" | "invalid_value" | "copy_unreadable";
             /** Message */
             message: string;
         };
@@ -472,6 +483,44 @@ export interface components {
             tracks?: {
                 [key: string]: components["schemas"]["TrackTagEdits"];
             };
+        };
+        /**
+         * EditableTag
+         * @description A tag that ``keep`` can edit, whether or not it has a value now.
+         */
+        EditableTag: {
+            /**
+             * Kind
+             * @description The value it takes: a string, a number, a boolean, or a list of strings.
+             * @enum {string}
+             */
+            kind: "text" | "whole_number" | "decimal" | "yes_no" | "list";
+            /**
+             * Level
+             * @description album: edited for the whole album, which sets it on every track, even where they disagree. track: edited on each track.
+             * @enum {string}
+             */
+            level: "album" | "track";
+            /**
+             * Maximum
+             * @description A number's largest value. Null for other kinds.
+             */
+            maximum: number | null;
+            /**
+             * Minimum
+             * @description A number's smallest value. Null for other kinds.
+             */
+            minimum: number | null;
+            /**
+             * Required
+             * @description Whether it must have a value, so it can't be cleared.
+             */
+            required: boolean;
+            /**
+             * Tag
+             * @description Beets' name for the tag.
+             */
+            tag: string;
         };
         /**
          * ExistingAlbum
@@ -729,6 +778,8 @@ export interface components {
             left_out: components["schemas"]["LeftOutFile"][];
             /** @description The album being looked up again, after a search, release ID or rescan, with its question as it was. It waits again once it has been looked up. Null otherwise. */
             looking_up: components["schemas"]["AlbumQuestion"] | null;
+            /** @description The album whose review's edits are being saved, with its review as it was. It is then kept, or waits in its review again if saving fails. Null otherwise. */
+            saving: components["schemas"]["AlbumReview"] | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -811,7 +862,8 @@ export interface components {
          *     - ``candidate``: with the tags of the candidate you chose. Its files were
          *       written with them: if one cannot be, the import fails and the album is
          *       cleaned up. Files the release has no track for are not imported.
-         *     - ``own``: with its files' own tags. Its files were copied unchanged.
+         *     - ``own``: with its files' own tags. Its files were copied unchanged, and
+         *       written only with any edits made in its review.
          *     - ``own_edited``: with its files' own tags, as you edited them. Its files
          *       were written with them, as for a candidate.
          */
@@ -820,6 +872,11 @@ export interface components {
             album_id: number;
             /** @description Null if the library had no album it duplicated. */
             duplicates: components["schemas"]["DuplicateOutcome"] | null;
+            /**
+             * Edited
+             * @description Whether you edited its tags in its review.
+             */
+            edited: boolean;
             /**
              * Folders
              * @description Relative to the inbox, with forward slashes.
@@ -1017,6 +1074,21 @@ export interface components {
         /**
          * KeepAnswer
          * @description Keep the album under review in the library, and go on with the next.
+         *
+         *     With edits, they are first written to the library and to the copies in
+         *     the music folder, which are moved if their paths change. If that fails,
+         *     nothing is changed, and the album waits in its review again, with a
+         *     ``save_error``. The inbox is never written.
+         *
+         *     An edit gives a tag's new value, or null to clear it, as a blank text or
+         *     an empty list does. A tag left out is unchanged, except that editing
+         *     ``artist`` or ``albumartist`` also sets ``artists`` or ``albumartists``
+         *     to that one name, unless it is edited too, and that ``albumtype``,
+         *     ``mb_artistid`` and ``mb_albumartistid`` are each the first value of
+         *     ``albumtypes``, ``mb_artistids`` and ``mb_albumartistids``. Editing one of
+         *     those replaces the first value and keeps the others, clearing it clears
+         *     them all, and editing the list sets it to the list's first value. The
+         *     review's ``editable`` lists the tags that can be edited.
          */
         KeepAnswer: {
             /**
@@ -1026,6 +1098,15 @@ export interface components {
             action: "keep";
             /** Album */
             album: number;
+            /** @description Edits to the album's tags. Each applies to every track. */
+            album_tags?: components["schemas"]["TagEdits"];
+            /**
+             * Tracks
+             * @description Each track's edits, by its copy's path as the review reports it.
+             */
+            tracks?: {
+                [key: string]: components["schemas"]["TagEdits"];
+            };
         };
         KeptCandidates: components["schemas"]["SearchKept"] | components["schemas"]["RescanKept"];
         /**
@@ -1525,6 +1606,9 @@ export interface components {
              * @description Beets' name for the tag, such as albumartist or mb_trackid.
              */
             tag: string;
+        };
+        TagEdits: {
+            [key: string]: components["schemas"]["TagValue"] | null;
         };
         TagValue: string | number | boolean | string[];
         /**

@@ -10,6 +10,9 @@ from beets_ui.models.base import StrictModel
 lazy from beets_ui.models.duplicates import AlbumName, DuplicateOutcome
 lazy from beets_ui.models.left_out import AlbumFolders, AlbumLeftOut
 
+TagsUsed = Literal["candidate", "own", "own_edited"]
+"""Which tags an album was added with."""
+
 
 class ImportedAlbum(StrictModel):
     """An album added to the library.
@@ -17,14 +20,16 @@ class ImportedAlbum(StrictModel):
     - ``candidate``: with the tags of the candidate you chose. Its files were
       written with them: if one cannot be, the import fails and the album is
       cleaned up. Files the release has no track for are not imported.
-    - ``own``: with its files' own tags. Its files were copied unchanged.
+    - ``own``: with its files' own tags. Its files were copied unchanged, and
+      written only with any edits made in its review.
     - ``own_edited``: with its files' own tags, as you edited them. Its files
       were written with them, as for a candidate.
     """
 
     result: Literal["imported"]
     folders: AlbumFolders
-    tags: Literal["candidate", "own", "own_edited"]
+    tags: TagsUsed
+    edited: bool = Field(description="Whether you edited its tags in its review.")
     album_id: int
     track_count: int
     left_out: AlbumLeftOut

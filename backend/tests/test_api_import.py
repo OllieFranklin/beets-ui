@@ -34,6 +34,7 @@ from tests.seed import (
     ARKHON,
     COLOSSAL_YOUTH,
     CONATUS,
+    DEDICATION,
     DUMMY,
     LOADED,
     MEZZANINE,
@@ -43,6 +44,7 @@ from tests.seed import (
     SIMPLE_THINGS,
     STRIDULUM,
     TAIGA,
+    ULTRA,
     VERSIONS,
     WHITE_ALBUM,
 )
@@ -70,6 +72,7 @@ def test_imports_an_album_of_flac_and_mp3_files_with_their_own_tags(areas: Areas
         "left_out": [],
         "looking_up": None,
         "editing": None,
+        "saving": None,
     }
     assert status.status == "finished"
     assert status.albums == [
@@ -77,6 +80,7 @@ def test_imports_an_album_of_flac_and_mp3_files_with_their_own_tags(areas: Areas
             result="imported",
             folders=[PASTEL_BLUES],
             tags="own",
+            edited=False,
             album_id=1,
             track_count=2,
             duplicates=None,
@@ -128,6 +132,8 @@ def test_each_album_beets_finds_in_a_folder_is_imported_and_reported(areas: Area
         ([STRIDULUM], "imported"),
         ([TAIGA], "imported"),
         ([VERSIONS], "imported"),
+        ([DEDICATION], "imported"),
+        ([ULTRA], "imported"),
     ]
     assert [album.track_count for album in status.albums if album.result == "imported"] == [
         2,
@@ -145,12 +151,14 @@ def test_each_album_beets_finds_in_a_folder_is_imported_and_reported(areas: Area
         2,
         2,
         2,
+        2,
+        2,
     ]
     assert status.left_out == []
     tracks_read = tracks(client)
     assert ("Starálfur", "Sigur Rós", "Ágætis byrjun") in tracks_read
     assert ("Birthday", "The Beatles", "The Beatles") in tracks_read
-    assert len(tracks_read) == 1 + 30
+    assert len(tracks_read) == 1 + 34
     assert "Sigur Rós/Ágætis byrjun/02 Starálfur.mp3" in files(areas.music)
     assert files(areas.inbox) == inbox_before
 
@@ -170,6 +178,7 @@ def test_files_beets_would_write_into_the_inbox_are_left_out_and_reported(areas:
             result="imported",
             folders=[DUMMY],
             tags="own",
+            edited=False,
             album_id=1,
             track_count=1,
             duplicates=None,
@@ -281,7 +290,7 @@ def test_tracks_can_be_read_while_an_import_writes(areas: Areas) -> None:
     assert set(reads) == {200}
     assert statuses[-1] is not None
     assert statuses[-1].status == "finished"
-    assert len(after) == 1 + 30
+    assert len(after) == 1 + 34
 
 
 def test_names_that_are_not_utf8_are_reported_escaped(tmp_path: Path) -> None:

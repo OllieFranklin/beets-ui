@@ -111,6 +111,7 @@ class Importer:
                 left_out=[],
                 looking_up=None,
                 editing=None,
+                saving=None,
             )
 
     def status(self) -> ImportStatus | None:
@@ -139,7 +140,11 @@ class Importer:
         source can read, and :class:`BlankTagError`,
         :class:`InvalidNumberError` or :class:`TrackNotFoundError` for edits
         that leave a required tag blank, give a number below 1, or name a file
-        the album does not have. A refused answer changes nothing.
+        the album does not have. A keep's edits are refused with
+        :class:`CopyUnreadableError` while a copy can't be read, and with
+        :class:`TagNotEditableError`, :class:`InvalidValueError`,
+        :class:`BlankTagError` or :class:`TrackNotFoundError` for a tag, value
+        or track its review does not allow. A refused answer changes nothing.
         """
         with self._lock:
             if self._run is None:

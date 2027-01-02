@@ -111,6 +111,7 @@ def test_edits_show_in_the_files_own_tags_compared_with_the_files(areas: Areas) 
             left_out=[],
             looking_up=None,
             editing=before,
+            saving=None,
         )
         assert isinstance(after, ImportWaiting), after
         question = after.question
@@ -152,6 +153,7 @@ def test_adding_with_edits_stores_them_in_the_library_and_the_copies(areas: Area
                 result="imported",
                 folders=[PASTEL_BLUES],
                 tags="own_edited",
+                edited=False,
                 album_id=1,
                 track_count=2,
                 left_out=PASTEL_BLUES_COVER,
