@@ -28,10 +28,10 @@ the copies would drift.
 Consequences and limitations:
 
 - Changing a tool version touches `mise.toml`, and `package.json` too for
-  Node or pnpm. mise itself is pinned in two places, the `jdxcode/mise`
-  image in `Dockerfile` and the mise-action `version` in
-  `.github/workflows/ci.yml`. Locally, any mise at or above `min_version` in
-  `mise.toml` works.
+  Node or pnpm. mise itself is pinned only by the `jdxcode/mise` image in
+  `Dockerfile`. CI reads the version from that line and passes it to
+  mise-action, so a Dependabot update of the image moves both. Locally, any
+  mise at or above `min_version` in `mise.toml` works.
 - mise is part of the trust chain. It verifies the checksums of the tools it
   downloads.
 - uv's `required-version` is a minor-version range, not the exact version.
