@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { reactive, ref } from "vue";
 
 import ActionBar from "../components/ui/ActionBar.vue";
 import Alert from "../components/ui/Alert.vue";
@@ -41,6 +41,38 @@ const changeColumns: Column<SampleChange>[] = [
   { label: "Value", value: (row) => row.value },
 ];
 
+type SampleEntry = { id: number; name: string; text: string; count: string };
+
+const sampleEntries = reactive<SampleEntry[]>([
+  { id: 1, name: "A row", text: "Some typed text", count: "4" },
+  { id: 2, name: "A row with an empty cell", text: "", count: "12" },
+]);
+
+const entryColumns: Column<SampleEntry>[] = [
+  { label: "Name", value: (row) => row.name },
+  {
+    label: "Text",
+    edit: {
+      text: (row) => row.text,
+      input: (row, text) => {
+        row.text = text;
+      },
+      name: (row) => `Text of ${row.name}`,
+    },
+  },
+  {
+    label: "Count",
+    numeric: true,
+    edit: {
+      text: (row) => row.count,
+      input: (row, text) => {
+        row.count = text;
+      },
+      name: (row) => `Count of ${row.name}`,
+    },
+  },
+];
+
 type SampleFolder = { name: string; choosable: boolean; folders: SampleFolder[] };
 
 const sampleFolders: SampleFolder[] = [
@@ -69,6 +101,7 @@ const confirming = ref(false);
 const typedText = ref("Some typed text");
 const emptyText = ref("");
 const disabledText = ref("Text that can't be changed");
+const numericText = ref("1994");
 
 const sampleRows: SampleRow[] = [
   { id: 1, name: "A short value", note: "Text", count: "4:44" },
@@ -170,6 +203,7 @@ const sampleChanges: SampleChange[] = [
         <TextField v-model="typedText" label="A text field" />
         <TextField v-model="emptyText" label="An empty text field" />
         <TextField v-model="disabledText" label="A disabled text field" disabled />
+        <TextField v-model="numericText" label="A numeric text field" numeric />
       </Stack>
 
       <Stack>
@@ -279,6 +313,24 @@ const sampleChanges: SampleChange[] = [
           label="Sample short table"
           :columns="changeColumns"
           :rows="sampleChanges"
+          :row-key="(row) => row.id"
+        />
+        <Text tone="muted">
+          A short table's column can be of cells to type into, each named by its column and row.
+        </Text>
+        <Table
+          short
+          label="Sample table to type into"
+          :columns="entryColumns"
+          :rows="sampleEntries"
+          :row-key="(row) => row.id"
+        />
+        <Table
+          short
+          disabled
+          label="Sample table to type into, disabled"
+          :columns="entryColumns"
+          :rows="sampleEntries"
           :row-key="(row) => row.id"
         />
       </Stack>

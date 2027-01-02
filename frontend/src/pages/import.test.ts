@@ -67,6 +67,7 @@ const OWN_TAGS: MatchDetail = {
       disc: kept(null),
       track: kept(1),
       title: kept("Mysterons"),
+      artist: kept("Portishead"),
       length: 306,
       track_length: null,
     },
@@ -87,6 +88,7 @@ const BEST: MatchDetail = {
       disc: changed(null, 1),
       track: kept(1),
       title: kept("Mysterons"),
+      artist: kept("Portishead"),
       length: 306,
       track_length: 305,
     },
@@ -155,6 +157,7 @@ const QUESTION: AlbumQuestion = {
     POOR_CANDIDATE,
   ],
   own_tags: OWN_TAGS,
+  own_tags_edited: false,
   own_tags_duplicates: [],
   formats: ["FLAC"],
   lookup_error: null,
@@ -167,6 +170,7 @@ const running: ImportStatus = {
   albums: [],
   left_out: [],
   looking_up: null,
+  editing: null,
 };
 
 function waiting(question: Partial<AlbumQuestion> = {}): ImportStatus {
@@ -518,7 +522,7 @@ describe("what the chosen option would store", () => {
       "Label | none → Go! Beat changed",
     ]);
     expect(table(wrapper, "Files and the tracks they become")).toEqual([
-      `${MYSTERONS} | none → 1 changed | 1 | Mysterons | 5:06 | 5:05`,
+      `${MYSTERONS} | none → 1 changed | 1 | Mysterons | Portishead | 5:06 | 5:05`,
     ]);
     expect(table(wrapper, "Tracks on the release with no file")).toEqual([
       "1 | 2 | Sour Times | 4:14",
@@ -551,7 +555,7 @@ describe("what the chosen option would store", () => {
     expect(wrapper.text()).toContain("Adding the album with its files' own tags changes nothing:");
     expect(tables(wrapper)).toEqual(["The album's tags", "Files and the tracks they become"]);
     expect(table(wrapper, "Files and the tracks they become")).toEqual([
-      `${MYSTERONS} | none | 1 | Mysterons | 5:06`,
+      `${MYSTERONS} | none | 1 | Mysterons | Portishead | 5:06`,
     ]);
     expect(wrapper.text()).not.toContain("changed");
   });
@@ -1177,5 +1181,234 @@ describe("looking a waiting album up again", () => {
     await flushPromises();
 
     expect(wrapper.get("[role=alert]").text()).toBe(message);
+  });
+});
+
+describe("editing the files' own tags", () => {
+  const OWN = 2;
+  const TITLE = `Title of ${MYSTERONS}`;
+
+  function field(wrapper: VueWrapper, label: string) {
+    const [found] = wrapper
+      .findAll("label")
+      .filter((each) => each.find("span").text() === label)
+      .map((each) => each.get("input"));
+    return found ?? wrapper.get(`input[aria-label="${label}"]`);
+  }
+
+  async function edit(wrapper: VueWrapper): Promise<void> {
+    await choose(wrapper, OWN);
+    await button(wrapper, "Edit tags").trigger("click");
+  }
+
+  const EDITED: MatchDetail = {
+    ...OWN_TAGS,
+    album_tags: [
+      { tag: "albumartist", ...kept("Portishead") },
+      { tag: "album", ...changed("Dummy", "Dummy (Live)") },
+      { tag: "label", ...kept(null) },
+    ],
+  };
+
+  it("offers Edit tags only for the files' own tags", async () => {
+    const wrapper = await show(waiting());
+    expect(buttons(wrapper).map((each) => each.text())).not.toContain("Edit tags");
+
+    await choose(wrapper, OWN);
+
+    expect(buttons(wrapper).map((each) => each.text())).toContain("Edit tags");
+  });
+
+  it("fills the editor with the values the album would be added with", async () => {
+    const wrapper = await show(waiting());
+
+    await edit(wrapper);
+
+    expect(field(wrapper, "Album artist").element.value).toBe("Portishead");
+    expect(field(wrapper, "Album title").element.value).toBe("Dummy");
+    expect(field(wrapper, "Year").element.value).toBe("");
+    expect(field(wrapper, `Disc of ${MYSTERONS}`).element.value).toBe("");
+    expect(field(wrapper, `Track of ${MYSTERONS}`).element.value).toBe("1");
+    expect(field(wrapper, TITLE).element.value).toBe("Mysterons");
+    expect(field(wrapper, `Artist of ${MYSTERONS}`).element.value).toBe("Portishead");
+    expect(button(wrapper, "Add to library").attributes("disabled")).toBeDefined();
+    expect(statuses(wrapper)).toContain("Save or cancel your edits to add the album.");
+  });
+
+  it("sends only the values changed, and shows the edits once the album waits again", async () => {
+    const { sent } = serve([
+      json(waiting()),
+      json(waiting({ revision: 2, own_tags: EDITED, own_tags_edited: true })),
+    ]);
+    const wrapper = await mountPage();
+    await edit(wrapper);
+    await field(wrapper, "Album title").setValue("Dummy (Live) ");
+    await field(wrapper, `Track of ${MYSTERONS}`).setValue("4");
+    await field(wrapper, "Year").setValue("1995");
+    await field(wrapper, `Disc of ${MYSTERONS}`).setValue(" ");
+
+    await button(wrapper, "Save edits").trigger("click");
+    await flushPromises();
+
+    expect(sent).toEqual([
+      {
+        action: "edit_own_tags",
+        album: 3,
+        revision: 1,
+        album_tags: { album: "Dummy (Live)", year: 1995 },
+        tracks: { [MYSTERONS]: { track: 4 } },
+      },
+    ]);
+    expect(wrapper.find(`input[aria-label="${TITLE}"]`).exists()).toBe(false);
+    expect(wrapper.text()).toContain(
+      "Adding the album with its files' own tags, as you edited them, would store:",
+    );
+    expect(options(wrapper)[OWN]?.attributes("aria-checked")).toBe("true");
+  });
+
+  it.each([
+    [true, "Adding the album with its files' own tags, as you edited them, would store:"],
+    [false, "Adding the album with its files' own tags changes nothing:"],
+  ])(
+    "says whether edits change anything as the API says (edited: %s), not as the changes shown",
+    async (edited, heading) => {
+      const wrapper = await show(waiting({ own_tags_edited: edited }));
+
+      await choose(wrapper, OWN);
+
+      expect(wrapper.text()).toContain(heading);
+    },
+  );
+
+  it.each([
+    ["Cancel", (wrapper: VueWrapper) => field(wrapper, TITLE).setValue("Something else")],
+    ["Save edits", () => Promise.resolve()],
+  ])("sends nothing for %s with nothing to save, and closes the editor", async (name, change) => {
+    const { sent } = serve([json(waiting())]);
+    const wrapper = await mountPage();
+    await edit(wrapper);
+    await change(wrapper);
+
+    await button(wrapper, name).trigger("click");
+    await flushPromises();
+
+    expect(sent).toEqual([]);
+    expect(buttons(wrapper).map((each) => each.text())).toContain("Edit tags");
+    expect(wrapper.find(`input[aria-label="${TITLE}"]`).exists()).toBe(false);
+  });
+
+  it.each([
+    ["a trailing space", "Mysterons "],
+    ["only spaces", "   "],
+  ])("leaves alone a title with %s unless it is edited", async (_, title) => {
+    const spaced: MatchDetail = {
+      ...OWN_TAGS,
+      files: OWN_TAGS.files.map((file) => ({ ...file, title: kept(title) })),
+    };
+    const { sent } = serve([json(waiting({ own_tags: spaced }))]);
+    const wrapper = await mountPage();
+    await edit(wrapper);
+    expect(field(wrapper, TITLE).element.value).toBe(title);
+
+    await field(wrapper, "Year").setValue("1994");
+    await button(wrapper, "Save edits").trigger("click");
+    await flushPromises();
+
+    expect(sent).toEqual([
+      { action: "edit_own_tags", album: 3, revision: 1, album_tags: { year: 1994 } },
+    ]);
+  });
+
+  it("won't save a number that isn't a whole number, and says why", async () => {
+    const { sent } = serve([json(waiting())]);
+    const wrapper = await mountPage();
+    await edit(wrapper);
+
+    await field(wrapper, `Track of ${MYSTERONS}`).setValue("1a");
+    await button(wrapper, "Save edits").trigger("click");
+
+    expect(sent).toEqual([]);
+    expect(statuses(wrapper)).toContain(
+      `The track number of ${MYSTERONS} must be a whole number, or empty.`,
+    );
+    expect(button(wrapper, "Save edits").attributes("disabled")).toBeDefined();
+  });
+
+  it("shows a refusal of the edits in the editor, which stays open", async () => {
+    serve([json(waiting())], () =>
+      Promise.resolve(
+        json(
+          {
+            error: "blank_tag",
+            message: `The title of the track of '${MYSTERONS}' can't be blank.`,
+          },
+          400,
+        )(),
+      ),
+    );
+    const wrapper = await mountPage();
+    await edit(wrapper);
+    await field(wrapper, TITLE).setValue("");
+
+    await button(wrapper, "Save edits").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.findAll("[role=alert]").map((each) => each.text())).toEqual([
+      `That tag can't be left empty, so nothing was changed. Details: The title of the track of '${MYSTERONS}' can't be blank.`,
+    ]);
+    expect(field(wrapper, TITLE).element.value).toBe("");
+  });
+
+  it("chooses the best release again after a refused edit and a search", async () => {
+    // The first answer, the edit, is refused; the second, a search, finds
+    // the releases of revision 2.
+    let answers = 0;
+    serve([() => (answers === 2 ? json(waiting({ revision: 2 })) : json(waiting()))()], () => {
+      answers += 1;
+      const refused = json({ error: "blank_tag", message: "The title can't be blank." }, 400);
+      return Promise.resolve((answers === 1 ? refused : json(running, 202))());
+    });
+    const wrapper = await mountPage();
+    await edit(wrapper);
+    await field(wrapper, TITLE).setValue("");
+    await button(wrapper, "Save edits").trigger("click");
+    await flushPromises();
+    await button(wrapper, "Cancel").trigger("click");
+    await choose(wrapper, 1);
+
+    await field(wrapper, "Artist").setValue("Portishead");
+    await field(wrapper, "Album").setValue("Dummy");
+    await button(wrapper, "Search").trigger("click");
+    await flushPromises();
+
+    expect(options(wrapper)[0]?.attributes("aria-checked")).toBe("true");
+    expect(options(wrapper)[1]?.attributes("aria-checked")).toBe("false");
+  });
+
+  it("allows no answer while the edits are sent, or applied", async () => {
+    serve([json(waiting()), json({ ...running, editing: QUESTION })], () => new Promise(() => {}));
+    const wrapper = await mountPage();
+    await edit(wrapper);
+    await field(wrapper, TITLE).setValue("Mysterons (Live)");
+
+    await button(wrapper, "Save edits").trigger("click");
+    await flushPromises();
+
+    expect(statuses(wrapper)).toContain("Sending the answer…");
+    for (const each of [...buttons(wrapper), ...options(wrapper), ...wrapper.findAll("input")]) {
+      expect(each.attributes("disabled")).toBeDefined();
+    }
+  });
+
+  it("shows the album with no answer allowed while its edits are applied", async () => {
+    const wrapper = await show({ ...running, editing: QUESTION });
+
+    expect(wrapper.text()).toContain(
+      `Importing ${FOLDER}: your edits to this album are being applied.`,
+    );
+    expect(statuses(wrapper)).toContain("Applying your edits…");
+    for (const each of [...buttons(wrapper), ...options(wrapper), ...wrapper.findAll("input")]) {
+      expect(each.attributes("disabled")).toBeDefined();
+    }
   });
 });

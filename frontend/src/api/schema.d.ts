@@ -188,7 +188,7 @@ export interface components {
              * @description Why looking the album up failed, such as ConnectionError, or null. Its candidates are then empty; trying again later may find some.
              */
             lookup_error: string | null;
-            /** @description What adding the album with its files' own tags would store: nothing changed. */
+            /** @description What adding the album with its files' own tags would store: nothing changed, or, once they are edited, the edits, compared with the tags in the files. */
             own_tags: components["schemas"]["MatchDetail"];
             /**
              * Own Tags Duplicates
@@ -196,8 +196,13 @@ export interface components {
              */
             own_tags_duplicates: components["schemas"]["ExistingAlbum"][];
             /**
+             * Own Tags Edited
+             * @description Whether edits change what adding the files' own tags would store, in any file: own_tags may show no change, as its album tags come from the first file.
+             */
+            own_tags_edited: boolean;
+            /**
              * Revision
-             * @description Changes whenever the candidates change, such as after a search or a rescan. An apply or as_is answer names it, so an answer for an earlier revision is refused.
+             * @description Changes whenever the options change: after a search or a rescan changes the candidates, and after an edit to the files' own tags. An apply, as_is or edit_own_tags answer names it, so an answer for an earlier revision is refused.
              */
             revision: number;
         };
@@ -218,6 +223,28 @@ export interface components {
             tag: components["schemas"]["AlbumTag"];
         };
         /**
+         * AlbumTagEdits
+         * @description The album's tags to change. Each applies to every track. One left out
+         *     is unchanged.
+         */
+        AlbumTagEdits: {
+            /**
+             * Album
+             * @description The album's title. Can't be blank.
+             */
+            album?: string;
+            /**
+             * Albumartist
+             * @description The album artist. Can't be blank.
+             */
+            albumartist?: string;
+            /**
+             * Year
+             * @description A whole number from 1 to 9999, or null for none. Left out, it is unchanged.
+             */
+            year?: number | null;
+        };
+        /**
          * AnswerRefused
          * @description An answer was refused. The import is unchanged: whatever waited still waits.
          */
@@ -226,7 +253,7 @@ export interface components {
              * Error
              * @enum {string}
              */
-            error: "not_waiting" | "album_not_current" | "revision_not_current" | "candidate_not_found" | "duplicate_action_required" | "duplicate_action_not_needed" | "blank_search" | "invalid_release_id";
+            error: "not_waiting" | "album_not_current" | "revision_not_current" | "candidate_not_found" | "duplicate_action_required" | "duplicate_action_not_needed" | "blank_search" | "invalid_release_id" | "blank_tag" | "invalid_number" | "track_not_found";
             /** Message */
             message: string;
         };
@@ -257,7 +284,8 @@ export interface components {
         };
         /**
          * AsIsAnswer
-         * @description Add the album to the library with its files' own tags (Beets' ``ASIS``).
+         * @description Add the album to the library with its files' own tags (Beets' ``ASIS``),
+         *     or with them as edited, if they were (``RETAG``).
          */
         AsIsAnswer: {
             /**
@@ -271,7 +299,7 @@ export interface components {
             duplicate_action?: components["schemas"]["DuplicateChoice"] | null;
             /**
              * Revision
-             * @description The question's revision, so that the files' own tags as an earlier revision showed them, before a rescan, are refused.
+             * @description The question's revision, so that the files' own tags as an earlier revision showed them, before a rescan or an edit, are refused.
              */
             revision: number;
         };
@@ -360,6 +388,36 @@ export interface components {
             albums: components["schemas"]["AlbumName"][];
         };
         /**
+         * EditOwnTagsAnswer
+         * @description Change the files' own tags the album would be added with, before
+         *     adding it. Nothing is written: the album waits again, with a new
+         *     revision whose ``own_tags`` shows the edits. Edits add to earlier ones.
+         *     An ``as_is`` answer then adds the album with them, and writes them into
+         *     the copies in the music area. The inbox is never written.
+         */
+        EditOwnTagsAnswer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "edit_own_tags";
+            /** Album */
+            album: number;
+            album_tags?: components["schemas"]["AlbumTagEdits"];
+            /**
+             * Revision
+             * @description The question's revision, so that edits to tags it no longer shows are refused.
+             */
+            revision: number;
+            /**
+             * Tracks
+             * @description Each track's edits, by its file's path as own_tags reports it.
+             */
+            tracks?: {
+                [key: string]: components["schemas"]["TrackTagEdits"];
+            };
+        };
+        /**
          * ExistingAlbum
          * @description An album already in the library that Beets finds as a duplicate of the
          *     album being imported, if it is added with an option: one with the same
@@ -392,6 +450,8 @@ export interface components {
          * @description A file of the album, and the track it becomes.
          */
         FileChange: {
+            /** @description The track's artist. */
+            artist: components["schemas"]["TextChange"];
             disc: components["schemas"]["NumberChange"];
             /**
              * Length
@@ -523,6 +583,8 @@ export interface components {
              * @description Each album Beets found that has finished, in Beets' order.
              */
             albums: components["schemas"]["AlbumResult"][];
+            /** @description The album whose edits to its files' own tags are being applied, with its question as it was. It waits again with them at once. Null otherwise. */
+            editing: components["schemas"]["AlbumQuestion"] | null;
             /**
              * Folder
              * @description The imported folder, relative to the inbox.
@@ -618,6 +680,8 @@ export interface components {
          *       written with them: if one cannot be, the import fails and the album is
          *       cleaned up. Files the release has no track for are not imported.
          *     - ``own``: with its files' own tags. Its files were copied unchanged.
+         *     - ``own_edited``: with its files' own tags, as you edited them. Its files
+         *       were written with them, as for a candidate.
          */
         ImportedAlbum: {
             /** Album Id */
@@ -643,7 +707,7 @@ export interface components {
              * Tags
              * @enum {string}
              */
-            tags: "candidate" | "own";
+            tags: "candidate" | "own" | "own_edited";
             /** Track Count */
             track_count: number;
         };
@@ -1217,6 +1281,32 @@ export interface components {
              */
             title: string | null;
         };
+        /**
+         * TrackTagEdits
+         * @description One track's tags to change. One left out is unchanged.
+         */
+        TrackTagEdits: {
+            /**
+             * Artist
+             * @description The track's artist. Can't be blank.
+             */
+            artist?: string;
+            /**
+             * Disc
+             * @description A whole number from 1 to 65535, or null for none. Left out, it is unchanged.
+             */
+            disc?: number | null;
+            /**
+             * Title
+             * @description Can't be blank.
+             */
+            title?: string;
+            /**
+             * Track
+             * @description A whole number from 1 to 65535, or null for none. Left out, it is unchanged.
+             */
+            track?: number | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -1357,7 +1447,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ApplyAnswer"] | components["schemas"]["AsIsAnswer"] | components["schemas"]["SkipAnswer"] | components["schemas"]["StopAnswer"] | components["schemas"]["SearchAnswer"] | components["schemas"]["ReleaseIdAnswer"] | components["schemas"]["RescanAnswer"];
+                "application/json": components["schemas"]["ApplyAnswer"] | components["schemas"]["AsIsAnswer"] | components["schemas"]["EditOwnTagsAnswer"] | components["schemas"]["SkipAnswer"] | components["schemas"]["StopAnswer"] | components["schemas"]["SearchAnswer"] | components["schemas"]["ReleaseIdAnswer"] | components["schemas"]["RescanAnswer"];
             };
         };
         responses: {

@@ -13,7 +13,7 @@ lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 from beets.autotag import AlbumMatch
-from beets.importer import DuplicateAction, ImportSession, ImportTask
+from beets.importer import Action, DuplicateAction, ImportSession, ImportTask
 from beets.plugins import BeetsPlugin
 
 # Defined by Beets for type checking only. Annotations are never evaluated.
@@ -139,8 +139,23 @@ class AlbumTask(ImportTask):
         self.items = list(items)
         self._left_out = tuple(left_out)
         self.lookup_error = None
-        # Beets works out the files' tags for a lookup once, in the cached
-        # property ``source``, from the files first read.
+        self.forget_source()
+
+    @override
+    def align_album_level_fields(self) -> None:
+        """Beets' alignment, except for ``RETAG``: only edits to the files'
+        own tags answer with it, and they set every tag it would fill from
+        the first track, such as the album artist's MusicBrainz ID, as the
+        question showed them (``own_tag_edits.py``).
+        """
+        if self.choice_flag is not Action.RETAG:
+            super().align_album_level_fields()
+
+    def forget_source(self) -> None:
+        """Forget the files' tags as Beets last worked them out, after they
+        changed. Beets works them out once, in the cached property ``source``,
+        which looking up and finding duplicates both use.
+        """
         if "source" in vars(self):
             del self.source
 
@@ -255,7 +270,13 @@ class AlbumTask(ImportTask):
             ImportedAlbum(
                 result="imported",
                 folders=folders,
-                tags="candidate" if self.apply else "own",
+                tags=(
+                    "candidate"
+                    if self.apply
+                    else "own_edited"
+                    if self.choice_flag is Action.RETAG
+                    else "own"
+                ),
                 album_id=AlbumId.model_validate(album).id,
                 track_count=len(self.imported_items()),
                 left_out=left_out,

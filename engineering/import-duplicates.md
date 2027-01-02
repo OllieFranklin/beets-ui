@@ -15,7 +15,11 @@ album waits: it sets the task's choice to the option, as Beets does once the
 album is answered, calls `find_duplicates`, and puts the choice back. Beets
 builds the album it queries with in memory, so nothing is written. Each
 candidate, and the files' own tags, lists what it found (`ExistingAlbum`:
-album artist, album, year, track count, formats, when it was added).
+album artist, album, year, track count, formats, when it was added). The
+files' own tags, once edited, are tried with the edits, on a task holding
+edited copies of the files
+([question-revisions.md](question-revisions.md#editing-the-files-own-tags)), so the answer
+decides about the albums the edited tags duplicate.
 
 - **Deciding.** An `apply` or `as_is` answer whose option has duplicates must
   give `duplicate_action`, `replace` or `keep_both`; one whose option has

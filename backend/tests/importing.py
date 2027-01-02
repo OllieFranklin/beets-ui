@@ -6,7 +6,7 @@ import threading
 import time
 from dataclasses import dataclass
 from typing import Literal, NamedTuple
-lazy from collections.abc import Sequence
+lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -18,13 +18,8 @@ from beets_ui.app import create_app
 from beets_ui.library import saving
 from beets_ui.library.sqlite import read_only_connection
 from beets_ui.locations import Locations
-from beets_ui.models.imports import (
-    ImportInterrupted,
-    ImportStatus,
-    ImportWaiting,
-    InterruptedAlbum,
-    LeftOutFile,
-)
+from beets_ui.models.imports import ImportStatus, ImportWaiting, LeftOutFile
+from beets_ui.models.interrupted import ImportInterrupted, InterruptedAlbum
 from tests.inbox_builder import build_inbox
 from tests.library_builder import TrackSpec, build_library
 from tests.seed import INBOX_FILES
@@ -97,11 +92,11 @@ def settle(client: TestClient) -> ImportStatus:
     raise AssertionError(msg)
 
 
-def answer(client: TestClient, body: dict[str, str | int]) -> Response:
+def answer(client: TestClient, body: Mapping[str, object]) -> Response:
     return client.post("/api/import/answer", json=body)
 
 
-def answer_settled(client: TestClient, body: dict[str, str | int]) -> ImportStatus:
+def answer_settled(client: TestClient, body: Mapping[str, object]) -> ImportStatus:
     """Answer, check the answer was accepted, and settle."""
     response = answer(client, body)
     assert response.status_code == 202, response.text

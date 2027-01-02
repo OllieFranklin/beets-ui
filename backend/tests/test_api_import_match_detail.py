@@ -143,6 +143,7 @@ def test_the_files_own_tags_change_nothing(areas: Areas) -> None:
             disc=unchanged,
             track=NumberChange(before=1, after=1, changed=False),
             title=_same("Be My Husband"),
+            artist=_same("Nina Simone"),
             length=0.0,
             track_length=None,
         ),
@@ -151,6 +152,7 @@ def test_the_files_own_tags_change_nothing(areas: Areas) -> None:
             disc=unchanged,
             track=NumberChange(before=2, after=2, changed=False),
             title=_same("Nobody Knows You When You're Down and Out"),
+            artist=_same("Nina Simone"),
             length=0.0,
             track_length=None,
         ),
@@ -222,6 +224,36 @@ def test_adding_the_files_own_tags_stores_the_values_its_question_showed(areas: 
     shown_tags, shown_files = _shown(question.own_tags)
     assert tags == shown_tags
     assert [(disc, track, title) for disc, track, title, _ in items] == shown_files
+
+
+def test_adding_edited_own_tags_stores_the_values_its_question_showed(areas: Areas) -> None:
+    with areas.client() as client:
+        first = start_waiting(client, PASTEL_BLUES).question
+        edited = answer_settled(
+            client,
+            {
+                "action": "edit_own_tags",
+                "album": first.album,
+                "revision": first.revision,
+                "album_tags": {"albumartist": "Nina Simone Trio", "album": "Live", "year": 1966},
+                "tracks": {
+                    BE_MY_HUSBAND: {"title": "Husband", "track": 2, "disc": 1},
+                    NOBODY_KNOWS: {"track": 1},
+                },
+            },
+        )
+        assert edited.status == "waiting", edited
+        question = edited.question
+        status = answer_settled(
+            client, {"action": "as_is", "album": question.album, "revision": question.revision}
+        )
+    assert status.status == "finished", status
+
+    tags, items = _stored(areas)
+    shown_tags, shown_files = _shown(question.own_tags)
+    assert shown_tags["album"] == "Live"
+    assert tags == shown_tags
+    assert [(disc, track, title) for disc, track, title, _ in items] == sorted(shown_files)
 
 
 def test_working_out_the_detail_writes_nothing(areas: Areas) -> None:

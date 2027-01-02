@@ -12,6 +12,8 @@ const ALBUMS = [
   "Sigur Rós - Ágætis byrjun",
   "The Velvet Underground - Loaded",
   "Yo La Tengo - Painful",
+  "Young Marble Giants - Colossal Youth",
+  "Zero 7 - Simple Things",
 ];
 const WHITE_ALBUM = "The Beatles - The Beatles";
 const imported: Partial<Record<string, string>> = {

@@ -40,13 +40,14 @@ that waits. One import runs at a time; a waiting import counts as running.
   every stage before the next is read, and only one album is ever saving.
   After its answer, each album is added to the library and its files copied
   into the music area at the configured paths. Tags are written into the
-  copies only for an applied candidate; a file the release has no track for
+  copies only for an applied candidate, or for the files' own tags once
+  edited ([question-revisions.md](question-revisions.md#editing-the-files-own-tags)); a file the release has no track for
   is not imported, and is reported as left out (`no_track_in_release`). A
   write that fails fails the import, and the album is cleaned up like any
   other failure while saving: Beets' `Item.try_write` would only log it,
   leaving the library and the file disagreeing, so the reader's
-  `_ImportedItem` overrides it to raise. With its own tags, the files are
-  copied unchanged.
+  `_ImportedItem` overrides it to raise. With its own tags, unedited, the
+  files are copied unchanged.
   An album already in the library is replaced, kept beside, or skipped, as
   the answer decides ([import-duplicates.md](import-duplicates.md)).
 - **Looking up.** Beets asks each metadata source plugin for releases, and
@@ -77,6 +78,8 @@ that waits. One import runs at a time; a waiting import counts as running.
   is always valid JSON.
 - **Results.** Each album reports its result when Beets finalizes it
   (`AlbumTask.finalize`), one of the result models in `models/imports.py`.
+  An imported album says which tags it was added with: a candidate's, its
+  files' own, or its files' own as edited (`own_edited`).
   An exception from Beets fails the import, with a
   message that names its type (and an `OSError`'s reason) but no host path;
   the server log has it in full. The status lives in memory: after a restart
@@ -116,46 +119,13 @@ so a refused answer changes nothing.
 An `apply` or `as_is` answer also decides about the chosen option's
 duplicates, if it has any ([import-duplicates.md](import-duplicates.md)).
 
-### Looking up again
+### Changing the question
 
-Three answers look the waiting album up again instead of deciding about it,
-as `beet`'s prompt loop does: `search` with an artist and an album,
-`release_id` with a release ID or link, and `rescan`. `choose_match` hands
-the album to `AlbumQuestionLoop` (`relookup.py`), which asks, looks up on
-the import's thread when the answer says so, and asks again, until an
-answer decides. Meanwhile the import is `running`, and its status's
-`looking_up` holds the question as it was, so the page can keep showing
-it with no answer allowed. The album keeps its number.
-
-- **Search and release ID** call Beets' `tag_album` with the album's files
-  and the artist and album (Beets searches only with both) or the ID. A
-  release ID is refused at once, with `invalid_release_id`, unless a loaded
-  metadata source reads it, by Beets' `extract_release_id` with the
-  source's name, as MusicBrainz' own lookup does; a blank artist or album is
-  refused with `blank_search`. If the lookup finds a release, its results
-  replace the candidates. If it finds none or fails, the candidates are
-  kept, and the question's `kept` says why, with the failure as
-  `lookup_error` would name it.
-- **Rescan** reads the files directly in the album's folders again with
-  the same reader (`reread_album` in `inbox.py`), so the same files are
-  left out for the same reasons, without grouping the folder again. The
-  task's files are replaced (and Beets' cached `source`, their tags for a
-  lookup, dropped), and the album is looked up as at first, through
-  `AlbumTask.lookup_candidates`; its results always replace the candidates.
-  A folder with no file that can be imported keeps the album as it was,
-  and `kept` lists the files found.
-- **Origin.** Each candidate says how it was found: `lookup` (also after a
-  rescan), `search` or `release_id`.
-- **Duplicates** are worked out again for every revision of the question,
-  because a search or a rescan changes the options, and the answer's
-  decision is about the duplicates of the revision it answered.
-- **The revision.** Each question carries a `revision`, from 1, that goes
-  up whenever its candidates are replaced, which a rescan always does.
-  `apply` and `as_is` name it as well as the album, and either for an
-  earlier revision is refused with `revision_not_current`: a candidate's
-  index from an old list never picks one from the new list, and the files'
-  own tags are never added as they were before a rescan. The other answers
-  do not name it: none adds the album.
+Some answers change the question instead of deciding about the album: a
+search, a release ID and a rescan look it up again, and editing the files'
+own tags changes what they would store. The album then waits again, with a
+new revision of its question, which answers that add the album name. How:
+[question-revisions.md](question-revisions.md).
 
 **Stop** answers `SKIP` for the waiting album and for every album after it,
 which are not looked up any more, so each is reported as `not_imported` and
@@ -218,8 +188,9 @@ No test reaches MusicBrainz.
 400 `invalid_folder`, 404 `folder_not_found`, and 409 `import_running` or
 `cleanup_pending`. `POST /api/import/answer` refuses with 409 `not_waiting`,
 `album_not_current`, `revision_not_current`, `duplicate_action_required`
-or `duplicate_action_not_needed`, 404 `candidate_not_found`, 400
-`blank_search` or `invalid_release_id`, and 422 for a malformed answer.
+or `duplicate_action_not_needed`, 404 `candidate_not_found` or
+`track_not_found`, 400 `blank_search`, `invalid_release_id`, `blank_tag`
+or `invalid_number`, and 422 for a malformed answer.
 Messages never include a host path.
 
 ## Consequences and limitations
@@ -231,12 +202,6 @@ Messages never include a host path.
   `get_duplicate_action`,
   `albums_in_dir`, and the listener registry. A Beets upgrade must be checked
   against the `test_api_import*.py` and `test_import_recovery*.py` tests.
-- A release ID is read by `extract_release_id` with the name of each
-  loaded source, not by the source's own `_extract_id`, which Beets keeps
-  private. A future source that reads IDs its own way would need its name
-  in Beets' patterns. Only `musicbrainz` is loaded today.
-- A rescan does not group the inbox again: files moved to another folder
-  are not found, and the album's folders are read as they were found.
 - Albums are looked up one at a time, after the album before them is
   answered and saved, not ahead while you decide. The one thread keeps only
   one album saving, which the record depends on.

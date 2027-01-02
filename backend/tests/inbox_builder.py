@@ -12,9 +12,9 @@ test_beets_boundary.py).
 
 import os
 import struct
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import ClassVar, Literal
-lazy from collections.abc import Sequence
+lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
 
 from beets.library import Item
@@ -45,6 +45,12 @@ class InboxFile:
     track: int = 0
     disc: int = 0
     year: int = 0
+    month: int = 0
+    day: int = 0
+    other: Mapping[str, str | list[str] | bool] = field(
+        default_factory=dict[str, str | list[str] | bool]
+    )
+    """Any other tags, by Beets' names, such as ``artist_sort``."""
 
 
 # MPEG-1 Layer III, 128 kbit/s, 44.1 kHz, no padding: 417 bytes a frame.
@@ -107,14 +113,18 @@ def build_inbox(inbox: Path, files: Sequence[InboxFile]) -> None:
         # recognise some formats, then renamed to the name asked for.
         tagged = target.with_name(f".tagging{_TAGGED_SUFFIX[file.format]}")
         tagged.write_bytes(_CONTENTS[file.format]())
-        Item(
+        item = Item(
             title=file.title,
             artist=file.artist,
             album=file.album,
             track=file.track,
             disc=file.disc,
             year=file.year,
-        ).write(path=os.fsencode(tagged))
+            month=file.month,
+            day=file.day,
+        )
+        item.update(file.other)
+        item.write(path=os.fsencode(tagged))
         tagged.replace(target)
 
 
@@ -129,7 +139,19 @@ class FileTags(BaseModel):
     artist: str
     album: str
     albumartist: str
+    track: int
+    disc: int
     year: int
+    month: int
+    day: int
+    albumartists: list[str]
+    albumartist_sort: str
+    mb_albumartistid: str
+    mb_albumartistids: list[str]
+    artists: list[str]
+    artist_sort: str
+    mb_artistid: str
+    comp: bool
     label: str
     mb_albumid: str
 
