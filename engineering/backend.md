@@ -42,6 +42,7 @@ Paths are relative to `backend/src/beets_ui/`.
 | Creating a library on a new install                                                   | `library/creation.py`                                                   |
 | Starting an import, one at a time                                                     | `library/importer.py`                                                   |
 | One import's progress and question: the state machine, with no Beets                  | `library/import_run.py`                                                 |
+| The checks that refuse an answer's contents before anything changes                   | `library/answer_checks.py`                                              |
 | The Beets import session; the album task, its copy listener and its review            | `library/session.py`, `album_task.py`                                   |
 | The areas an import uses, and the library it writes to                                | `library/import_target.py`                                              |
 | An album's review: its tags read from both files, and removing it                     | `library/review.py`, `removal.py`                                       |

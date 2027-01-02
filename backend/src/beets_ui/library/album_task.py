@@ -6,16 +6,13 @@ half-imported can be cleaned up (``recovery.py``).
 """
 
 import logging
-from contextvars import ContextVar
-from typing import Unpack, final, override
+from typing import final, override
 lazy from collections.abc import Sequence
 
 from beets.autotag import AlbumMatch
 from beets.importer import Action, DuplicateAction, ImportSession, ImportTask
-from beets.plugins import BeetsPlugin
 
 # Defined by Beets for type checking only. Annotations are never evaluated.
-lazy from beets.events import ItemPathEventArgs
 lazy from beets.library import Album, Item, Library
 lazy from beets.util import MoveOperation
 
@@ -24,7 +21,7 @@ from beets_ui.library.fields import AlbumId, AlbumNames, ItemPath
 from beets_ui.library.reasons import ExplainedError, exception_reason
 from beets_ui.library.removal import remove_album
 from beets_ui.library.review import SavedAlbum, album_review, review_unavailable
-from beets_ui.library.saving import SavingRecorder
+from beets_ui.library.saving import SavingRecorder, saving_now
 from beets_ui.models.duplicates import DuplicateOutcome
 from beets_ui.models.import_results import (
     FailedAlbum,
@@ -41,28 +38,6 @@ lazy from beets_ui.library.import_target import ImportTarget
 lazy from beets_ui.models.review import AlbumReview
 
 logger = logging.getLogger(__name__)
-
-
-_saving: ContextVar[SavingRecorder | None] = ContextVar("beets_ui_saving", default=None)
-"""The record of the album being saved on this thread, if one is."""
-
-
-def _record_copy(**event: Unpack[ItemPathEventArgs]) -> None:
-    """Beets' ``item_copied`` event: a copy has finished. Every copy belongs to
-    an album being saved, so one that does not is a bug.
-    """
-    recorder = _saving.get()
-    if recorder is None:
-        msg = "Beets copied a file with no album being saved"
-        raise RuntimeError(msg)
-    recorder.copied(event["source"], event["destination"])
-
-
-# Beets sends events only to the listeners in this registry. Plugins add
-# theirs with ``BeetsPlugin.register_listener``, whose overloads Beets 2.15
-# annotates so that no function type-checks against them, so beets-ui adds
-# its own directly. It is a listener, not a plugin: none is ever loaded.
-BeetsPlugin.listeners["item_copied"].append(_record_copy)
 
 
 @final
@@ -174,7 +149,7 @@ class AlbumTask(ImportTask):
         files are deleted for good, which a cleanup cannot undo.
         """
         albums = [album_name(album) for album in self.find_duplicates(lib)]
-        recorder = _saving.get()
+        recorder = saving_now.get()
         if recorder is None:
             msg = "No record of the album being saved"
             raise RuntimeError(msg)
@@ -188,7 +163,7 @@ class AlbumTask(ImportTask):
         written first, and names the album before Beets commits it.
         """
         recorder = SavingRecorder(self._target.areas.record, self.folders())
-        _ = _saving.set(recorder)
+        _ = saving_now.set(recorder)
         with lib.transaction():
             try:
                 super().add(lib)
@@ -214,12 +189,12 @@ class AlbumTask(ImportTask):
         """
         self._originals = [ItemPath.model_validate(item).path for item in self.imported_items()]
         super().manipulate_files(session, operation, write)
-        recorder = _saving.get()
+        recorder = saving_now.get()
         if recorder is None:
             msg = "No record of the album being saved"
             raise RuntimeError(msg)
         recorder.finished()
-        _ = _saving.set(None)
+        _ = saving_now.set(None)
 
     @override
     def finalize(self, session: ImportSession) -> None:

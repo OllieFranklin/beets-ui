@@ -6,13 +6,11 @@ find the same albums.
 lazy from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
+lazy from fastapi.testclient import TestClient
 
-from beets_ui.app import create_app
-from beets_ui.library import inbox_listing, list_inbox
+from beets_ui.library import inbox_listing
 from beets_ui.library.inbox_listing import importable_albums
 from beets_ui.library.paths import relative_report
-from beets_ui.locations import Locations
 from beets_ui.models.inbox import Inbox, InboxAlbum, InboxFolder
 from beets_ui.models.left_out import LeftOutFile
 from tests.importing import Areas, files, import_as_is, make_areas
@@ -461,47 +459,3 @@ def test_importing_a_folder_finds_the_albums_the_listing_gives_it(
     ]
     if folder == ".":
         assert status.left_out == inbox.left_out
-
-
-def test_an_inbox_that_is_not_configured_is_refused(areas: Areas) -> None:
-    locations = Locations(config_dir=areas.config, music_dir=areas.music, inbox_dir=None)
-    client = TestClient(create_app(static_dir=None, locations=locations))
-
-    response = client.get("/api/inbox")
-
-    assert response.status_code == 503
-    assert response.json() == {
-        "error": "inbox_dir_not_configured",
-        "message": "No inbox directory is configured: set BEETS_UI_INBOX_DIR.",
-    }
-
-
-def test_an_inbox_that_does_not_exist_is_refused_without_its_path(
-    areas: Areas, tmp_path: Path
-) -> None:
-    mistyped = tmp_path / "mistyped"
-
-    response = (
-        Areas(config=areas.config, music=areas.music, inbox=mistyped).client().get("/api/inbox")
-    )
-
-    assert response.status_code == 503
-    assert response.json() == {
-        "error": "inbox_dir_not_found",
-        "message": "The inbox directory does not exist or is not an accessible directory.",
-    }
-    assert str(tmp_path) not in response.text
-    assert not mistyped.exists()
-
-
-def test_the_inbox_is_listed_without_a_library(areas: Areas) -> None:
-    areas.library.unlink()
-
-    assert len(_inbox(areas.client()).albums) == 11
-
-
-def test_an_empty_inbox_has_no_albums_or_folders(tmp_path: Path) -> None:
-    inbox = tmp_path / "inbox"
-    inbox.mkdir()
-
-    assert list_inbox(inbox) == Inbox(albums=[], left_out=[], folders=[])

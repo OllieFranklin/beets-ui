@@ -114,7 +114,7 @@ def test_edits_show_in_the_files_own_tags_compared_with_the_files(areas: Areas) 
         )
         assert isinstance(after, ImportWaiting), after
         question = after.question
-        assert (question.album, question.revision) == (1, 2)
+        assert (question.album, question.revision) == (before.album, 2)
         assert _changes(question) == {
             "albumartist": ("Nina Simone", "Nina Simone Trio"),
             "album": ("Pastel Blues", "Pastel Blues (Live)"),

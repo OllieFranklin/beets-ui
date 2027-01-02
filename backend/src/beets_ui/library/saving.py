@@ -8,10 +8,15 @@ up (``recovery.py``). See engineering/import-recovery.md.
 """
 
 import os
-from typing import ClassVar
+from contextvars import ContextVar
+from typing import ClassVar, Unpack
 lazy from pathlib import Path
 
+from beets.plugins import BeetsPlugin
 from pydantic import BaseModel, ConfigDict, Field
+
+# Defined by Beets for type checking only. Annotations are never evaluated.
+lazy from beets.events import ItemPathEventArgs
 
 lazy from beets_ui.models.duplicates import AlbumName
 
@@ -140,3 +145,26 @@ def new_record_path(record: Path) -> Path:
 def has_record(record: Path) -> bool:
     """Whether an album still needs cleaning up."""
     return record.exists()
+
+
+saving_now: ContextVar[SavingRecorder | None] = ContextVar("beets_ui_saving", default=None)
+"""The record of the album being saved on this thread, if one is. The album
+task sets it while Beets adds and copies the album."""
+
+
+def _record_copy(**event: Unpack[ItemPathEventArgs]) -> None:
+    """Beets' ``item_copied`` event: a copy has finished. Every copy belongs to
+    an album being saved, so one that does not is a bug.
+    """
+    recorder = saving_now.get()
+    if recorder is None:
+        msg = "Beets copied a file with no album being saved"
+        raise RuntimeError(msg)
+    recorder.copied(event["source"], event["destination"])
+
+
+# Beets sends events only to the listeners in this registry. Plugins add
+# theirs with ``BeetsPlugin.register_listener``, whose overloads Beets 2.15
+# annotates so that no function type-checks against them, so beets-ui adds
+# its own directly. It is a listener, not a plugin: none is ever loaded.
+BeetsPlugin.listeners["item_copied"].append(_record_copy)
