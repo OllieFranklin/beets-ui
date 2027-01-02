@@ -26,6 +26,7 @@ from tests.importing import (
     album_count,
     answer_settled,
     files,
+    link_dir,
     reviewing,
     start_waiting,
     tracks,
@@ -74,6 +75,8 @@ def test_a_copy_that_cannot_be_read_is_reviewed_without_its_tags_now(areas: Area
             {"action": "apply", "album": waiting.question.album, "revision": 1, "candidate": 0},
         ).review
 
+        # Matched to a release, though the first copy, with its ID, cannot be read.
+        assert review.release_id == "fake-pastel-blues"
         first, second = review.tracks
         assert first.copy_error == "ReadError"
         assert first.tags
@@ -163,7 +166,7 @@ def test_a_removal_names_every_copy_it_cannot_reach(
         monkeypatch.undo()
         assert isinstance(status, ImportFailed)
         assert status.message == (
-            "The album was removed from the library, but deleting its files failed "
+            "The album was removed from the library, but not all its files were deleted "
             "(OSError: Input/output error). Files left in the music folder: "
             f"{PASTEL_BLUES_COPIES[0]}, {PASTEL_BLUES_COPIES[1]}."
         )
@@ -191,7 +194,7 @@ def test_a_removal_that_cannot_delete_a_file_fails_the_import_and_names_it(
         monkeypatch.undo()
         assert isinstance(status, ImportFailed)
         assert status.message == (
-            "The album was removed from the library, but deleting its files failed "
+            "The album was removed from the library, but not all its files were deleted "
             f"(PermissionError: Permission denied). Files left in the music folder: "
             f"{PASTEL_BLUES_COPIES[1]}."
         )
@@ -222,3 +225,28 @@ def test_a_removal_that_cannot_change_the_library_fails_the_import_and_deletes_n
         assert tracks(client) == [*LIBRARY_AS_READ, *PASTEL_BLUES_AS_READ]
     assert album_count(areas.library) == 1
     assert files(areas.music) == music
+
+
+def test_a_removal_names_copies_kept_because_a_link_leads_out_of_the_music_folder(
+    areas: Areas, tmp_path: Path
+) -> None:
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    link_dir(areas.music / "Nina Simone", outside)
+    with areas.client() as client:
+        reviewing_now = add_as_is_for_review(client, PASTEL_BLUES)
+
+        status = answer_settled(client, {"action": "remove", "album": reviewing_now.review.album})
+
+        assert isinstance(status, ImportFailed)
+        assert status.message == (
+            "The album was removed from the library, but not all its files were deleted "
+            "(a file is outside the music folder, through a link). Files left in the "
+            f"music folder: {PASTEL_BLUES_COPIES[0]}, {PASTEL_BLUES_COPIES[1]}."
+        )
+        assert str(tmp_path) not in status.message
+        assert tracks(client) == LIBRARY_AS_READ
+    # Never deleted through the link.
+    assert sorted(path.name for path in (outside / "Pastel Blues").iterdir()) == sorted(
+        PurePosixPath(copy).name for copy in PASTEL_BLUES_COPIES
+    )

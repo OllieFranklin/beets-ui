@@ -7,13 +7,18 @@ been deleted. See engineering/import-review.md.
 """
 
 import logging
-import os
 lazy from pathlib import Path
 
 lazy from beets.library import Album
 
 from beets_ui.library.fields import AlbumArt, AlbumId, ItemPath
-from beets_ui.library.music_files import file_path, prune, referenced_files, safe_to_delete
+from beets_ui.library.music_files import (
+    KeptReason,
+    file_path,
+    prune,
+    reason_to_keep,
+    referenced_files,
+)
 from beets_ui.library.paths import relative_report
 from beets_ui.library.reasons import ExplainedError, exception_reason
 lazy from beets_ui.library.beets_db import ScopedBeetsLibrary
@@ -41,10 +46,11 @@ def remove_album(album: Album, lib: ScopedBeetsLibrary, areas: ImportAreas) -> N
     try:
         # As stored now: its art may have been set since the import loaded it.
         album = _stored(lib, album_id)
-        files = [file_path(ItemPath.model_validate(item).path) for item in album.items()]
+        # As Beets stores them, which is how a file left behind is named.
+        files = [ItemPath.model_validate(item).path for item in album.items()]
         artpath = AlbumArt.model_validate(album).artpath
         if artpath:
-            files.append(file_path(artpath))
+            files.append(artpath)
         # Before anything changes: a library it cannot read fails the removal here.
         referenced = referenced_files(lib, album_id)
     except RemovalFailedError:
@@ -76,16 +82,30 @@ def _stored(lib: ScopedBeetsLibrary, album_id: int) -> Album:
     return stored
 
 
-def _delete(files: list[Path], *, music: Path, areas: ImportAreas, referenced: set[Path]) -> None:
-    """Delete the removed album's ``files``, and prune the folders left empty.
-    Only a file that is really missing is skipped: one that cannot be reached
-    is named as left behind.
+_KEPT_BECAUSE: dict[KeptReason, str] = {
+    "outside_music": "a file is outside the music folder, through a link",
+    "in_inbox": "a file is in the inbox",
+    "referenced": "another album points at a file",
+}
+
+
+def _delete(files: list[bytes], *, music: Path, areas: ImportAreas, referenced: set[Path]) -> None:
+    """Delete the removed album's ``files``, as Beets stores them, and prune
+    the folders left empty. A file that is really missing, or that another
+    album points at, is skipped. Any other file not deleted, whether it
+    could not be or must not be, is named as left behind.
     """
     deleted: list[Path] = []
-    left: list[Path] = []
-    failure: str | None = None
-    for path in files:
-        if not safe_to_delete(path, music=music, inbox=areas.inbox_dir, referenced=referenced):
+    left: list[bytes] = []
+    reasons: list[str] = []
+    for stored in files:
+        path = file_path(stored)
+        kept = reason_to_keep(path, music=music, inbox=areas.inbox_dir, referenced=referenced)
+        if kept == "referenced":
+            continue
+        if kept is not None:
+            reasons.append(_KEPT_BECAUSE[kept])
+            left.append(stored)
             continue
         try:
             path.unlink()
@@ -93,16 +113,25 @@ def _delete(files: list[Path], *, music: Path, areas: ImportAreas, referenced: s
             continue
         except OSError as error:
             logger.exception("Deleting %s, of a removed album, failed", path)
-            failure = failure or exception_reason(error)
-            left.append(path)
+            reasons.append(exception_reason(error))
+            left.append(stored)
         else:
             deleted.append(path)
-    prune([path.parent for path in [*deleted, *left]], music)
+    prune([path.parent for path in deleted], music)
     logger.info("Deleted the removed album's files %s", deleted)
-    if failure is not None:
-        named = ", ".join(relative_report(os.fsencode(path), music) for path in left)
+    if left:
+        why = "; ".join(dict.fromkeys(reasons))
+        named = ", ".join(_named(stored, areas.music_dir) for stored in left)
         msg = (
-            f"The album was removed from the library, but deleting its files failed "
-            f"({failure}). Files left in the music folder: {named}."
+            f"The album was removed from the library, but not all its files were deleted "
+            f"({why}). Files left in the music folder: {named}."
         )
         raise RemovalFailedError(msg)
+
+
+def _named(stored: bytes, music_dir: Path) -> str:
+    """A file left behind, relative to the music area, never as a host path."""
+    try:
+        return relative_report(stored, music_dir)
+    except ValueError:
+        return "a file outside the music folder"

@@ -13,7 +13,7 @@ lazy from pathlib import Path
 from beets.library import Album, Item, ReadError
 from pydantic import TypeAdapter, ValidationError
 
-from beets_ui.library.fields import AlbumNames, ItemPath
+from beets_ui.library.fields import AlbumNames, AlbumRelease, ItemPath
 from beets_ui.library.paths import relative_report
 from beets_ui.library.reasons import exception_reason
 from beets_ui.models.review import AlbumReview, ReviewedTrack, TagChange, TagComparison, TagValue
@@ -140,10 +140,11 @@ def album_review(
         album_id=names.id,
         album_artist=names.albumartist,
         album_title=names.album,
-        # Files' own tags may carry an ID too, such as Picard writes.
-        release_id=(
-            _text(first.now.get("mb_albumid")) if saved.applied and first is not None else None
-        ),
+        # From the album as saved, not a file: a copy may be unreadable, and
+        # files' own tags may carry an ID too, such as Picard writes.
+        release_id=(AlbumRelease.model_validate(saved.album).mb_albumid or None)
+        if saved.applied
+        else None,
         track_count=len(tracks),
         folders=saved.folders,
         path=_folder([track.copy for track in tracks], music_dir),
@@ -167,10 +168,6 @@ def _comparisons(tags: list[str], track: _TrackTags | None) -> list[TagCompariso
         return []
     compared = (_compare(tag, track.before.get(tag), track.now.get(tag)) for tag in tags)
     return [comparison for comparison in compared if comparison is not None]
-
-
-def _text(value: TagValue | None) -> str | None:
-    return value if isinstance(value, str) else None
 
 
 def _folder(copies: list[bytes], music_dir: Path) -> str:

@@ -30,9 +30,10 @@ Once an album is saved, the import waits in its review before it goes on:
   is listed once for the album; any other tag, on each track. An original
   or a copy that can no longer be read is reported on its track
   (`original_error`, `copy_error`), with no values before or now. The
-  release is named only when the album was added with a release's tags:
-  added with its files' own, it has none, whatever `mb_albumid` its files
-  carry. If the review cannot be built at all, the import fails, saying the
+  release is named only when the album was added with a release's tags,
+  and is read from the album as saved, not from a file, which may be
+  unreadable: added with its files' own tags, it has none, whatever
+  `mb_albumid` its files carry. If the review cannot be built at all, the import fails, saying the
   album is in the library and stays there. The page hides unchanged tags
   until asked.
 - **Keep** reports the album as `imported`, and Beets' `finalize` runs as
@@ -44,7 +45,11 @@ Once an album is saved, the import waits in its review before it goes on:
   fails, since Beets commits even then. Then its tracks' files and its art
   are deleted, and the folders left empty in the music area pruned. A file
   outside the music area, in the inbox, or that another album points at is
-  never deleted, as in the cleanup. The album is reported as `removed`,
+  never deleted, as in the cleanup. But unlike the cleanup, a copy kept
+  because it is outside the music area (a folder there links elsewhere) or
+  in the inbox fails the removal and is named as left behind, by its path
+  in the music area, never a host path. One another album points at is
+  skipped silently. Otherwise the album is reported as `removed`,
   naming any album it replaced: that one is gone already
   ([import-duplicates.md](import-duplicates.md)), and is not brought back.
   Beets' `finalize` is not run for it: with resuming and incremental imports
