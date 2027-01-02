@@ -48,14 +48,13 @@ def own_tags_detail(
 ) -> MatchDetail:
     """What adding the album with its files' own tags would store: nothing
     changes (``ASIS``), or, if they were edited, the ``edited`` copies of
-    ``items``, as Beets would add them (``RETAG``).
+    ``items``, which Beets adds as they are (``RETAG``, which
+    ``AlbumTask`` does not align).
     """
     before = _own_album_tags(items)
     after, stored = before, items
     if edited is not None:
-        copies = [item.copy() for item in edited]
-        align_album_fields(Action.RETAG, copies)
-        after, stored = _album_tags(_album(copies), copies[0]), edited
+        after, stored = _album_tags(_album(edited), edited[0]), edited
     files = [
         _file_change(relative, item, new, track_length=None)
         for item, new in zip(items, stored, strict=True)

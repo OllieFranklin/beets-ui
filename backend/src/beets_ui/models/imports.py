@@ -178,6 +178,13 @@ class AlbumQuestion(StrictModel):
             "in the files."
         )
     )
+    own_tags_edited: bool = Field(
+        description=(
+            "Whether edits change what adding the files' own tags would store, in "
+            "any file: own_tags may show no change, as its album tags come from "
+            "the first file."
+        )
+    )
     own_tags_duplicates: AlbumDuplicates
     lookup_error: str | None = Field(
         description=(

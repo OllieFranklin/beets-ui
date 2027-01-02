@@ -196,6 +196,11 @@ export interface components {
              */
             own_tags_duplicates: components["schemas"]["ExistingAlbum"][];
             /**
+             * Own Tags Edited
+             * @description Whether edits change what adding the files' own tags would store, in any file: own_tags may show no change, as its album tags come from the first file.
+             */
+            own_tags_edited: boolean;
+            /**
              * Revision
              * @description Changes whenever the options change: after a search or a rescan changes the candidates, and after an edit to the files' own tags. An apply, as_is or edit_own_tags answer names it, so an answer for an earlier revision is refused.
              */

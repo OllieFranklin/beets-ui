@@ -132,6 +132,7 @@ class AlbumQuestionLoop:
                 for match, origin in self._matches
             ],
             own_tags=own_tags_detail(task.items, relative, edited),
+            own_tags_edited=edited is not None,
             own_tags_duplicates=duplicates_if_chosen(own, self._lib, Action.ASIS),
             lookup_error=task.lookup_error,
             kept=self._kept,

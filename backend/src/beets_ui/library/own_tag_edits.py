@@ -69,47 +69,68 @@ class OwnTagEdits:
         """
         aligned = [item.copy() for item in items]
         align_album_fields(Action.ASIS, aligned)
-        edited = [item.copy() for item in aligned]
-        self._apply(edited, relative)
+        edited = [item.copy() for item in items]
+        self._edit(edited, relative)
         if all(_tags(new) == _tags(old) for new, old in zip(edited, aligned, strict=True)):
             return None
         return edited
 
     def apply(self, items: list[Item], relative: Relative) -> None:
-        """Set the edits on ``items``, the album's own, to add it with them.
+        """Set the edits on ``items``, the album's own, to add it with them."""
+        self._edit(items, relative)
+
+    def _edit(self, items: list[Item], relative: Relative) -> None:
+        """Set on ``items`` every tag that adding them with the edits stores.
 
         The album artist and compilation flag are first set on every track as
-        ``ASIS`` would set them, so that ``RETAG``, which takes the album
-        artist from the first track, stores what the question showed. The
-        tags that follow from an edited tag are set with it (``_follow``).
+        ``ASIS`` would set them, then the edits, then the tags that follow
+        from an edited one (``_follow``). ``RETAG`` aligns nothing more
+        (``AlbumTask.align_album_level_fields``), so what the question shows
+        is what is stored.
         """
+        files = [_tags(item) for item in items]
         align_album_fields(Action.ASIS, items)
-        self._apply(items, relative)
-
-    def _apply(self, items: Sequence[Item], relative: Relative) -> None:
-        for item in items:
-            before = _tags(item)
+        for item, file in zip(items, files, strict=True):
             item.update(self.album)
             item.update(self.tracks.get(relative(ItemPath.model_validate(item).path), {}))
-            _follow(item, before)
+            _follow(item, file)
 
 
-def _follow(item: Item, before: EditableTags) -> None:
-    """Set the tags ``RETAG`` would otherwise write from ``item``'s files, or
-    fill from its first track, though they no longer match the edited ones.
+_ARTIST_DETAILS = ("sort", "credit")
+"""The tags beside an artist that repeat its name in another form."""
+
+
+def _follow(item: Item, file: EditableTags) -> None:
+    """Set the tags that would otherwise still say what ``item``'s file did,
+    though the edited or aligned tags they follow no longer do.
     """
-    after = _tags(item)
-    if after.year != before.year:
-        # The files' month and day belong to the date the year replaced.
+    now = _tags(item)
+    if now.year != file.year:
+        # The file's month and day belong to the date the year replaced.
         item.update({"month": 0, "day": 0})
-    if after.albumartist != before.albumartist:
-        item.update({"comp": after.albumartist == config["va_name"].as_str()})
-    if (
-        after.albumartist != before.albumartist
-        or not AlbumArtists.model_validate(item).albumartists
-    ):
-        # RETAG would fill an empty list from the first track's artist.
-        item.update({"albumartists": [after.albumartist]})
+    if now.artist != file.artist:
+        item.update(_artist_tags("artist", now.artist))
+    if now.albumartist != file.albumartist:
+        item.update(_artist_tags("albumartist", now.albumartist))
+        item.update({"comp": now.albumartist == config["va_name"].as_str()})
+    elif not AlbumArtists.model_validate(item).albumartists:
+        item.update({"albumartists": [now.albumartist]})
+
+
+def _artist_tags(tag: str, name: str) -> dict[str, object]:
+    """An artist tag of Beets' (``artist`` or ``albumartist``) set to
+    ``name``, with its multi-valued tag holding ``name`` alone, and the
+    tags that named the one it replaced (sort, credit and MusicBrainz IDs)
+    cleared.
+    """
+    mb_id = "mb_artistid" if tag == "artist" else "mb_albumartistid"
+    return {
+        f"{tag}s": [name],
+        **{f"{tag}_{detail}": "" for detail in _ARTIST_DETAILS},
+        **{f"{tag}s_{detail}": [] for detail in _ARTIST_DETAILS},
+        mb_id: "",
+        f"{mb_id}s": [],
+    }
 
 
 def _tags(item: Item) -> EditableTags:

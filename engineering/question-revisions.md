@@ -73,24 +73,28 @@ does not have with `track_not_found`.
   candidates, matched against them, are unchanged. To show the edits, they
   are applied to copies (`Item.copy`): first aligned as `ASIS` would align
   them, setting the album artist and compilation flag on every track, then
-  edited. The tags that follow from an edited one are set with it, or
-  `RETAG` would write them from the files or fill them from the first
-  track: a changed year clears the month and day; an edited album artist
-  sets the compilation flag (true only for Beets' `va_name`, "Various
-  Artists"), which picks the album's folder; and the multi-valued
-  `albumartists` becomes the album artist alone when it is edited or the
-  files have none. `own_tags` compares those with the files' tags
-  ([match-detail.md](match-detail.md)), and `own_tags_duplicates` is
+  edited. Then each tag that follows from one the edits or the alignment
+  changed in a file is set with it, or the copies would keep what the file
+  said: a changed year clears the month and day; a changed artist or album
+  artist becomes its multi-valued tag alone (`artists`, `albumartists`) and
+  clears the sort, credit and MusicBrainz ID tags that named the one
+  before; a changed album artist also sets the compilation flag (true only
+  for Beets' `va_name`, "Various Artists"), which picks the album's folder;
+  and an empty `albumartists` becomes the album artist. `own_tags`
+  compares the copies with the files' tags, and `own_tags_edited` says
+  whether they differ from what adding the files' own tags would store in
+  any file, as the album tags shown come from the first file only
+  ([match-detail.md](match-detail.md)). `own_tags_duplicates` is
   found with them, on a task that holds the copies.
 - **Adding with them.** `as_is` with edits that change anything answers
   Beets with `RETAG`, "add the items' tags as they are now", as Beets' own
   `edit` plugin does, after setting the edits on the album's files the same
   way, and forgetting Beets' cached `source`, which `find_duplicates` reads.
   Only `RETAG` makes `manipulate_files` write the tags into the copies:
-  with `ASIS` the edits would reach the library but not the files. `RETAG`
-  takes the album artist from the first track, which already has the one
-  `ASIS` would choose, or the edited one, so the album is stored as the
-  question showed it. Edits that change nothing add the album with `ASIS`,
+  with `ASIS` the edits would reach the library but not the files.
+  `AlbumTask` skips Beets' alignment for `RETAG`, which would fill empty
+  album artist tags from the first track's artist: the files already have
+  every tag set, so the album is stored as the question showed it. Edits that change nothing add the album with `ASIS`,
   as unedited. The inbox is never written: only the copies are.
 - **Discarded** by skip, stop and rescan, which reads the files again:
   nothing was written, so the files' own tags are as they were.
@@ -103,10 +107,11 @@ does not have with `track_not_found`.
   in Beets' patterns. Only `musicbrainz` is loaded today.
 - A rescan does not group the inbox again: files moved to another folder
   are not found, and the album's folders are read as they were found.
-- The compilation flag and the multi-valued `albumartists` and `artists`
-  are never shown and cannot be edited. Each is set only as the edits
-  imply; otherwise it is stored as `ASIS` or the files have it. Nor is a
-  MusicBrainz album artist ID cleared when the album artist is edited.
+- The compilation flag, and the artists' multi-valued, sort, credit and
+  MusicBrainz ID tags, are never shown and cannot be edited. Each is set
+  only as a changed tag implies; otherwise it is stored as `ASIS` or the
+  files have it. So a corrected artist loses its sort name and ID, which
+  are not guessed again.
 - A number is refused only below 1. Whether a format's tag can hold a
   large one is left to the write when the album is saved; a write that
   fails fails the import, and the album is cleaned up.

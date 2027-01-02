@@ -141,6 +141,16 @@ class AlbumTask(ImportTask):
         self.lookup_error = None
         self.forget_source()
 
+    @override
+    def align_album_level_fields(self) -> None:
+        """Beets' alignment, except for ``RETAG``: only edits to the files'
+        own tags answer with it, and they set every tag it would fill from
+        the first track, such as the album artist's MusicBrainz ID, as the
+        question showed them (``own_tag_edits.py``).
+        """
+        if self.choice_flag is not Action.RETAG:
+            super().align_album_level_fields()
+
     def forget_source(self) -> None:
         """Forget the files' tags as Beets last worked them out, after they
         changed. Beets works them out once, in the cached property ``source``,

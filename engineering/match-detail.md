@@ -28,8 +28,8 @@ nothing to do so:
 - **Before** is what the files' own tags (`ASIS`) would store, worked out
   the same way, so the own tags option changes nothing until they are
   edited. Once they are, its after is the edited copies
-  ([question-revisions.md](question-revisions.md#editing-the-files-own-tags)), aligned as
-  `RETAG` aligns them. A value Beets
+  ([question-revisions.md](question-revisions.md#editing-the-files-own-tags)), which
+  are added as they are. A value Beets
   stores as empty (an empty string, or 0) is null, and a number among the
   album's tags (the year) is text.
 - **Penalties** are Beets' `Distance.items()`: each named part of the

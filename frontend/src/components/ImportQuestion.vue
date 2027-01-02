@@ -142,17 +142,6 @@ watch([() => question.album, () => question.revision, chosen], () => {
   editing.value = false;
 });
 
-// Whether the files' own tags, as the album would be added with them, have
-// been edited.
-const ownTagsEdited = computed(
-  () =>
-    question.own_tags.album_tags.some((tag) => tag.changed) ||
-    question.own_tags.files.some(
-      (file) =>
-        file.disc.changed || file.track.changed || file.title.changed || file.artist.changed,
-    ),
-);
-
 function title(candidate: Candidate): string {
   return `${candidate.artist ?? "Unknown artist"} – ${candidate.album ?? "Unknown album"}`;
 }
@@ -285,7 +274,7 @@ function names(): string {
         {{
           chosenOption.candidate !== null
             ? "Adding the album with this release would store:"
-            : ownTagsEdited
+            : question.own_tags_edited
               ? "Adding the album with its files' own tags, as you edited them, would store:"
               : "Adding the album with its files' own tags changes nothing:"
         }}

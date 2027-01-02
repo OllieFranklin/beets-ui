@@ -421,6 +421,7 @@ describe("the inbox page", () => {
           left_out: [],
           candidates: [],
           own_tags: { album_tags: [], files: [], tracks_without_file: [], files_without_track: [] },
+          own_tags_edited: false,
           own_tags_duplicates: [],
           formats: [],
           lookup_error: null,

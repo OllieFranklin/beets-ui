@@ -157,6 +157,7 @@ const QUESTION: AlbumQuestion = {
     POOR_CANDIDATE,
   ],
   own_tags: OWN_TAGS,
+  own_tags_edited: false,
   own_tags_duplicates: [],
   formats: ["FLAC"],
   lookup_error: null,
@@ -1235,7 +1236,10 @@ describe("editing the files' own tags", () => {
   });
 
   it("sends only the values changed, and shows the edits once the album waits again", async () => {
-    const { sent } = serve([json(waiting()), json(waiting({ revision: 2, own_tags: EDITED }))]);
+    const { sent } = serve([
+      json(waiting()),
+      json(waiting({ revision: 2, own_tags: EDITED, own_tags_edited: true })),
+    ]);
     const wrapper = await mountPage();
     await edit(wrapper);
     await field(wrapper, "Album title").setValue("Dummy (Live) ");
@@ -1261,6 +1265,20 @@ describe("editing the files' own tags", () => {
     );
     expect(options(wrapper)[OWN]?.attributes("aria-checked")).toBe("true");
   });
+
+  it.each([
+    [true, "Adding the album with its files' own tags, as you edited them, would store:"],
+    [false, "Adding the album with its files' own tags changes nothing:"],
+  ])(
+    "says whether edits change anything as the API says (edited: %s), not as the changes shown",
+    async (edited, heading) => {
+      const wrapper = await show(waiting({ own_tags_edited: edited }));
+
+      await choose(wrapper, OWN);
+
+      expect(wrapper.text()).toContain(heading);
+    },
+  );
 
   it.each([
     ["Cancel", (wrapper: VueWrapper) => field(wrapper, TITLE).setValue("Something else")],
