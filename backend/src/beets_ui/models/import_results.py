@@ -10,6 +10,9 @@ from beets_ui.models.base import StrictModel
 lazy from beets_ui.models.duplicates import AlbumName, DuplicateOutcome
 lazy from beets_ui.models.left_out import AlbumFolders, AlbumLeftOut
 
+TagsUsed = Literal["candidate", "own", "own_edited"]
+"""Which tags an album was added with."""
+
 
 class ImportedAlbum(StrictModel):
     """An album added to the library.
@@ -24,7 +27,7 @@ class ImportedAlbum(StrictModel):
 
     result: Literal["imported"]
     folders: AlbumFolders
-    tags: Literal["candidate", "own", "own_edited"]
+    tags: TagsUsed
     album_id: int
     track_count: int
     left_out: AlbumLeftOut

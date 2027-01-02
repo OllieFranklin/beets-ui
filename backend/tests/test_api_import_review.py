@@ -360,7 +360,7 @@ def test_removed_and_failed_albums_list_the_files_their_release_had_no_track_for
         def failing_review(*_args: object) -> None:
             raise RuntimeError
 
-        monkeypatch.setattr("beets_ui.library.album_task.album_review", failing_review)
+        monkeypatch.setattr("beets_ui.library.settling.album_review", failing_review)
         again = start_waiting(client, TRIO)
 
         failed = answer_settled(client, {**apply, "album": again.question.album})

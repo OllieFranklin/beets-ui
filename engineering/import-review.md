@@ -3,7 +3,7 @@
 How an import reviews each album it saves: what the review compares, and
 keeping or removing the album. Read this before changing `review.py` or
 `removal.py` in the library adapter, `models/review.py`, the review's wait
-in `AlbumTask.finalize`, or the `keep` and `remove` answers. How an import
+in `settling.py`, or the `keep` and `remove` answers. How an import
 runs and waits for answers is in [importing.md](importing.md).
 
 Once an album is saved, the import waits in its review before it goes on:
@@ -11,8 +11,8 @@ Once an album is saved, the import waits in its review before it goes on:
 (`models/review.py`), numbered as the album's question was. `keep` and
 `remove` answer it.
 
-- **Where it waits.** `AlbumTask.finalize` waits for the answer before it
-  calls Beets' own `finalize`. Beets' `manipulate_files` has copied the
+- **Where it waits.** `AlbumTask.finalize` waits for the answer (`settle`
+  in `settling.py`) before it calls Beets' own `finalize`. Beets' `manipulate_files` has copied the
   files, written their tags and run `import_task_files` by then, and
   `AlbumTask.manipulate_files` has deleted the record of the album being
   saved ([import-recovery.md](import-recovery.md)). So the album under
@@ -42,7 +42,7 @@ Once an album is saved, the import waits in its review before it goes on:
   unreadable: added with its files' own tags, it has none, whatever
   `mb_albumid` its files carry. The page hides unchanged tags until asked.
 - **Every album saved ends with a result.** From the moment it is saved,
-  `AlbumTask.finalize` records what became of it: `imported` (kept),
+  `settle` records what became of it: `imported` (kept),
   `removed`, or `failed`, whichever way it goes. `failed` is for a review
   that could not be built and a removal that failed, and `failure` says
   which. It says whether the

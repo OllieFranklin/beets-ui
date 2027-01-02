@@ -175,7 +175,7 @@ def test_a_review_that_cannot_be_built_fails_the_import_and_keeps_the_album(
     def failing_review(*_args: object) -> None:
         raise RuntimeError
 
-    monkeypatch.setattr("beets_ui.library.album_task.album_review", failing_review)
+    monkeypatch.setattr("beets_ui.library.settling.album_review", failing_review)
     with areas.client() as client:
         waiting = start_waiting(client, PASTEL_BLUES)
 

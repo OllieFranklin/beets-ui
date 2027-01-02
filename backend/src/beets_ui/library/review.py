@@ -18,6 +18,8 @@ from beets_ui.library.paths import relative_report
 from beets_ui.library.reasons import ExplainedError, exception_reason
 from beets_ui.models.review import AlbumReview, ReviewedTrack, TagChange, TagComparison, TagValue
 lazy from beets_ui.models.duplicates import DuplicateOutcome
+lazy from beets_ui.models.import_results import TagsUsed
+lazy from beets_ui.models.left_out import LeftOutFile
 
 logger = logging.getLogger(__name__)
 
@@ -142,9 +144,10 @@ class SavedAlbum:
     copies: Sequence[tuple[bytes, Item]]
     """Each inbox original, with the track in the library copied from it."""
     folders: list[str]
+    left_out: list[LeftOutFile]
     duplicates: DuplicateOutcome | None
-    applied: bool
-    """Whether it was added with a release's tags, not its files' own."""
+    tags: TagsUsed
+    """Which tags it was added with: a release's, or its files' own."""
 
 
 def album_review(
@@ -179,7 +182,7 @@ def album_review(
         # From the album as saved, not a file: a copy may be unreadable, and
         # files' own tags may carry an ID too, such as Picard writes.
         release_id=(AlbumRelease.model_validate(saved.album).mb_albumid or None)
-        if saved.applied
+        if saved.tags == "candidate"
         else None,
         track_count=len(tracks),
         folders=saved.folders,
