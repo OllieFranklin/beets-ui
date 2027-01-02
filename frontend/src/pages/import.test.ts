@@ -192,6 +192,57 @@ const ENDED: Pick<ImportStatus & { status: "finished" }, "folder" | "albums" | "
     { result: "skipped_duplicate", folders: [WHITE], left_out: [] },
     { result: "skipped", folders: [AGAETIS], left_out: [] },
     { result: "not_imported", folders: [`${FOLDER}/Unread`], left_out: [] },
+    { result: "removed", folders: [`${FOLDER}/Removed`], left_out: [], replaced: [] },
+    {
+      result: "removed",
+      folders: [`${FOLDER}/Replacing`],
+      left_out: [],
+      replaced: [{ album_id: 4, album_artist: "Portishead", album: "Dummy" }],
+    },
+    {
+      result: "failed",
+      folders: [`${FOLDER}/Gone`],
+      left_out: [],
+      failure: "album_gone",
+      in_library: false,
+      album_id: null,
+      files_left: [],
+      replaced: [],
+    },
+    {
+      result: "failed",
+      folders: [`${FOLDER}/Unreviewed`],
+      left_out: [],
+      failure: "review_unavailable",
+      in_library: true,
+      album_id: 7,
+      files_left: [],
+      replaced: [],
+    },
+    {
+      result: "failed",
+      folders: [`${FOLDER}/Kept`],
+      left_out: [],
+      failure: "removal_failed",
+      in_library: true,
+      album_id: 8,
+      files_left: [],
+      replaced: [],
+    },
+    {
+      result: "failed",
+      folders: [`${FOLDER}/Left`],
+      left_out: [],
+      failure: "removal_failed",
+      in_library: false,
+      album_id: null,
+      files_left: [
+        { path: "A/B/01.flac", reason: "not_deleted", error: "PermissionError: Permission denied" },
+        { path: "A/B/02.mp3", reason: "outside_music", error: null },
+        { path: null, reason: "outside_music", error: null },
+      ],
+      replaced: [{ album_id: 4, album_artist: "Portishead", album: "Dummy" }],
+    },
   ],
   left_out: [{ path: `${FOLDER}/Scans/front.jpg`, reason: "not_audio" }],
 };
@@ -329,7 +380,7 @@ describe("the import page", () => {
     expect(leftOut.attributes("open")).toBeUndefined();
     expect(leftOut.text()).toContain(`${DUMMY}/03 Strangers.wav: MP3 audio in a WAV file`);
     expect(statuses(wrapper)).toContain(
-      "Nothing has been written yet. Choose the release these files are, or their own tags, then add the album to the library.",
+      "Nothing has been written yet. Choose the release these files are, or their own tags, then add the album to the library. Once it's added, you review its tags, and can still remove it.",
     );
     expect(wrapper.get("[role=radiogroup]").attributes("aria-label")).toBe(
       "Releases, best match first",
@@ -385,6 +436,12 @@ describe("the import page", () => {
       `Already in the library${WHITE}Skipped: the library has an album by this artist with this title`,
       `Skipped${AGAETIS}Skipped by your answer`,
       `Not imported${FOLDER}/UnreadThe import was stopped`,
+      `Removed${FOLDER}/RemovedRemoved from the library in its review; its originals are still in the inbox`,
+      `Removed${FOLDER}/ReplacingRemoved from the library in its review; its originals are still in the inbox · Portishead – Dummy, which it replaced, is gone`,
+      `Failed${FOLDER}/UnreviewedAdded to the library, but its review couldn't be shown. It is still in the library`,
+      `Failed${FOLDER}/GoneIt had already left the library when you removed it, so none of its files were deleted. They may still be in the music folder`,
+      `Failed${FOLDER}/KeptRemoving it failed. It is still in the library, and none of its files were deleted`,
+      `Failed${FOLDER}/LeftRemoved from the library, but not all its files were deleted. Left in the music folder: A/B/01.flac (PermissionError: Permission denied), A/B/02.mp3 (outside the music folder, through a link), a file outside the music folder (outside the music folder, through a link) · Portishead – Dummy, which it replaced, is gone`,
       "1 file in no album",
     ]) {
       expect(text).toContain(expected);

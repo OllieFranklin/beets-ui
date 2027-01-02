@@ -3,6 +3,7 @@ import { computed } from "vue";
 
 import AlbumResults from "../components/AlbumResults.vue";
 import ImportQuestion from "../components/ImportQuestion.vue";
+import ImportReview from "../components/ImportReview.vue";
 import InterruptedReport from "../components/InterruptedReport.vue";
 import LeftOutFiles from "../components/LeftOutFiles.vue";
 import Alert from "../components/ui/Alert.vue";
@@ -11,7 +12,7 @@ import Link from "../components/ui/Link.vue";
 import Page from "../components/ui/Page.vue";
 import Stack from "../components/ui/Stack.vue";
 import Text from "../components/ui/Text.vue";
-import { errorMessage } from "../queries/errors";
+import { ApiError, errorMessage } from "../queries/errors";
 import {
   type AlbumQuestion,
   type Answer,
@@ -21,7 +22,7 @@ import {
 } from "../queries/imports";
 
 // The current or last import, as the server reports it, and the answers to
-// the album it waits on. The status is polled while the import runs
+// the album it waits on: its question, or once it is saved, its review. The status is polled while the import runs
 // (queries/imports.ts), and fetched again after each answer.
 const status = useImport();
 const answer = useAnswerImport();
@@ -75,7 +76,17 @@ const asked = computed((): { question: AlbumQuestion; busy: Busy | null } | null
 
 const refusal = computed((): string | null => {
   const error = answer.error.value;
-  return error === null ? null : errorMessage(error);
+  if (error === null) {
+    return null;
+  }
+  const message = errorMessage(error);
+  // The API refuses an answer before changing anything, but that says only
+  // that this Remove changed nothing: the album may have been removed in
+  // another tab, or kept by a restart, after which the page shows no import.
+  const refused = error instanceof ApiError && error.failure.kind === "api";
+  return refused && answer.variables.value?.action === "remove"
+    ? `${message} This request changed nothing. Check the library to see whether the album is still there.`
+    : message;
 });
 
 // Whether the refused answer was edits to the question still shown, whose
@@ -93,6 +104,10 @@ const editRefused = computed((): boolean => {
   );
 });
 
+// Whether the import has yet to end.
+const inProgress = (shown: ImportStatus): boolean =>
+  shown.status === "running" || shown.status === "waiting" || shown.status === "reviewing";
+
 function send(given: Answer): void {
   answer.mutate(given);
 }
@@ -103,6 +118,7 @@ function send(given: Answer): void {
     <Text v-if="view.kind === 'loading'" status>Loading the import…</Text>
     <Alert v-else-if="view.kind === 'failed'" tone="danger">{{ view.message }}</Alert>
     <template v-else-if="view.kind === 'none'">
+      <Alert v-if="refusal !== null" tone="danger">{{ refusal }}</Alert>
       <Text>No import has run since beets-ui started.</Text>
       <Text>Choose a folder to import in the <Link to="/inbox">inbox</Link>.</Text>
     </template>
@@ -135,6 +151,14 @@ function send(given: Answer): void {
             @answer="send"
           />
         </template>
+        <template v-else-if="view.status.status === 'reviewing'">
+          <Text>Importing {{ view.status.folder }}: this album has been added. Review it.</Text>
+          <ImportReview
+            :review="view.status.review"
+            :answering="answer.isPending.value"
+            @answer="send"
+          />
+        </template>
         <Text v-else-if="view.status.status === 'running'" status>
           Importing {{ view.status.folder }}: looking up or saving an album…
         </Text>
@@ -157,11 +181,7 @@ function send(given: Answer): void {
 
         <Stack>
           <Heading :level="2">
-            {{
-              view.status.status === "running" || view.status.status === "waiting"
-                ? "Finished so far"
-                : "Albums"
-            }}
+            {{ inProgress(view.status) ? "Finished so far" : "Albums" }}
           </Heading>
           <Text v-if="view.status.albums.length === 0" tone="muted">No album has finished.</Text>
           <AlbumResults :albums="view.status.albums" />
@@ -169,7 +189,7 @@ function send(given: Answer): void {
         </Stack>
       </template>
 
-      <Text v-if="view.status.status !== 'running' && view.status.status !== 'waiting'">
+      <Text v-if="!inProgress(view.status)">
         To import more, choose a folder in the <Link to="/inbox">inbox</Link>.
       </Text>
     </template>

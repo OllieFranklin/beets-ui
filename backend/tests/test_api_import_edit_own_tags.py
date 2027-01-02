@@ -14,11 +14,14 @@ lazy from fastapi.testclient import TestClient
 
 from beets_ui.library.sqlite import read_only_connection
 from beets_ui.models.duplicates import AlbumName, DuplicateOutcome
-from beets_ui.models.imports import ImportedAlbum, ImportRunning, ImportWaiting, LeftOutFile
+from beets_ui.models.import_results import ImportedAlbum
+from beets_ui.models.imports import ImportRunning, ImportWaiting
+from beets_ui.models.left_out import LeftOutFile
 from beets_ui.models.match_detail import NumberChange, TextChange
 from tests.importing import (
     Areas,
     answer,
+    answer_kept,
     answer_settled,
     current,
     files,
@@ -111,7 +114,7 @@ def test_edits_show_in_the_files_own_tags_compared_with_the_files(areas: Areas) 
         )
         assert isinstance(after, ImportWaiting), after
         question = after.question
-        assert (question.album, question.revision) == (1, 2)
+        assert (question.album, question.revision) == (before.album, 2)
         assert _changes(question) == {
             "albumartist": ("Nina Simone", "Nina Simone Trio"),
             "album": ("Pastel Blues", "Pastel Blues (Live)"),
@@ -141,7 +144,7 @@ def test_adding_with_edits_stores_them_in_the_library_and_the_copies(areas: Area
     with areas.client() as client:
         question = _edited(client, start_waiting(client, PASTEL_BLUES).question, EDITS).question
 
-        status = answer_settled(client, _as_is(question))
+        status = answer_kept(client, _as_is(question))
 
         assert status.status == "finished", status
         assert status.albums == [
@@ -201,7 +204,7 @@ def test_edits_that_change_nothing_add_the_album_as_it_is(areas: Areas) -> None:
         assert _changes(question) == {}
         assert not any(file.title.changed or file.track.changed for file in question.own_tags.files)
 
-        status = answer_settled(client, _as_is(question))
+        status = answer_kept(client, _as_is(question))
 
     assert status.status == "finished", status
     [album] = status.albums
@@ -222,7 +225,7 @@ def test_edits_that_match_an_album_in_the_library_list_it_as_a_duplicate(areas: 
         assert refused.status_code == 409, refused.text
         assert refused.json()["error"] == "duplicate_action_required"
 
-        status = answer_settled(client, _as_is(question, duplicate_action="keep_both"))
+        status = answer_kept(client, _as_is(question, duplicate_action="keep_both"))
 
     assert status.status == "finished", status
     [album] = status.albums

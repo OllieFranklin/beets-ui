@@ -65,6 +65,12 @@ class AlbumSummary(AlbumNames):
     added: float
 
 
+class AlbumRelease(_Fields):
+    """The release a Beets ``Album`` was matched to: an empty string if none."""
+
+    mb_albumid: str
+
+
 class AlbumArt(AlbumId):
     """A Beets ``Album``'s id and art file, as Beets stores it."""
 

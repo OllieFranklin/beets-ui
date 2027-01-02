@@ -6,14 +6,13 @@ test_api_import_answers.py.
 import pytest
 lazy from fastapi.testclient import TestClient
 
-from beets_ui.models.imports import (
-    ImportWaiting,
-)
+from beets_ui.models.imports import ImportReviewing, ImportWaiting
 from tests.importing import (
     LIBRARY_AS_READ,
     Areas,
     albums_folder,
     answer,
+    answer_kept,
     answer_settled,
     current,
     files,
@@ -84,9 +83,9 @@ _FIELDS: dict[str, dict[str, str | int]] = {
 def test_an_answer_for_an_album_that_is_not_waiting_is_refused(areas: Areas, action: str) -> None:
     two = albums_folder(areas, "Two", [PASTEL_BLUES, AGAETIS_BYRJUN])
     with areas.client() as client:
-        _ = start_waiting(client, two)
-        second = answer_settled(client, {"action": "as_is", "album": 1, "revision": 1})
-        body: dict[str, str | int] = {"action": action, "album": 1, **_FIELDS.get(action, {})}
+        first = start_waiting(client, two).question.album
+        second = answer_kept(client, {"action": "as_is", "album": first, "revision": 1})
+        body: dict[str, str | int] = {"action": action, "album": first, **_FIELDS.get(action, {})}
 
         _assert_refused(
             client,
@@ -94,7 +93,7 @@ def test_an_answer_for_an_album_that_is_not_waiting_is_refused(areas: Areas, act
             409,
             {
                 "error": "album_not_current",
-                "message": "Album 1 is not waiting for an answer; album 2 is.",
+                "message": f"Album {first} is not waiting for an answer; album {first + 1} is.",
             },
         )
         assert isinstance(second, ImportWaiting)
@@ -106,7 +105,7 @@ def test_an_answer_meant_for_an_earlier_import_is_refused(areas: Areas) -> None:
     """
     with areas.client() as client:
         first = start_waiting(client, PASTEL_BLUES)
-        _ = answer_settled(client, {"action": "stop", "album": first.question.album})
+        _ = answer_kept(client, {"action": "stop", "album": first.question.album})
         second = start_waiting(client, AGAETIS_BYRJUN)
 
         _assert_refused(
@@ -115,10 +114,13 @@ def test_an_answer_meant_for_an_earlier_import_is_refused(areas: Areas) -> None:
             409,
             {
                 "error": "album_not_current",
-                "message": "Album 1 is not waiting for an answer; album 2 is.",
+                "message": (
+                    f"Album {first.question.album} is not waiting for an answer; "
+                    f"album {second.question.album} is."
+                ),
             },
         )
-        assert second.question.album == 2
+        assert second.question.album == first.question.album + 1
         assert second.question.folders == [AGAETIS_BYRJUN]
 
 
@@ -131,7 +133,7 @@ def test_a_candidate_the_album_does_not_have_is_refused(areas: Areas) -> None:
             client,
             {
                 "action": "apply",
-                "album": 1,
+                "album": waiting.question.album,
                 "revision": 1,
                 "candidate": len(waiting.question.candidates),
             },
@@ -162,3 +164,77 @@ def test_a_malformed_answer_is_refused(areas: Areas, body: dict[str, str | int])
 
         assert response.status_code == 422, response.text
         assert current(client) == waiting
+
+
+# Answers about a review, and answers to a question while a review waits.
+
+
+@pytest.mark.parametrize("action", ["keep", "remove"])
+def test_a_review_answer_while_a_question_waits_is_refused(areas: Areas, action: str) -> None:
+    with areas.client() as client:
+        waiting = start_waiting(client, PASTEL_BLUES)
+        library = areas.library.read_bytes()
+
+        _assert_refused(
+            client,
+            {"action": action, "album": waiting.question.album},
+            409,
+            {
+                "error": "not_reviewing",
+                "message": (
+                    "No album is waiting in its review: the album waiting has not been added yet."
+                ),
+            },
+        )
+        assert areas.library.read_bytes() == library
+
+
+@pytest.mark.parametrize("action", ["apply", "as_is", "skip", "search", "release_id", "rescan"])
+def test_a_question_answer_while_an_album_is_under_review_is_refused(
+    areas: Areas, action: str
+) -> None:
+    with areas.client() as client:
+        waiting = start_waiting(client, PASTEL_BLUES)
+        album = waiting.question.album
+        reviewing = answer_settled(client, {"action": "as_is", "album": album, "revision": 1})
+        music = files(areas.music)
+
+        _assert_refused(
+            client,
+            {"action": action, "album": album, **_FIELDS.get(action, {})},
+            409,
+            {
+                "error": "review_waiting",
+                "message": (
+                    "The album waiting is in the library already, in its review: "
+                    "keep it or remove it."
+                ),
+            },
+        )
+        assert isinstance(reviewing, ImportReviewing)
+        assert files(areas.music) == music
+
+
+@pytest.mark.parametrize("action", ["keep", "remove"])
+def test_a_review_answer_for_an_album_not_under_review_is_refused(
+    areas: Areas, action: str
+) -> None:
+    two = albums_folder(areas, "Two", [PASTEL_BLUES, AGAETIS_BYRJUN])
+    with areas.client() as client:
+        first = start_waiting(client, two)
+        _ = answer_kept(client, {"action": "as_is", "album": first.question.album, "revision": 1})
+        number = first.question.album
+        second = answer_settled(client, {"action": "as_is", "album": number + 1, "revision": 1})
+        music = files(areas.music)
+
+        _assert_refused(
+            client,
+            {"action": action, "album": number},
+            409,
+            {
+                "error": "album_not_current",
+                "message": f"Album {number} is not waiting for an answer; album {number + 1} is.",
+            },
+        )
+        assert isinstance(second, ImportReviewing)
+        assert files(areas.music) == music

@@ -11,14 +11,15 @@ import os
 import sqlite3
 from contextlib import suppress
 from datetime import UTC, datetime
-from pathlib import Path
+lazy from pathlib import Path
 
 from pydantic import ValidationError
 
 from beets_ui.library.backup import BackupFailedError, backup_library
 from beets_ui.library.beets_db import ScopedBeetsLibrary
 from beets_ui.library.errors import LibraryError, LibraryNotFoundError
-from beets_ui.library.fields import AlbumArt, ItemAlbum, ItemPath
+from beets_ui.library.fields import AlbumArt, ItemPath
+from beets_ui.library.music_files import file_path, may_delete, prune, referenced_files
 from beets_ui.library.paths import relative_report
 from beets_ui.library.reasons import exception_reason, library_reason
 from beets_ui.library.saving import SavingRecord, new_record_path, record_path
@@ -224,10 +225,10 @@ def _remove_album(
                 copied = {path for copy in saved.copies for path in (copy.source, copy.destination)}
                 for item in album.items():
                     if ItemPath.model_validate(item).path not in copied:
-                        uncopied_folders.append(_path(item.destination()).parent)
-            referenced = _referenced(beets_library, saved.album_id)
+                        uncopied_folders.append(file_path(item.destination()).parent)
+            referenced = referenced_files(beets_library, saved.album_id)
             deleted = _delete_files(files, music=music, inbox=inbox_dir, referenced=referenced)
-            _prune([*(path.parent for path in deleted), *uncopied_folders], music)
+            prune([*(path.parent for path in deleted), *uncopied_folders], music)
             leftovers = sorted(
                 {
                     relative_report(os.fsencode(folder), music)
@@ -243,56 +244,14 @@ def _remove_album(
     return deleted, leftovers
 
 
-def _referenced(beets_library: ScopedBeetsLibrary, album_id: int | None) -> set[Path]:
-    """Every file a track or the art of an album other than ``album_id`` points at."""
-    referenced = {
-        _path(ItemPath.model_validate(item).path)
-        for item in beets_library.items()
-        if ItemAlbum.model_validate(item).album_id != album_id
-    }
-    for other in beets_library.albums():
-        fields = AlbumArt.model_validate(other)
-        if fields.id != album_id and fields.artpath:
-            referenced.add(_path(fields.artpath))
-    return referenced
-
-
-def _path(path: bytes) -> Path:
-    return Path(os.fsdecode(path)).resolve()
-
-
 def _delete_files(
     files: list[bytes], *, music: Path, inbox: Path | None, referenced: set[Path]
 ) -> list[Path]:
     """Delete each of ``files`` that is safe to delete, and return those deleted."""
-    inbox_root = None if inbox is None else inbox.resolve()
     deleted: list[Path] = []
     for raw in files:
-        path = _path(raw)
-        if not path.is_relative_to(music) or path == music:
-            logger.warning("Cleanup: not deleting %s, which is outside the music area", path)
-        elif inbox_root is not None and path.is_relative_to(inbox_root):
-            logger.warning("Cleanup: not deleting %s, which is in the inbox", path)
-        elif path in referenced:
-            logger.warning("Cleanup: not deleting %s, which another album points at", path)
-        elif path.is_file():
+        path = file_path(raw)
+        if may_delete(path, music=music, inbox=inbox, referenced=referenced):
             path.unlink()
             deleted.append(path)
     return deleted
-
-
-def _prune(folders: list[Path], music: Path) -> None:
-    """Remove each of ``folders``, and then its parents, while they are empty,
-    up to but not including the music area.
-    """
-    for start in sorted(set(folders), key=lambda folder: len(folder.parts), reverse=True):
-        folder = start
-        while folder != music and folder.is_relative_to(music):
-            try:
-                folder.rmdir()
-            except FileNotFoundError:
-                pass
-            except OSError:
-                # Not empty, or not a folder.
-                break
-            folder = folder.parent

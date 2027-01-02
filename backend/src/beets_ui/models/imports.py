@@ -1,6 +1,6 @@
-"""The import's status, each album's question and result. Served by
-``/api/import`` (``api/imports.py``). What a client sends is in
-``import_requests.py``.
+"""The import's status, and each album's question. Served by ``/api/import``
+(``api/imports.py``). Each album's result is in ``import_results.py``, its
+review in ``review.py``, and what a client sends in ``import_requests.py``.
 """
 
 from typing import Annotated, Literal
@@ -9,110 +9,12 @@ from pydantic import Field
 
 from beets_ui.models.base import StrictModel
 lazy from beets_ui.models.candidates import Candidate
-lazy from beets_ui.models.duplicates import AlbumDuplicates, DuplicateOutcome
+lazy from beets_ui.models.duplicates import AlbumDuplicates
+lazy from beets_ui.models.import_results import AlbumResult
 lazy from beets_ui.models.interrupted import ImportInterrupted, InterruptedAlbum
+lazy from beets_ui.models.left_out import AlbumFolders, LeftOutFile
 lazy from beets_ui.models.match_detail import MatchDetail
-
-type LeftOutReason = Literal[
-    "not_audio",
-    "no_extension",
-    "mp3_in_wav",
-    "unreadable",
-    "outside_inbox",
-    "no_track_in_release",
-]
-
-
-class LeftOutFile(StrictModel):
-    """A file in the imported folder that was not imported.
-
-    - ``not_audio``: Beets cannot read it as audio, such as cover art or a log.
-    - ``no_extension``: Beets would probe it with ``ffprobe`` and write a copy
-      with an extension into the inbox.
-    - ``mp3_in_wav``: a WAV file holding MP3 audio. Beets would write the MP3
-      stream next to it and delete the WAV. Rename or convert it to ``.mp3``.
-    - ``unreadable``: an audio file Beets could not read.
-    - ``outside_inbox``: a link to a file outside the inbox.
-    - ``no_track_in_release``: the album was added with a candidate's tags,
-      and the release has no track for this file.
-    """
-
-    path: str = Field(
-        description=(
-            "Relative to the inbox, with forward slashes. Bytes of a name that "
-            "is not valid UTF-8 are escaped, as in caf\\xe9.jpg."
-        )
-    )
-    reason: LeftOutReason
-
-
-AlbumFolders = Annotated[
-    list[str], Field(description="Relative to the inbox, with forward slashes.")
-]
-"""An album's folders in the inbox."""
-
-AlbumLeftOut = Annotated[
-    list[LeftOutFile], Field(description="Files in its folders that were not imported.")
-]
-"""The files in an album's folders that were not imported."""
-
-
-class ImportedAlbum(StrictModel):
-    """An album added to the library.
-
-    - ``candidate``: with the tags of the candidate you chose. Its files were
-      written with them: if one cannot be, the import fails and the album is
-      cleaned up. Files the release has no track for are not imported.
-    - ``own``: with its files' own tags. Its files were copied unchanged.
-    - ``own_edited``: with its files' own tags, as you edited them. Its files
-      were written with them, as for a candidate.
-    """
-
-    result: Literal["imported"]
-    folders: AlbumFolders
-    tags: Literal["candidate", "own", "own_edited"]
-    album_id: int
-    track_count: int
-    left_out: AlbumLeftOut
-    duplicates: DuplicateOutcome | None = Field(
-        description="Null if the library had no album it duplicated."
-    )
-
-
-class SkippedAlbum(StrictModel):
-    """An album not imported because the library already has it, and the
-    answer did not decide about every album Beets found: one was added to the
-    library after the question was asked.
-
-    Beets finds it by album artist and album title. The library is unchanged.
-    """
-
-    result: Literal["skipped_duplicate"]
-    folders: AlbumFolders
-    left_out: AlbumLeftOut
-
-
-class SkippedByAnswer(StrictModel):
-    """An album not imported because you answered skip."""
-
-    result: Literal["skipped"]
-    folders: AlbumFolders
-    left_out: AlbumLeftOut
-
-
-class NotImportedAlbum(StrictModel):
-    """An album not imported because the import was stopped before it was
-    added: the one waiting at the time, and every album after it.
-    """
-
-    result: Literal["not_imported"]
-    folders: AlbumFolders
-    left_out: AlbumLeftOut
-
-
-type FinishedAlbum = ImportedAlbum | SkippedAlbum | SkippedByAnswer | NotImportedAlbum
-
-type AlbumResult = Annotated[FinishedAlbum, Field(discriminator="result")]
+lazy from beets_ui.models.review import AlbumReview
 
 
 class SearchKept(StrictModel):
@@ -150,9 +52,10 @@ class AlbumQuestion(StrictModel):
 
     album: int = Field(
         description=(
-            "The album's number, from 1, counted across every import since the app "
-            "started. An answer names it, so an answer meant for another import's album is "
-            "refused."
+            "The album's number, counted across every import since the app started, "
+            "from the time it started in milliseconds, so no two albums share one, even "
+            "across a restart. An answer names it, so an answer meant for another import's "
+            "album, or one from before a restart, is refused."
         )
     )
     revision: int = Field(
@@ -235,6 +138,15 @@ class ImportWaiting(_ImportFields):
     question: AlbumQuestion
 
 
+class ImportReviewing(_ImportFields):
+    """An album has just been saved, and waits in its review to be kept or
+    removed. The next album is not looked up until it is answered.
+    """
+
+    status: Literal["reviewing"]
+    review: AlbumReview
+
+
 class ImportFinished(_ImportFields):
     status: Literal["finished"]
 
@@ -264,6 +176,7 @@ class ImportFailed(_ImportFields):
 type ImportStatus = Annotated[
     ImportRunning
     | ImportWaiting
+    | ImportReviewing
     | ImportFinished
     | ImportStopped
     | ImportFailed

@@ -7,56 +7,51 @@ Updated from Beets' pipeline thread (``session.py``, ``album_task.py``,
 
 from dataclasses import dataclass, field
 from threading import Event, Lock
+from typing import Literal
 lazy from collections.abc import Callable, Iterator, Sequence
 lazy from pathlib import Path
 
-lazy from pydantic import MISSING
-
+from beets_ui.library.answer_checks import check_question_answer
 from beets_ui.library.import_errors import (
     AlbumNotCurrentError,
-    BlankSearchError,
-    BlankTagError,
-    CandidateNotFoundError,
-    DuplicateActionNotNeededError,
-    DuplicateActionRequiredError,
-    InvalidNumberError,
-    InvalidReleaseIdError,
+    NotReviewingError,
     NotWaitingError,
-    RevisionNotCurrentError,
-    TrackNotFoundError,
+    ReviewWaitingError,
 )
 from beets_ui.library.paths import relative_report
 from beets_ui.models.import_requests import (
-    MAX_TRACK_NUMBER,
-    MAX_YEAR,
     Answer,
-    ApplyAnswer,
-    AsIsAnswer,
     EditOwnTagsAnswer,
+    KeepAnswer,
     ReleaseIdAnswer,
+    RemoveAnswer,
     RescanAnswer,
     SearchAnswer,
     StopAnswer,
 )
 from beets_ui.models.imports import (
-    FinishedAlbum,
     ImportFailed,
     ImportFinished,
+    ImportReviewing,
     ImportRunning,
     ImportStatus,
     ImportStopped,
     ImportWaiting,
-    LeftOutFile,
 )
+lazy from beets_ui.models.import_results import FinishedAlbum
 lazy from beets_ui.models.imports import AlbumQuestion
 lazy from beets_ui.models.interrupted import InterruptedAlbum
+lazy from beets_ui.models.left_out import LeftOutFile
+lazy from beets_ui.models.review import AlbumReview
+
+type ReviewDecision = Literal["keep", "remove"]
 
 
 @dataclass
 class _Waiting:
-    """An album's question, and the answer it waits for."""
+    """An album's question or review, and the answer it waits for."""
 
-    question: AlbumQuestion
+    asked: AlbumQuestion | AlbumReview
     answered: Event = field(default_factory=Event)
     answer: Answer | None = None
 
@@ -126,10 +121,23 @@ class ImportRun:
             self._editing = None
             if self._stopping:
                 return None
-            waiting = _Waiting(question=question)
+            waiting = _Waiting(asked=question)
             self._waiting = waiting
         waiting.answered.wait()
         return waiting.answer
+
+    def review(self, review: AlbumReview) -> ReviewDecision:
+        """Wait for the answer to ``review``, on Beets' thread. A stop, before
+        or while it waits, keeps the album: it is saved, as killing
+        ``beet import`` would leave it.
+        """
+        with self._lock:
+            if self._stopping:
+                return "keep"
+            waiting = _Waiting(asked=review)
+            self._waiting = waiting
+        waiting.answered.wait()
+        return "remove" if isinstance(waiting.answer, RemoveAnswer) else "keep"
 
     def answer(self, answer: Answer) -> ImportRunning:
         """Hand ``answer`` to the album waiting, and return the import's status
@@ -140,16 +148,23 @@ class ImportRun:
             waiting = self._waiting
             if waiting is None:
                 raise NotWaitingError
-            question = waiting.question
-            if answer.album != question.album:
-                raise AlbumNotCurrentError(answer.album, question.album)
-            _check(answer, question, self.is_release_id)
+            asked = waiting.asked
+            if answer.album != asked.album:
+                raise AlbumNotCurrentError(answer.album, asked.album)
+            if isinstance(asked, AlbumReview):
+                if not isinstance(answer, KeepAnswer | RemoveAnswer | StopAnswer):
+                    raise ReviewWaitingError
+            elif isinstance(answer, KeepAnswer | RemoveAnswer):
+                raise NotReviewingError
+            else:
+                check_question_answer(answer, asked, self.is_release_id)
             if isinstance(answer, StopAnswer):
                 self._stopping = True
-            if isinstance(answer, SearchAnswer | ReleaseIdAnswer | RescanAnswer):
-                self._looking_up = question
-            if isinstance(answer, EditOwnTagsAnswer):
-                self._editing = question
+            if isinstance(asked, AlbumQuestion):
+                if isinstance(answer, SearchAnswer | ReleaseIdAnswer | RescanAnswer):
+                    self._looking_up = asked
+                if isinstance(answer, EditOwnTagsAnswer):
+                    self._editing = asked
             waiting.answer = answer
             self._waiting = None
             waiting.answered.set()
@@ -166,8 +181,9 @@ class ImportRun:
         )
 
     def stop(self) -> None:
-        """Stop the import: the album waiting, if any, and every album after
-        it are not imported. An import that has ended stays as it ended.
+        """Stop the import: the album waiting for its question's answer, if
+        any, and every album after it are not imported. An album in its review
+        is kept. An import that has ended stays as it ended.
         """
         with self._lock:
             if self._ended:
@@ -192,13 +208,22 @@ class ImportRun:
             albums = list(self._albums)
             left_out = list(self._left_out)
             if not self._ended:
-                if self._waiting is not None:
+                asked = None if self._waiting is None else self._waiting.asked
+                if isinstance(asked, AlbumReview):
+                    return ImportReviewing(
+                        status="reviewing",
+                        folder=folder,
+                        albums=albums,
+                        left_out=left_out,
+                        review=asked,
+                    )
+                if asked is not None:
                     return ImportWaiting(
                         status="waiting",
                         folder=folder,
                         albums=albums,
                         left_out=left_out,
-                        question=self._waiting.question,
+                        question=asked,
                     )
                 return self._running()
             if self._failure is not None:
@@ -217,73 +242,3 @@ class ImportRun:
             return ImportFinished(
                 status="finished", folder=folder, albums=albums, left_out=left_out
             )
-
-
-def _check(answer: Answer, question: AlbumQuestion, is_release_id: Callable[[str], bool]) -> None:
-    """Refuse ``answer`` if it cannot answer ``question``, the one waiting."""
-    match answer:
-        case ApplyAnswer() | AsIsAnswer():
-            _check_adding(answer, question)
-        case EditOwnTagsAnswer():
-            _check_edits(answer, question)
-        case SearchAnswer(search_artist=artist, search_album=album):
-            if not artist.strip() or not album.strip():
-                raise BlankSearchError
-        case ReleaseIdAnswer(release_id=release_id):
-            if not is_release_id(release_id.strip()):
-                raise InvalidReleaseIdError
-        case _:
-            pass
-
-
-def _check_adding(answer: ApplyAnswer | AsIsAnswer, question: AlbumQuestion) -> None:
-    """Refuse an answer that adds the album unless it is for the question's
-    current revision, names a candidate it has, and has a duplicate action if,
-    and only if, the option it chooses has duplicates.
-    """
-    if answer.revision != question.revision:
-        raise RevisionNotCurrentError(answer.revision, question.revision)
-    if isinstance(answer, ApplyAnswer):
-        count = len(question.candidates)
-        if answer.candidate >= count:
-            raise CandidateNotFoundError(answer.candidate, count)
-        duplicates = question.candidates[answer.candidate].duplicates
-    else:
-        duplicates = question.own_tags_duplicates
-    if duplicates and answer.duplicate_action is None:
-        raise DuplicateActionRequiredError(len(duplicates))
-    if not duplicates and answer.duplicate_action is not None:
-        raise DuplicateActionNotNeededError
-
-
-def _check_edits(answer: EditOwnTagsAnswer, question: AlbumQuestion) -> None:
-    """Refuse edits unless they are for the question's current revision, name
-    only the album's files, leave no required tag blank, and give only
-    numbers from 1 to a maximum every format can hold. A number too large
-    would fail the write only once the album is saved: with ``replace``,
-    after the albums it replaces are removed.
-    """
-    if answer.revision != question.revision:
-        raise RevisionNotCurrentError(answer.revision, question.revision)
-    album = answer.album_tags
-    _check_text("album artist", album.albumartist, None)
-    _check_text("album title", album.album, None)
-    _check_number("year", album.year, MAX_YEAR, None)
-    paths = {file.path for file in question.own_tags.files}
-    for path, track in answer.tracks.items():
-        if path not in paths:
-            raise TrackNotFoundError(path)
-        _check_text("title", track.title, path)
-        _check_text("artist", track.artist, path)
-        _check_number("track number", track.track, MAX_TRACK_NUMBER, path)
-        _check_number("disc number", track.disc, MAX_TRACK_NUMBER, path)
-
-
-def _check_text(tag: str, value: str | MISSING, path: str | None) -> None:
-    if value is not MISSING and not value.strip():
-        raise BlankTagError(tag, path)
-
-
-def _check_number(tag: str, value: int | MISSING | None, maximum: int, path: str | None) -> None:
-    if isinstance(value, int) and not 1 <= value <= maximum:
-        raise InvalidNumberError(tag, maximum, path)

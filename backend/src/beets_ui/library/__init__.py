@@ -5,7 +5,6 @@ This package is the only code that imports Beets (``beets``, ``mediafile``,
 value read from a library is validated. See ``engineering/beets.md``.
 """
 
-from beets_ui.library.album_task import ImportAreas
 from beets_ui.library.beets_db import BEETS_VERSION
 from beets_ui.library.config import MusicBrainzServer, MusicBrainzURLError, configure
 from beets_ui.library.creation import create_library
@@ -26,6 +25,7 @@ from beets_ui.library.import_errors import (
     ImportAnswerRefusedError,
     ImportRefusedError,
 )
+from beets_ui.library.import_target import ImportAreas
 from beets_ui.library.importer import Importer
 from beets_ui.library.inbox_listing import list_inbox
 from beets_ui.library.migration import migrate_library

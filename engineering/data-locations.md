@@ -30,7 +30,10 @@ downloads folder shared with other tools.
   `import-saving.json.new` and renamed; the record is gone once the album
   has saved. Cleaning up an album an import left half-imported
   ([import-recovery.md](import-recovery.md)) deletes the copies its
-  record lists, and the folders in the music area it leaves empty. It only
+  record lists, and the folders in the music area it leaves empty.
+  Removing an album in its review
+  ([import-review.md](import-review.md)) deletes the album's copies, its
+  art and the folders that leaves empty in the music area. An import only
   reads the inbox: no file in it is created, changed or deleted, which
   tests check byte for byte. `POST /api/import` and `POST /api/library`
   validate the music area, and `POST /api/import` and `GET /api/inbox` the

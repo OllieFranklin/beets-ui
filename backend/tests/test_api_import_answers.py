@@ -11,24 +11,21 @@ import time
 
 lazy from fastapi.testclient import TestClient
 
-from beets_ui.models.imports import (
-    ImportedAlbum,
-    ImportFailed,
-    ImportStatus,
-    ImportWaiting,
-    LeftOutFile,
-    NotImportedAlbum,
-    SkippedByAnswer,
-)
+from beets_ui.models.import_results import ImportedAlbum, NotImportedAlbum, SkippedByAnswer
+from beets_ui.models.imports import ImportFailed, ImportStatus, ImportWaiting
+from beets_ui.models.left_out import LeftOutFile
 from tests.importing import (
     LIBRARY_AS_READ,
+    TRIO,
+    TRIO_THIRD,
     Areas,
     Asked,
     Offered,
     albums_folder,
     answer,
-    answer_settled,
+    answer_kept,
     asked,
+    build_trio,
     current,
     files,
     import_as_is,
@@ -43,7 +40,6 @@ from tests.seed import (
     AGAETIS_BYRJUN,
     FULL_DISK_RELEASE,
     PASTEL_BLUES,
-    SHORT_RELEASE,
     UNREACHABLE_ARTIST,
     WHITE_ALBUM,
 )
@@ -77,13 +73,19 @@ def test_an_import_waits_on_each_album_with_its_candidates_best_first(areas: Are
     with areas.client() as client:
         first = start_waiting(client, two)
 
-        second = answer_settled(
-            client, {"action": "apply", "album": 1, "revision": 1, "candidate": CLOSE_MATCH}
+        second = answer_kept(
+            client,
+            {
+                "action": "apply",
+                "album": first.question.album,
+                "revision": 1,
+                "candidate": CLOSE_MATCH,
+            },
         )
 
         assert (first.folder, first.albums, first.left_out) == (two, [], [])
         assert asked(first.question) == Asked(
-            album=1,
+            album=first.question.album,
             folders=[f"{two}/{PASTEL_BLUES}"],
             left_out=[LeftOutFile(path=f"{two}/{PASTEL_BLUES}/cover.jpg", reason="not_audio")],
             lookup_error=None,
@@ -91,7 +93,10 @@ def test_an_import_waits_on_each_album_with_its_candidates_best_first(areas: Are
         assert offered(first.question) == PASTEL_BLUES_OFFERED
         assert isinstance(second, ImportWaiting)
         assert asked(second.question) == Asked(
-            album=2, folders=[f"{two}/{AGAETIS_BYRJUN}"], left_out=[], lookup_error=None
+            album=first.question.album + 1,
+            folders=[f"{two}/{AGAETIS_BYRJUN}"],
+            left_out=[],
+            lookup_error=None,
         )
         assert offered(second.question) == [
             Offered("Sigur Rós", "Ágætis byrjun", 1999, 2, 100.0, "FakeSource", "Smekkleysa")
@@ -116,10 +121,16 @@ def test_applying_a_candidate_stores_its_tags_in_the_library_and_the_files(
 ) -> None:
     inbox_before = files(areas.inbox)
     with areas.client() as client:
-        _ = start_waiting(client, PASTEL_BLUES)
+        asked = start_waiting(client, PASTEL_BLUES)
 
-        status = answer_settled(
-            client, {"action": "apply", "album": 1, "revision": 1, "candidate": CLOSE_MATCH}
+        status = answer_kept(
+            client,
+            {
+                "action": "apply",
+                "album": asked.question.album,
+                "revision": 1,
+                "candidate": CLOSE_MATCH,
+            },
         )
 
         assert status.status == "finished"
@@ -163,8 +174,9 @@ def test_a_candidate_tag_write_that_fails_fails_the_import_and_cleans_up_the_alb
         waiting = start_waiting(client, "Full")
         assert waiting.question.candidates[0].album == FULL_DISK_RELEASE.album
 
-        status = answer_settled(
-            client, {"action": "apply", "album": 1, "revision": 1, "candidate": 0}
+        status = answer_kept(
+            client,
+            {"action": "apply", "album": waiting.question.album, "revision": 1, "candidate": 0},
         )
 
         assert isinstance(status, ImportFailed)
@@ -181,9 +193,11 @@ def test_a_candidate_tag_write_that_fails_fails_the_import_and_cleans_up_the_alb
 def test_answering_as_is_imports_the_files_own_tags(areas: Areas) -> None:
     inbox_before = files(areas.inbox)
     with areas.client() as client:
-        _ = start_waiting(client, PASTEL_BLUES)
+        asked = start_waiting(client, PASTEL_BLUES)
 
-        status = answer_settled(client, {"action": "as_is", "album": 1, "revision": 1})
+        status = answer_kept(
+            client, {"action": "as_is", "album": asked.question.album, "revision": 1}
+        )
 
         assert status.status == "finished"
         assert status.albums == [
@@ -214,13 +228,15 @@ def test_answering_as_is_imports_the_files_own_tags(areas: Areas) -> None:
 def test_skipping_an_album_leaves_it_out_and_goes_on_with_the_next(areas: Areas) -> None:
     two = albums_folder(areas, "Two", [PASTEL_BLUES, AGAETIS_BYRJUN])
     with areas.client() as client:
-        _ = start_waiting(client, two)
+        asked = start_waiting(client, two)
 
-        second = answer_settled(client, {"action": "skip", "album": 1})
-        status = answer_settled(client, {"action": "as_is", "album": 2, "revision": 1})
+        second = answer_kept(client, {"action": "skip", "album": asked.question.album})
+        status = answer_kept(
+            client, {"action": "as_is", "album": asked.question.album + 1, "revision": 1}
+        )
 
         assert isinstance(second, ImportWaiting)
-        assert second.question.album == 2
+        assert second.question.album == asked.question.album + 1
         assert second.albums == [
             SkippedByAnswer(
                 result="skipped",
@@ -240,16 +256,22 @@ def test_skipping_an_album_leaves_it_out_and_goes_on_with_the_next(areas: Areas)
 def test_stopping_keeps_albums_already_imported_and_imports_no_more(areas: Areas) -> None:
     three = albums_folder(areas, "Three", [PASTEL_BLUES, AGAETIS_BYRJUN, WHITE_ALBUM])
     with areas.client() as client:
-        _ = start_waiting(client, three)
-        second = answer_settled(
-            client, {"action": "apply", "album": 1, "revision": 1, "candidate": CLOSE_MATCH}
+        asked = start_waiting(client, three)
+        second = answer_kept(
+            client,
+            {
+                "action": "apply",
+                "album": asked.question.album,
+                "revision": 1,
+                "candidate": CLOSE_MATCH,
+            },
         )
 
-        stopped = answer(client, {"action": "stop", "album": 2})
+        stopped = answer(client, {"action": "stop", "album": asked.question.album + 1})
         status = _ended(client)
 
         assert isinstance(second, ImportWaiting)
-        assert second.question.album == 2
+        assert second.question.album == asked.question.album + 1
         assert stopped.status_code == 202, stopped.text
         assert status.status == "stopped"
         assert [(album.result, album.folders) for album in status.albums] == [
@@ -276,25 +298,13 @@ def test_stopping_keeps_albums_already_imported_and_imports_no_more(areas: Areas
 
 
 def test_files_a_release_has_no_track_for_are_reported_as_left_out(areas: Areas) -> None:
-    build_inbox(
-        areas.inbox / "Trio",
-        [
-            InboxFile(
-                f"0{number} {title}.mp3",
-                "mp3",
-                title=title,
-                artist=SHORT_RELEASE.artist,
-                album=SHORT_RELEASE.album,
-                track=number,
-            )
-            for number, title in enumerate(("One", "Two", "Three"), start=1)
-        ],
-    )
+    build_trio(areas.inbox)
     with areas.client() as client:
-        waiting = start_waiting(client, "Trio")
+        waiting = start_waiting(client, TRIO)
 
-        status = answer_settled(
-            client, {"action": "apply", "album": 1, "revision": 1, "candidate": 0}
+        status = answer_kept(
+            client,
+            {"action": "apply", "album": waiting.question.album, "revision": 1, "candidate": 0},
         )
 
         assert [c.track_count for c in waiting.question.candidates] == [2]
@@ -302,12 +312,12 @@ def test_files_a_release_has_no_track_for_are_reported_as_left_out(areas: Areas)
         assert status.albums == [
             ImportedAlbum(
                 result="imported",
-                folders=["Trio"],
+                folders=[TRIO],
                 tags="candidate",
                 album_id=1,
                 track_count=2,
                 duplicates=None,
-                left_out=[LeftOutFile(path="Trio/03 Three.mp3", reason="no_track_in_release")],
+                left_out=[TRIO_THIRD],
             )
         ]
         assert [title for title, _, _ in tracks(client)] == ["Hey Jude", "One", "Two"]
@@ -331,7 +341,9 @@ def test_a_failed_lookup_is_reported_on_the_question_and_the_import_goes_on(
     with areas.client() as client:
         waiting = start_waiting(client, "Offline")
 
-        status = answer_settled(client, {"action": "as_is", "album": 1, "revision": 1})
+        status = answer_kept(
+            client, {"action": "as_is", "album": waiting.question.album, "revision": 1}
+        )
 
         assert waiting.question.candidates == []
         assert waiting.question.lookup_error == "ConnectionError"
@@ -367,8 +379,8 @@ def test_shutting_down_keeps_an_album_already_answered(areas: Areas) -> None:
     two = albums_folder(areas, "Two", [PASTEL_BLUES, AGAETIS_BYRJUN])
     client = areas.client()
     with client:
-        _ = start_waiting(client, two)
-        _ = answer(client, {"action": "as_is", "album": 1, "revision": 1})
+        asked = start_waiting(client, two)
+        _ = answer(client, {"action": "as_is", "album": asked.question.album, "revision": 1})
 
     status = current(client)
 

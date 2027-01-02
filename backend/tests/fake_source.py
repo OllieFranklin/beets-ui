@@ -17,6 +17,18 @@ test clears it to hold a search while it runs.
 """
 searches_open.set()
 
+searched: list[str] = []
+"""The artist of each search of the fake source, in order, in this process. A
+test clears it to see which albums are looked up from then on.
+"""
+
+spoil_when_written: dict[str, list[Path]] = {}
+"""File names, each with files to spoil, so they can no longer be read as
+audio, once Beets has written its tags into a file of that name. A test adds
+to it to make a library copy, or the original it came from, unreadable by
+the time the album is reviewed, and clears it after.
+"""
+
 
 def use_fake_source() -> None:
     """Name the fake source in place of ``musicbrainz``, after beets-ui has

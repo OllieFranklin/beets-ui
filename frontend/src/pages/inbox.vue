@@ -74,15 +74,25 @@ const outcome = computed((): Outcome => {
 });
 
 // What an import that is still going is doing, to say so above the inbox.
+// Every status is named, so that a new one is a type error until it is.
 const going = computed((): string | null => {
   const data = current.data.value;
-  if (data?.status === "running") {
-    return `The import of ${data.folder} is running.`;
+  if (data === undefined || data === null) {
+    return null;
   }
-  if (data?.status === "waiting") {
-    return `The import of ${data.folder} is waiting for an answer about an album.`;
+  switch (data.status) {
+    case "running":
+      return `The import of ${data.folder} is running.`;
+    case "waiting":
+      return `The import of ${data.folder} is waiting for an answer about an album.`;
+    case "reviewing":
+      return `The import of ${data.folder} is waiting for the review of an album it added.`;
+    case "finished":
+    case "stopped":
+    case "failed":
+    case "interrupted":
+      return null;
   }
-  return null;
 });
 
 function describe(album: InboxAlbum): string {

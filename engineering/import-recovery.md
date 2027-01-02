@@ -41,7 +41,7 @@ So beets-ui keeps its own record while each album saves.
   UTF-8.
 - **Hearing about copies.** Beets sends events only to the listeners in
   `BeetsPlugin.listeners`. Beets 2.15 annotates `register_listener` so that
-  no function type-checks against it, so `album_task.py` adds its listener to
+  no function type-checks against it, so `saving.py` adds its listener to
   that registry directly. It is a listener, not a plugin. It finds the album being saved through a context
   variable set on the import's thread.
 - **Cleanup** (`clean_up_interrupted` in `recovery.py`) runs at startup,

@@ -10,6 +10,16 @@ from beets_ui.library.errors import (
 )
 
 
+class ExplainedError(Exception):
+    """A failure whose message is written for the owner and names no host
+    path, so the API reports it as it is, rather than only its type.
+    """
+
+    def __init__(self, message: str) -> None:
+        self.message: str = message
+        super().__init__(message)
+
+
 def os_reason(error: OSError) -> str:
     """The reason for ``error``, without the path it names."""
     return error.strerror or type(error).__name__

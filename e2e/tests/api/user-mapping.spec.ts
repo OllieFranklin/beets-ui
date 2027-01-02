@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
+import { waitingAlbum } from "../shared-imports";
+
 // e2e-app-mapped runs the production image with PUID=1234 and PGID=5678, on
 // the demo library in a config volume owned by that user, and imports into a
 // new named volume. This runner mounts both volumes read-only at /mapped.
@@ -38,22 +40,26 @@ test("an import by an app run with PUID and PGID writes files owned by that user
   request,
 }) => {
   // The lookup fails at once (the MusicBrainz stub, compose.yaml), then the
-  // album waits; it is answered with its own tags.
+  // album waits; it is answered with its own tags, and kept in its review.
   const started = await request.post("/api/import", { data: { folder: INBOX_ALBUM } });
   expect(started.status()).toBe(202);
+  const album = await waitingAlbum(request, INBOX_ALBUM);
+  expect(await (await request.get("/api/import")).json()).toMatchObject({
+    question: { album, candidates: [], lookup_error: expect.any(String) },
+  });
+  const answered = await request.post("/api/import/answer", {
+    data: { action: "as_is", album, revision: 1 },
+  });
+  expect(answered.status()).toBe(202);
+  // Added to the library, it waits in its review, and is kept.
   await expect
     .poll(async () => {
       const status: unknown = await (await request.get("/api/import")).json();
       return status;
     })
-    .toMatchObject({
-      status: "waiting",
-      question: { album: 1, candidates: [], lookup_error: expect.any(String) },
-    });
-  const answered = await request.post("/api/import/answer", {
-    data: { action: "as_is", album: 1, revision: 1 },
-  });
-  expect(answered.status()).toBe(202);
+    .toMatchObject({ status: "reviewing", review: { album } });
+  const kept = await request.post("/api/import/answer", { data: { action: "keep", album } });
+  expect(kept.status()).toBe(202);
   await expect
     .poll(async () => {
       const status: unknown = await (await request.get("/api/import")).json();

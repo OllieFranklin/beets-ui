@@ -11,20 +11,15 @@ lazy from collections.abc import Iterator
 
 import pytest
 
-from beets_ui.models.imports import (
-    ImportRunning,
-    ImportWaiting,
-    LeftOutFile,
-    RescanKept,
-    SearchKept,
-)
+from beets_ui.models.imports import ImportRunning, ImportWaiting, RescanKept, SearchKept
+from beets_ui.models.left_out import LeftOutFile
 from tests.fake_source import searches_open
 from tests.importing import (
     LIBRARY_AS_READ,
     Areas,
     Offered,
     answer,
-    answer_settled,
+    answer_kept,
     current,
     files,
     import_as_is,
@@ -46,19 +41,29 @@ def _waiting(status: object) -> ImportWaiting:
     return status
 
 
-def _search(artist: str, album: str, number: int = 1) -> dict[str, str | int]:
-    return {"action": "search", "album": number, "search_artist": artist, "search_album": album}
+type _Body = dict[str, str | int]
 
 
-def _release_id(release_id: str) -> dict[str, str | int]:
-    return {"action": "release_id", "album": 1, "release_id": release_id}
+def _search(artist: str, album: str) -> _Body:
+    """A search, without the album it is for (:func:`_to`)."""
+    return {"action": "search", "search_artist": artist, "search_album": album}
+
+
+def _release_id(release_id: str) -> _Body:
+    """A release ID, without the album it is for (:func:`_to`)."""
+    return {"action": "release_id", "release_id": release_id}
+
+
+def _to(waiting: ImportWaiting, body: _Body) -> _Body:
+    """``body``, as an answer for the album ``waiting`` asks about."""
+    return {**body, "album": waiting.question.album}
 
 
 def test_a_search_replaces_the_candidates_with_what_it_finds(areas: Areas) -> None:
     with areas.client() as client:
         before = start_waiting(client, PASTEL_BLUES)
 
-        accepted = answer(client, _search("Sigur Rós", "Ágætis byrjun"))
+        accepted = answer(client, _to(before, _search("Sigur Rós", "Ágætis byrjun")))
         after = _waiting(settle(client))
 
         assert accepted.status_code == 202, accepted.text
@@ -71,7 +76,7 @@ def test_a_search_replaces_the_candidates_with_what_it_finds(areas: Areas) -> No
             looking_up=before.question,
             editing=None,
         )
-        assert (after.question.album, after.question.revision) == (1, 2)
+        assert (after.question.album, after.question.revision) == (before.question.album, 2)
         assert offered(after.question) == AGAETIS_OFFERED
         assert [c.origin for c in after.question.candidates] == ["search"]
         assert after.question.kept is None
@@ -87,9 +92,9 @@ def test_a_search_replaces_the_candidates_with_what_it_finds(areas: Areas) -> No
 )
 def test_a_release_id_bare_or_as_a_link_offers_that_release(areas: Areas, release_id: str) -> None:
     with areas.client() as client:
-        _ = start_waiting(client, PASTEL_BLUES)
+        waiting = start_waiting(client, PASTEL_BLUES)
 
-        after = _waiting(answer_settled(client, _release_id(release_id)))
+        after = _waiting(answer_kept(client, _to(waiting, _release_id(release_id))))
 
         assert after.question.revision == 2
         assert offered(after.question) == AGAETIS_OFFERED
@@ -118,18 +123,18 @@ def test_a_release_id_bare_or_as_a_link_offers_that_release(areas: Areas, releas
     ],
 )
 def test_a_search_that_finds_nothing_or_fails_keeps_the_candidates_and_says_so(
-    areas: Areas, body: dict[str, str | int], kept: SearchKept
+    areas: Areas, body: _Body, kept: SearchKept
 ) -> None:
     with areas.client() as client:
         before = start_waiting(client, PASTEL_BLUES)
 
-        after = _waiting(answer_settled(client, body))
+        after = _waiting(answer_kept(client, _to(before, body)))
 
         assert after.question.kept == kept
         assert after.question.model_copy(update={"kept": None}) == before.question
         # The candidates kept can still be applied.
-        status = answer_settled(
-            client, {"action": "apply", "album": 1, "revision": 1, "candidate": 0}
+        status = answer_kept(
+            client, _to(before, {"action": "apply", "revision": 1, "candidate": 0})
         )
         assert status.status == "finished"
 
@@ -145,12 +150,12 @@ def test_a_search_that_finds_nothing_or_fails_keeps_the_candidates_and_says_so(
     ],
 )
 def test_a_blank_search_or_an_unreadable_release_id_is_refused(
-    areas: Areas, body: dict[str, str | int], error: str
+    areas: Areas, body: _Body, error: str
 ) -> None:
     with areas.client() as client:
         before = start_waiting(client, PASTEL_BLUES)
 
-        response = answer(client, body)
+        response = answer(client, _to(before, body))
 
         assert response.status_code == 400, response.text
         assert response.json()["error"] == error
@@ -162,10 +167,10 @@ def test_a_blank_search_or_an_unreadable_release_id_is_refused(
 
 def test_applying_a_candidate_from_an_earlier_list_is_refused(areas: Areas) -> None:
     with areas.client() as client:
-        _ = start_waiting(client, PASTEL_BLUES)
-        after = _waiting(answer_settled(client, _search("Sigur Rós", "Ágætis byrjun")))
+        waiting = start_waiting(client, PASTEL_BLUES)
+        after = _waiting(answer_kept(client, _to(waiting, _search("Sigur Rós", "Ágætis byrjun"))))
 
-        refused = answer(client, {"action": "apply", "album": 1, "revision": 1, "candidate": 0})
+        refused = answer(client, _to(waiting, {"action": "apply", "revision": 1, "candidate": 0}))
 
         assert refused.status_code == 409, refused.text
         assert refused.json() == {
@@ -179,8 +184,8 @@ def test_applying_a_candidate_from_an_earlier_list_is_refused(areas: Areas) -> N
         assert files(areas.music) == {}
         assert tracks(client) == LIBRARY_AS_READ
 
-        status = answer_settled(
-            client, {"action": "apply", "album": 1, "revision": 2, "candidate": 0}
+        status = answer_kept(
+            client, _to(waiting, {"action": "apply", "revision": 2, "candidate": 0})
         )
 
         assert status.status == "finished"
@@ -199,18 +204,18 @@ def test_adding_the_files_own_tags_as_they_were_before_a_rescan_is_refused(
     )
     build_inbox(areas.inbox, [song])
     with areas.client() as client:
-        _ = start_waiting(client, "Retagged")
+        waiting = start_waiting(client, "Retagged")
         build_inbox(areas.inbox, [replace(song, title="New Title")])
-        after = _waiting(answer_settled(client, {"action": "rescan", "album": 1}))
+        after = _waiting(answer_kept(client, _to(waiting, {"action": "rescan"})))
 
-        refused = answer(client, {"action": "as_is", "album": 1, "revision": 1})
+        refused = answer(client, _to(waiting, {"action": "as_is", "revision": 1}))
 
         assert refused.status_code == 409, refused.text
         assert refused.json()["error"] == "revision_not_current"
         assert current(client) == after
         assert tracks(client) == LIBRARY_AS_READ
 
-        status = answer_settled(client, {"action": "as_is", "album": 1, "revision": 2})
+        status = answer_kept(client, _to(waiting, {"action": "as_is", "revision": 2}))
 
         assert status.status == "finished"
         assert ("New Title", "Nobody", "Demo") in tracks(client)
@@ -220,20 +225,17 @@ def test_a_release_a_search_finds_lists_the_albums_it_would_duplicate(areas: Are
     """Each option's duplicates are worked out again with each revision."""
     with areas.client() as client:
         _ = import_as_is(client, AGAETIS_BYRJUN)
-        _ = start_waiting(client, PASTEL_BLUES)
+        waiting = start_waiting(client, PASTEL_BLUES)
 
-        after = _waiting(answer_settled(client, _search("Sigur Rós", "Ágætis byrjun", 2)))
+        after = _waiting(answer_kept(client, _to(waiting, _search("Sigur Rós", "Ágætis byrjun"))))
         [found] = after.question.candidates
-        refused = answer(client, {"action": "apply", "album": 2, "revision": 2, "candidate": 0})
-        status = answer_settled(
+        refused = answer(client, _to(waiting, {"action": "apply", "revision": 2, "candidate": 0}))
+        status = answer_kept(
             client,
-            {
-                "action": "apply",
-                "album": 2,
-                "revision": 2,
-                "candidate": 0,
-                "duplicate_action": "keep_both",
-            },
+            _to(
+                waiting,
+                {"action": "apply", "revision": 2, "candidate": 0, "duplicate_action": "keep_both"},
+            ),
         )
 
         assert [(album.album_artist, album.album) for album in found.duplicates] == [
@@ -262,7 +264,7 @@ def test_a_rescan_reads_the_files_again_and_looks_them_up_with_their_new_tags(
             ],
         )
 
-        after = _waiting(answer_settled(client, {"action": "rescan", "album": 1}))
+        after = _waiting(answer_kept(client, _to(before, {"action": "rescan"})))
 
         assert (before.question.lookup_error, before.question.candidates) == ("ConnectionError", [])
         assert after.question.revision == 2
@@ -286,7 +288,7 @@ def test_a_rescan_that_finds_no_audio_keeps_the_album_waiting_as_it_was(areas: A
             if path.name != "cover.jpg":
                 path.unlink()
 
-        after = _waiting(answer_settled(client, {"action": "rescan", "album": 1}))
+        after = _waiting(answer_kept(client, _to(before, {"action": "rescan"})))
 
         assert after.question.kept == RescanKept(
             answer="rescan",
@@ -312,9 +314,9 @@ def test_shutting_down_while_a_search_runs_ends_the_import_once_it_finishes(
 ) -> None:
     client = areas.client()
     with client:
-        _ = start_waiting(client, PASTEL_BLUES)
+        waiting = start_waiting(client, PASTEL_BLUES)
         searches_open.clear()
-        accepted = answer(client, _search("Sigur Rós", "Ágætis byrjun"))
+        accepted = answer(client, _to(waiting, _search("Sigur Rós", "Ágætis byrjun")))
         assert accepted.status_code == 202, accepted.text
         threading.Timer(0.5, searches_open.set).start()
         stopping = time.monotonic()

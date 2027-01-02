@@ -28,10 +28,10 @@ from beets.library import WriteError
 from beets.metadata_plugins import MetadataSourcePlugin
 from beets.plugins import BeetsPlugin
 from beets.util.id_extractors import PATTERN_BY_SOURCE, extract_release_id
-lazy from beets.events import WriteEventArgs
+lazy from beets.events import AfterWriteEventArgs, WriteEventArgs
 lazy from beets.library import Item
 
-from tests.fake_source import searches_open
+from tests.fake_source import searched, searches_open, spoil_when_written
 from tests.seed import (
     FULL_DISK_RELEASE,
     RELEASES,
@@ -49,7 +49,8 @@ class FakeSourcePlugin(MetadataSourcePlugin):
     """Data source ``FakeSource``. Offers every release by the artist Beets
     searches for, whatever the album, and a release by its ID. Fails for
     :data:`UNREACHABLE_ARTIST` and :data:`UNREACHABLE_RELEASE_ID`. A search
-    waits while a test holds it (:data:`tests.fake_source.searches_open`).
+    waits while a test holds it (:data:`tests.fake_source.searches_open`), and
+    is recorded (:data:`tests.fake_source.searched`).
     """
 
     @override
@@ -57,6 +58,7 @@ class FakeSourcePlugin(MetadataSourcePlugin):
         self, items: Sequence[Item], artist: str, album: str, va_likely: bool
     ) -> Iterable[AlbumInfo]:
         _ = searches_open.wait(30)
+        searched.append(artist)
         if artist == UNREACHABLE_ARTIST:
             msg = "The fake source cannot be reached for this artist"
             raise ConnectionError(msg)
@@ -90,9 +92,16 @@ def _refuse_full_disk(**event: Unpack[WriteEventArgs]) -> None:
         raise WriteError(event["path"], OSError(errno.ENOSPC, os.strerror(errno.ENOSPC)))
 
 
+def _spoil_when_written(**event: Unpack[AfterWriteEventArgs]) -> None:
+    """Beets' ``after_write`` event, sent once it has written tags into a file."""
+    for spoiled in spoil_when_written.get(Path(os.fsdecode(event["path"])).name, []):
+        _ = spoiled.write_bytes(b"Spoiled by a test")
+
+
 # As in beets_ui.library.album_task: no function type-checks against
 # ``register_listener``'s overloads in Beets 2.15.
 BeetsPlugin.listeners["write"].append(_refuse_full_disk)
+BeetsPlugin.listeners["after_write"].append(_spoil_when_written)
 
 
 def _album_info(release: Release) -> AlbumInfo:
