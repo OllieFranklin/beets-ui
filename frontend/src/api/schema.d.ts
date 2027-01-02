@@ -38,7 +38,7 @@ export interface paths {
         put?: never;
         /**
          * Start Import
-         * @description Start importing a folder of the inbox, as ``beet import`` would.
+         * @description Start importing albums of the inbox, as ``beet import`` would.
          *     Returns at once; ``GET /api/import`` follows it. Each album is looked
          *     up, and then waits for an answer: ``POST /api/import/answer``.
          */
@@ -80,9 +80,8 @@ export interface paths {
         /**
          * Inbox
          * @description The inbox as an import of all of it would find it: its albums in
-         *     import order, the files each leaves out, and its folders as a tree,
-         *     each saying whether it can be imported. Every file is opened, as the
-         *     import opens it. Needs no library.
+         *     import order, the files each leaves out, and its folders as a tree.
+         *     Every file is opened, as the import opens it. Needs no library.
          */
         get: operations["inbox_api_inbox_get"];
         put?: never;
@@ -206,7 +205,7 @@ export interface components {
              */
             revision: number;
         };
-        AlbumResult: components["schemas"]["ImportedAlbum"] | components["schemas"]["RemovedAlbum"] | components["schemas"]["FailedAlbum"] | components["schemas"]["SkippedAlbum"] | components["schemas"]["SkippedByAnswer"] | components["schemas"]["NotImportedAlbum"];
+        AlbumResult: components["schemas"]["ImportedAlbum"] | components["schemas"]["RemovedAlbum"] | components["schemas"]["FailedAlbum"] | components["schemas"]["SkippedAlbum"] | components["schemas"]["SkippedByAnswer"] | components["schemas"]["NotImportedAlbum"] | components["schemas"]["NotFoundAlbum"];
         /**
          * AlbumReview
          * @description An album just saved, waiting to be kept or removed:
@@ -647,14 +646,14 @@ export interface components {
         ImportFailed: {
             /**
              * Albums
-             * @description Each album Beets found that has finished, in Beets' order.
+             * @description Each album that has finished, in Beets' order. Chosen albums no longer found in the inbox come last.
              */
             albums: components["schemas"]["AlbumResult"][];
             /**
-             * Folder
-             * @description The imported folder, relative to the inbox.
+             * Chosen
+             * @description The albums chosen to import, each named by the first of its folders, relative to the inbox, in the order they are asked about.
              */
-            folder: string;
+            chosen: string[];
             /** @description The album being saved when it stopped, which was left half-imported and cleaned up. Null if no album was being saved. */
             interrupted: components["schemas"]["InterruptedAlbum"] | null;
             /**
@@ -674,14 +673,14 @@ export interface components {
         ImportFinished: {
             /**
              * Albums
-             * @description Each album Beets found that has finished, in Beets' order.
+             * @description Each album that has finished, in Beets' order. Chosen albums no longer found in the inbox come last.
              */
             albums: components["schemas"]["AlbumResult"][];
             /**
-             * Folder
-             * @description The imported folder, relative to the inbox.
+             * Chosen
+             * @description The albums chosen to import, each named by the first of its folders, relative to the inbox, in the order they are asked about.
              */
-            folder: string;
+            chosen: string[];
             /**
              * Left Out
              * @description Files in folders that held no importable audio, so belong to no album.
@@ -715,17 +714,17 @@ export interface components {
              * Error
              * @enum {string}
              */
-            error: "invalid_folder" | "folder_not_found" | "import_running" | "cleanup_pending";
+            error: "no_albums_chosen" | "album_repeated" | "album_not_in_inbox" | "album_name_not_usable" | "import_running" | "cleanup_pending";
             /** Message */
             message: string;
         };
         /** ImportRequest */
         ImportRequest: {
             /**
-             * Folder
-             * @description The folder to import, relative to the inbox. Every album Beets finds in it, and in the folders below it, is imported.
+             * Albums
+             * @description The albums to import, each named by the first of its folders, as GET /api/inbox gives it. They are asked about in the inbox's order, whatever their order here. No other album is imported.
              */
-            folder: string;
+            albums: string[];
         };
         /**
          * ImportReviewing
@@ -735,14 +734,14 @@ export interface components {
         ImportReviewing: {
             /**
              * Albums
-             * @description Each album Beets found that has finished, in Beets' order.
+             * @description Each album that has finished, in Beets' order. Chosen albums no longer found in the inbox come last.
              */
             albums: components["schemas"]["AlbumResult"][];
             /**
-             * Folder
-             * @description The imported folder, relative to the inbox.
+             * Chosen
+             * @description The albums chosen to import, each named by the first of its folders, relative to the inbox, in the order they are asked about.
              */
-            folder: string;
+            chosen: string[];
             /**
              * Left Out
              * @description Files in folders that held no importable audio, so belong to no album.
@@ -762,16 +761,16 @@ export interface components {
         ImportRunning: {
             /**
              * Albums
-             * @description Each album Beets found that has finished, in Beets' order.
+             * @description Each album that has finished, in Beets' order. Chosen albums no longer found in the inbox come last.
              */
             albums: components["schemas"]["AlbumResult"][];
+            /**
+             * Chosen
+             * @description The albums chosen to import, each named by the first of its folders, relative to the inbox, in the order they are asked about.
+             */
+            chosen: string[];
             /** @description The album whose edits to its files' own tags are being applied, with its question as it was. It waits again with them at once. Null otherwise. */
             editing: components["schemas"]["AlbumQuestion"] | null;
-            /**
-             * Folder
-             * @description The imported folder, relative to the inbox.
-             */
-            folder: string;
             /**
              * Left Out
              * @description Files in folders that held no importable audio, so belong to no album.
@@ -797,14 +796,14 @@ export interface components {
         ImportStopped: {
             /**
              * Albums
-             * @description Each album Beets found that has finished, in Beets' order.
+             * @description Each album that has finished, in Beets' order. Chosen albums no longer found in the inbox come last.
              */
             albums: components["schemas"]["AlbumResult"][];
             /**
-             * Folder
-             * @description The imported folder, relative to the inbox.
+             * Chosen
+             * @description The albums chosen to import, each named by the first of its folders, relative to the inbox, in the order they are asked about.
              */
-            folder: string;
+            chosen: string[];
             /**
              * Left Out
              * @description Files in folders that held no importable audio, so belong to no album.
@@ -836,14 +835,14 @@ export interface components {
         ImportWaiting: {
             /**
              * Albums
-             * @description Each album Beets found that has finished, in Beets' order.
+             * @description Each album that has finished, in Beets' order. Chosen albums no longer found in the inbox come last.
              */
             albums: components["schemas"]["AlbumResult"][];
             /**
-             * Folder
-             * @description The imported folder, relative to the inbox.
+             * Chosen
+             * @description The albums chosen to import, each named by the first of its folders, relative to the inbox, in the order they are asked about.
              */
-            folder: string;
+            chosen: string[];
             /**
              * Left Out
              * @description Files in folders that held no importable audio, so belong to no album.
@@ -953,6 +952,16 @@ export interface components {
              */
             left_out: components["schemas"]["LeftOutFile"][];
             /**
+             * Mixed Album Tags
+             * @description Whether its files disagree on their album tag: some differ, or some have none. It may then be a folder of unrelated tracks, which Beets imports as one album.
+             */
+            mixed_album_tags: boolean;
+            /**
+             * Name Usable
+             * @description Whether it can be imported by its first folder's name. Not when that name is not valid UTF-8 (possible on Linux): the folder must be renamed.
+             */
+            name_usable: boolean;
+            /**
              * Track Count
              * @description The files it would import.
              */
@@ -970,27 +979,12 @@ export interface components {
              */
             album: number | null;
             /**
-             * Albums
-             * @description The positions in the inbox's albums of the albums importing it would import, in import order. Empty if it cannot be imported.
-             */
-            albums: number[];
-            /**
              * Folders
              * @description Its folders, sorted by name.
              */
             folders: components["schemas"]["InboxFolder"][];
-            /**
-             * Importable
-             * @description Whether importing it (POST /api/import) imports only whole albums: at least one album lies inside it, and none lies partly outside it. The inbox itself, the tree's one top folder, never is: importing all of it in one go is a later story.
-             */
-            importable: boolean;
             /** Name */
             name: string;
-            /**
-             * Not Importable
-             * @description Why it can't be imported on its own; null if it can.
-             */
-            not_importable: ("whole_inbox" | "part_of_album" | "part_of_album_at_top" | "no_album" | "name_not_usable") | null;
             /**
              * Path
              * @description Relative to the inbox, with forward slashes.
@@ -1248,6 +1242,29 @@ export interface components {
              * @description The release's tracks that no file matches. Always empty for own tags.
              */
             tracks_without_file: components["schemas"]["ReleaseTrack"][];
+        };
+        /**
+         * NotFoundAlbum
+         * @description A chosen album that was not asked about, because no album started in
+         *     its folder any more when its turn came: the inbox changed after the
+         *     import started. ``folders`` holds only the folder it was chosen by.
+         */
+        NotFoundAlbum: {
+            /**
+             * Folders
+             * @description Relative to the inbox, with forward slashes.
+             */
+            folders: string[];
+            /**
+             * Left Out
+             * @description Files in its folders that were not imported.
+             */
+            left_out: components["schemas"]["LeftOutFile"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            result: "not_found";
         };
         /**
          * NotImportedAlbum

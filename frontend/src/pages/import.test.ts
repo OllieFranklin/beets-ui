@@ -167,7 +167,7 @@ const QUESTION: AlbumQuestion = {
 
 const running: ImportStatus = {
   status: "running",
-  folder: FOLDER,
+  chosen: [FOLDER],
   albums: [],
   left_out: [],
   looking_up: null,
@@ -178,7 +178,7 @@ const running: ImportStatus = {
 function waiting(question: Partial<AlbumQuestion> = {}): ImportStatus {
   return {
     status: "waiting",
-    folder: FOLDER,
+    chosen: [FOLDER],
     albums: [IMPORTED],
     left_out: [],
     question: { ...QUESTION, ...question },
@@ -186,14 +186,15 @@ function waiting(question: Partial<AlbumQuestion> = {}): ImportStatus {
 }
 
 // One album of each result, and a file in no album.
-const ENDED: Pick<ImportStatus & { status: "finished" }, "folder" | "albums" | "left_out"> = {
-  folder: FOLDER,
+const ENDED: Pick<ImportStatus & { status: "finished" }, "chosen" | "albums" | "left_out"> = {
+  chosen: [FOLDER],
   albums: [
     IMPORTED,
     { ...IMPORTED, folders: [DUMMY], tags: "own", track_count: 1, left_out: [] },
     { result: "skipped_duplicate", folders: [WHITE], left_out: [] },
     { result: "skipped", folders: [AGAETIS], left_out: [] },
     { result: "not_imported", folders: [`${FOLDER}/Unread`], left_out: [] },
+    { result: "not_found", folders: [`${FOLDER}/Moved`], left_out: [] },
     { result: "removed", folders: [`${FOLDER}/Removed`], left_out: [], replaced: [] },
     {
       result: "removed",
@@ -438,6 +439,7 @@ describe("the import page", () => {
       `Already in the library${WHITE}Skipped: the library has an album by this artist with this title`,
       `Skipped${AGAETIS}Skipped by your answer`,
       `Not imported${FOLDER}/UnreadThe import was stopped`,
+      `Not found${FOLDER}/MovedThe inbox changed after the import started, and this album was no longer there as you chose it, so you weren't asked about it. Look for it in the inbox again`,
       `Removed${FOLDER}/RemovedRemoved from the library in its review; its originals are still in the inbox`,
       `Removed${FOLDER}/ReplacingRemoved from the library in its review; its originals are still in the inbox · Portishead – Dummy, which it replaced, is gone`,
       `Failed${FOLDER}/UnreviewedAdded to the library, but its review couldn't be shown. It is still in the library`,
@@ -967,7 +969,7 @@ describe("an album already in the library", () => {
     const replaced: AlbumName = { album_id: 5, album_artist: "Portishead", album: "Dummy" };
     const wrapper = await show({
       status: "finished",
-      folder: FOLDER,
+      chosen: [FOLDER],
       albums: [
         { ...IMPORTED, duplicates: { action: "replace", albums: [replaced] } },
         { ...IMPORTED, folders: [DUMMY], duplicates: { action: "keep_both", albums: [replaced] } },

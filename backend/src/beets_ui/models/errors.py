@@ -34,7 +34,14 @@ AreaUnavailableReason = Literal[
 
 InboxUnavailableReason = Literal["inbox_dir_not_configured", "inbox_dir_not_found"]
 
-ImportRefusal = Literal["invalid_folder", "folder_not_found", "import_running", "cleanup_pending"]
+ImportRefusal = Literal[
+    "no_albums_chosen",
+    "album_repeated",
+    "album_not_in_inbox",
+    "album_name_not_usable",
+    "import_running",
+    "cleanup_pending",
+]
 
 CreationUnavailableReason = Literal[
     "config_dir_not_configured",

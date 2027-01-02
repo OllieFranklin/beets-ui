@@ -56,7 +56,9 @@ def status_of(code: ErrorCode) -> int:
     """The HTTP status of an error response with ``code``."""
     match code:
         case (
-            "invalid_folder"
+            "no_albums_chosen"
+            | "album_repeated"
+            | "album_name_not_usable"
             | "blank_search"
             | "invalid_release_id"
             | "blank_tag"
@@ -65,7 +67,7 @@ def status_of(code: ErrorCode) -> int:
             | "invalid_value"
         ):
             return status.HTTP_400_BAD_REQUEST
-        case "folder_not_found" | "candidate_not_found" | "track_not_found":
+        case "album_not_in_inbox" | "candidate_not_found" | "track_not_found":
             return status.HTTP_404_NOT_FOUND
         case (
             "import_running"

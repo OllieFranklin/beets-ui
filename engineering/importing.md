@@ -12,8 +12,10 @@ general, and what it trusts Beets with, is in [beets.md](beets.md).
 
 ## Running an import
 
-`POST /api/import` imports a folder of the inbox, given relative to it, as
-`beet import <folder>` would: every album Beets finds in it, each looked up
+`POST /api/import` imports the chosen albums of the inbox, each named by the
+folder it starts in, as the listing ([inbox-listing.md](inbox-listing.md))
+gives it. It is one import, as `beet import a b c` would be, without the
+albums you didn't choose ([Chosen albums](#chosen-albums)): each is looked up
 and then waiting for an answer, and once saved, waiting in its
 [review](import-review.md). `Importer` runs it as a Beets
 `ImportSession` on a background thread and returns at once.
@@ -24,9 +26,8 @@ as running.
 - **Before starting**, everything that can be checked is: the areas (as for
   reading), that the music folder, the config folder and the library can be
   written (by creating a temporary file, and opening the library for
-  writing, because Beets adds an album before copying it), the folder (not
-  absolute, no `..`, inside the inbox after resolving links, an existing
-  folder), no import running, no album still to be cleaned up
+  writing, because Beets adds an album before copying it), the albums
+  ([Chosen albums](#chosen-albums)), no import running, no album still to be cleaned up
   ([import-recovery.md](import-recovery.md)), and the library's schema.
   Beets migrates a library it opens for writing, so a library that needs
   migrating is refused, as for reading; only startup migrates. The library
@@ -71,7 +72,7 @@ as running.
   read-only one, and `ffprobe` is not in the image. `read_albums` in
   `inbox.py` groups files into albums with Beets' own `albums_in_dir` and
   reads each with `Item.from_path`, which only reads; the import's
-  `read_tasks` turns each album into a Beets task, and the listing
+  `read_tasks` turns each chosen album into a Beets task, and the listing
   ([inbox-listing.md](inbox-listing.md)) describes it. Every file
   not imported is reported against its album with a `LeftOutReason`
   (`models/imports.py`); `mp3_in_wav` is detected as Beets does, with
@@ -85,6 +86,8 @@ as running.
   `models/import_results.py`. An imported album says which tags it was added
   with: a candidate's, its files' own, or its files' own as edited
   (`own_edited`), and whether you then edited it in its review (`edited`).
+  A chosen album the reader no longer finds has no task, so the reader
+  reports it (`not_found`).
   An exception from Beets fails the import, with a
   message that names its type (and an `OSError`'s reason) but no host path;
   the server log has it in full. The status lives in memory: after a restart
@@ -97,6 +100,38 @@ as running.
   `GET /api/tracks` keeps working, and shows the new tracks once the import
   has finished. `test_api_import.py` reads throughout an import, and while
   another connection holds the write lock.
+
+## Chosen albums
+
+`choose_albums` in `chosen_albums.py` checks the albums a request names, and
+works out the folders to hand to Beets, before anything is imported. It
+groups the whole inbox with Beets' own `albums_in_dir`, which lists folders
+and opens no file, and then opens only as many files as it takes to tell an
+album from a folder with no audio.
+
+- **A name is compared, never opened.** Each has to equal the first folder of
+  an album found in the inbox now, as the listing reports it. So an absolute
+  path, `..`, or a link out of the inbox is just a name no album has
+  (`album_not_in_inbox`), as is an album that has gone since it was listed.
+- **The folders handed to Beets** are, for each album, the highest folder
+  whose albums are all chosen. When there is none, it is the lowest folder
+  that splits no album. Beets' grouping depends on where it starts: a
+  multi-disc album's `CD1` read alone is half the album, and sibling disc
+  folders (`Album Disc 1`, `Album Disc 2`) are one album only when read from
+  their parent. Below a folder that no album lies partly inside, Beets finds
+  the same albums as when it reads the whole inbox. A folder inside another
+  that is handed over is left out, or it would be read twice.
+- **The rest are dropped** by `read_tasks`, the import's reader: an album not
+  chosen is never made into a Beets task, so nothing in Beets sees it. It has
+  no lookup, question or result, and its files are not reported as left out.
+  Beets' own event for this (`import_task_created`) isn't needed.
+- **Files in no album** are reported on the import (`left_out`) when they are
+  in a folder handed to Beets. The inbox page lists all of them.
+- **The order** is the inbox's, which is Beets', whatever order the request
+  gives. The status names the chosen albums in it (`chosen`).
+
+`test_api_import_chosen_albums.py` covers the folders handed over, and what
+is asked about and imported.
 
 ## Waiting for an answer
 
@@ -163,7 +198,7 @@ is in
 No test reaches MusicBrainz.
 
 - **The fake metadata source.** `backend/tests/beets_plugins/fakesource.py`
-  is a `MetadataSourcePlugin` offering the releases in `tests.fake_releases.RELEASES`
+  is a `MetadataSourcePlugin` offering the releases in `tests.releases.RELEASES`
   by the searched artist: for the Pastel Blues files a close match (whose
   title spells an apostrophe differently from the file's), a release with a
   track that has no file, and a poor match, and for an album a test builds,
@@ -205,7 +240,8 @@ No test reaches MusicBrainz.
 ([beets.md](beets.md#api-errors)). It also refuses with 503
 `music_dir_not_configured`, `music_dir_not_found`, `music_dir_not_writable`,
 `inbox_dir_not_configured`, `inbox_dir_not_found` or `library_not_writable`,
-400 `invalid_folder`, 404 `folder_not_found`, and 409 `import_running` or
+400 `no_albums_chosen`, `album_repeated` or `album_name_not_usable`, 404
+`album_not_in_inbox`, and 409 `import_running` or
 `cleanup_pending`. `POST /api/import/answer` refuses with 409 `not_waiting`,
 `album_not_current`, `revision_not_current`, `duplicate_action_required`,
 `duplicate_action_not_needed`, `not_reviewing` (keep or remove while a
@@ -230,6 +266,11 @@ Messages never include a host path.
 - Albums are looked up one at a time, after the album before them is
   answered and saved, not ahead while you decide. The one thread keeps only
   one album saving, which the record depends on.
+- The albums chosen are checked when the import starts, and read when their
+  turn comes. If the inbox has changed by then so that no album starts in
+  the folder one was chosen by, because its files are gone or Beets groups
+  them differently, it is not asked about. It is reported as `not_found`
+  once the other albums have finished.
 - Shutting down waits 10 s for an album being saved; one that takes longer is
   cut off at exit, and cleaned up at the next startup. A lookup in progress
   cannot be interrupted: Beets runs lookups on `concurrent.futures` threads,

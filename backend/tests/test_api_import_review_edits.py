@@ -87,7 +87,7 @@ def test_an_album_tag_and_a_track_tag_edited_are_kept_in_the_library_and_the_fil
         # While it saves, the import runs and reports the review as it was.
         assert status_of(accepted) == ImportRunning(
             status="running",
-            folder=PASTEL_BLUES,
+            chosen=[PASTEL_BLUES],
             albums=[],
             left_out=[],
             looking_up=None,

@@ -1,11 +1,11 @@
 # Import: what is still to come
 
-Status: **partly built**. The API imports a folder of the inbox, album by
-album, waits for an answer about each (a release, the files' own tags, or
+Status: **partly built**. The API imports the albums chosen in the
+inbox, one by one, waits for an answer about each (a release, the files' own tags, or
 skip, and whether to replace an album already in the library or keep both),
 reviews each album once it is saved, to edit its tags and keep it, or remove
 it, and cleans up an album an interrupted import left half-imported. The
-inbox page lists the inbox as albums and starts an import of one folder.
+inbox page lists the inbox as albums and starts an import of those you tick.
 How those work is in [importing.md](../../engineering/importing.md) and
 [inbox-listing.md](../../engineering/inbox-listing.md). This note keeps only
 what is still to come: what you see at each stage of an import, and what
@@ -22,8 +22,8 @@ beets-ui pins.
 - **You start an import on purpose,** from the inbox. There is no watched
   inbox and nothing imports by itself. One import runs at a time.
 - **You choose albums, not just folders.** The inbox shows which folders
-  Beets will treat as albums, using Beets' own grouping. You will be able to
-  import several albums in one import, chosen one by one.
+  Beets will treat as albums, using Beets' own grouping, and you tick any
+  of them to import in one import.
 - **It follows `beet import`.** Albums come one at a time, in Beets' order. To
   deal with an album later, you skip it and import it again afterwards.
 - **Each album has two halves: identify, then perfect.** First you choose
@@ -77,24 +77,8 @@ need no input, so they are shown as progress, not as steps.
 
 ### 1. Choose what to import
 
-The inbox page lists the inbox as a tree of folders with the albums Beets
-will find, and imports one folder at a time
-([inbox-listing.md](../../engineering/inbox-listing.md)). Still to come:
-
-- **You see:** a folder of unrelated loose tracks, which is one album to
-  Beets, with a warning (question 12). You can choose albums one by one, as
-  well as folders, and see how many albums and tracks you have chosen. The
-  Import button says whether it imports one album or several.
-- **Underneath:** the chosen albums become **one** Beets import session,
-  like `beet import a b c`. beets-ui works out the folders to hand to Beets:
-  - the highest folders whose albums are all chosen;
-  - the parent folder, when a chosen album needs it. Sibling disc folders
-    must be passed through their parent, or Beets would make two
-    half-albums. A folder with its own tracks always brings its subfolders
-    with it.
-
-  Albums found under those folders that you did not choose are dropped
-  before Beets asks about them (question 4).
+Built: see [inbox-listing.md](../../engineering/inbox-listing.md) and
+[importing.md](../../engineering/importing.md#chosen-albums).
 
 ### 2. During the import: where you are, and the ways out
 
@@ -390,10 +374,9 @@ valid.
 3. **Answered (#52):** duplicates are found for each option while the album
    waits, and decided before Add to library
    ([import-duplicates.md](../../engineering/import-duplicates.md)).
-4. Dropping albums you didn't choose that sit under a folder handed to Beets.
-   Beets' `import_task_created` event lets a plugin replace a task, so
-   probably with nothing; check that this works and that nothing else sees
-   the dropped album.
+4. **Answered (#77):** albums you didn't choose are dropped by beets-ui's own
+   reader, before they become Beets tasks
+   ([importing.md](../../engineering/importing.md#chosen-albums)).
 5. **Answered (#30):** reads keep working while an import writes
    ([importing.md](../../engineering/importing.md#running-an-import)).
 6. `chroma` working inside the web server.
@@ -413,8 +396,8 @@ valid.
     ([import-duplicates.md](../../engineering/import-duplicates.md)). Still
     open: whether **merge** is worth offering at all, since it is the hardest
     to explain and to undo, and how removing a merged album would work.
-12. Folders of unrelated loose tracks, which Beets treats as one album: warn
-    and allow them, or refuse them until singletons are supported.
+12. **Answered (#77):** folders of unrelated loose tracks are warned about,
+    not refused ([inbox-listing.md](../../engineering/inbox-listing.md)).
 13. `beet mbsync` (refreshing albums from MusicBrainz) would overwrite tags
     you edited in the review. Decide whether beets-ui needs to remember which
     fields you changed, or just warn.

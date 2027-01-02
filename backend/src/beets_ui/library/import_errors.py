@@ -4,7 +4,7 @@ Each has its error code (``models/errors.py``) and a message that names no
 host path.
 """
 
-from typing import ClassVar, Literal, final
+from typing import ClassVar, final
 
 from beets_ui.library.errors import CodedError
 lazy from beets_ui.models.errors import AnswerRefusal, ImportRefusal
@@ -51,32 +51,45 @@ class ImportCleanupPendingError(ImportRefusedError):
 
 
 @final
-class InvalidImportFolderError(ImportRefusedError):
-    """The folder to import is not a folder inside the inbox, by its name:
-    it is absolute, contains ``..``, or resolves outside the inbox.
-    """
+class NoAlbumsChosenError(ImportRefusedError):
+    """The request names no album."""
 
-    code = "invalid_folder"
+    code = "no_albums_chosen"
 
-    def __init__(self, problem: Literal["absolute", "parent", "outside"]) -> None:
-        match problem:
-            case "absolute":
-                reason = "it is an absolute path"
-            case "parent":
-                reason = "it contains '..'"
-            case "outside":
-                reason = "it resolves to a folder outside the inbox"
-        super().__init__(f"The folder must be inside the inbox, given relative to it: {reason}.")
+    def __init__(self) -> None:
+        super().__init__("Choose at least one album to import.")
 
 
 @final
-class ImportFolderNotFoundError(ImportRefusedError):
-    """The inbox has no folder by that name."""
+class AlbumRepeatedError(ImportRefusedError):
+    """The request names an album more than once."""
 
-    code = "folder_not_found"
+    code = "album_repeated"
 
-    def __init__(self, folder: str) -> None:
-        super().__init__(f"The inbox has no folder {folder!r}.")
+    def __init__(self, name: str) -> None:
+        super().__init__(f"The album {name!r} is chosen more than once.")
+
+
+@final
+class AlbumNotInInboxError(ImportRefusedError):
+    """No album starts in a folder of the inbox by that name, now."""
+
+    code = "album_not_in_inbox"
+
+    def __init__(self, name: str) -> None:
+        super().__init__(f"The inbox has no album that starts in a folder {name!r}.")
+
+
+@final
+class AlbumNameNotUsableError(ImportRefusedError):
+    """An album starts in a folder that can't be found by the name reported
+    for it, such as one that is not valid UTF-8.
+    """
+
+    code = "album_name_not_usable"
+
+    def __init__(self, name: str) -> None:
+        super().__init__(f"The folder {name!r} has a name that is not valid text: rename it.")
 
 
 class ImportAnswerRefusedError(CodedError, abstract=True):

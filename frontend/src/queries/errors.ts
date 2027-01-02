@@ -88,8 +88,10 @@ const messageBodyCodes = {
   library_backup_failed: true,
   library_migration_failed: true,
   library_unreadable: true,
-  invalid_folder: true,
-  folder_not_found: true,
+  no_albums_chosen: true,
+  album_repeated: true,
+  album_not_in_inbox: true,
+  album_name_not_usable: true,
   import_running: true,
   cleanup_pending: true,
   not_waiting: true,
@@ -202,10 +204,20 @@ function bodyMessage(body: ErrorBody): string {
       return "beets-ui can't open its inbox folder. Check that the folder holding the music to import is mounted as /inbox, and that beets-ui's user can read it.";
     case "library_not_writable":
       return "beets-ui can't write to the library, which imports add albums to. Check that beets-ui's user (PUID and PGID) can write to library.db and to the folder mounted as /config.";
-    case "invalid_folder":
-      return withDetails("beets-ui won't import that folder.", body.message);
-    case "folder_not_found":
-      return "That folder is no longer in the inbox. Reload the page to see what is there now.";
+    case "no_albums_chosen":
+      return "Choose at least one album to import.";
+    case "album_repeated":
+      return withDetails("An album was chosen twice, so nothing was imported.", body.message);
+    case "album_not_in_inbox":
+      return withDetails(
+        "An album you chose is no longer in the inbox as it was, so nothing was imported. Reload the page to see what is there now.",
+        body.message,
+      );
+    case "album_name_not_usable":
+      return withDetails(
+        "beets-ui can't import an album from a folder with that name, so nothing was imported.",
+        body.message,
+      );
     case "import_running":
       return "Another import is running. Finish or stop it before starting a new one.";
     case "cleanup_pending":

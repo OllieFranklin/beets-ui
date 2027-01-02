@@ -1,4 +1,4 @@
-"""Run one import as a Beets import session, as ``beet import <folder>`` would.
+"""Run one import as a Beets import session, as ``beet import <folders>`` would.
 
 beets-ui reads the files itself (``inbox.py``), so that Beets never writes
 into the inbox. Where ``beet`` would ask about an album in the terminal, the
@@ -7,10 +7,8 @@ engineering/importing.md.
 """
 
 import logging
-import os
 from typing import override
 lazy from collections.abc import Sequence
-lazy from pathlib import Path
 
 from beets import config
 from beets.importer import Action, DuplicateAction, ImportSession, ImportTask
@@ -26,13 +24,14 @@ from beets_ui.library.inbox import read_tasks
 from beets_ui.library.reasons import ExplainedError, exception_reason
 from beets_ui.library.recovery import clean_up_interrupted
 from beets_ui.library.relookup import AlbumQuestionLoop
+lazy from beets_ui.library.chosen_albums import ChosenAlbums
 lazy from beets_ui.library.import_run import ImportRun
 lazy from beets_ui.library.import_target import ImportTarget
 
 logger = logging.getLogger(__name__)
 
 
-def run_import(target: ImportTarget, source: Path, run: ImportRun) -> None:
+def run_import(target: ImportTarget, chosen: ChosenAlbums, run: ImportRun) -> None:
     """Run the import session to the end, and record how it ended.
 
     If it fails while an album is saving, that album is cleaned up at once.
@@ -41,12 +40,12 @@ def run_import(target: ImportTarget, source: Path, run: ImportRun) -> None:
     """
     try:
         with target.beets_library.music_dir_context():
-            _Session(target, source, run).run()
+            _Session(target, chosen, run).run()
     except Exception as error:
         # Beets' import code is not beets-ui's, and may raise anything. The
         # message may name a host path, so only a reason without one is
         # reported; the server log has the full error.
-        logger.exception("The import of %s failed", source)
+        logger.exception("The import of %s failed", chosen.names)
         target.beets_library.close()
         areas = target.areas
         interrupted = clean_up_interrupted(
@@ -61,10 +60,13 @@ def run_import(target: ImportTarget, source: Path, run: ImportRun) -> None:
 
 
 class _Session(ImportSession):
-    """``beet import <folder>``, with beets-ui's reader, answered through the API."""
+    """``beet import <folders>``, with beets-ui's reader, which drops the albums
+    not chosen, answered through the API.
+    """
 
-    def __init__(self, target: ImportTarget, source: Path, run: ImportRun) -> None:
-        super().__init__(target.beets_library, None, [os.fsencode(source)])
+    def __init__(self, target: ImportTarget, chosen: ChosenAlbums, run: ImportRun) -> None:
+        super().__init__(target.beets_library, None, chosen.folders)
+        self.chosen: list[bytes] = chosen.starts
         self.import_run: ImportRun = run
         self.target: ImportTarget = target
 
@@ -82,7 +84,7 @@ class _Session(ImportSession):
         self.set_config(config["import"])
         pl: pipeline.Pipeline[StageMessage, StageCoro] = pipeline.Pipeline(
             [
-                read_tasks(self, self.import_run, self.target),
+                read_tasks(self, self.chosen, self.import_run, self.target),
                 beets_stages.lookup_candidates(self),
                 beets_stages.user_query(self),
                 beets_stages.manipulate_files(self),

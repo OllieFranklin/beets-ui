@@ -61,7 +61,8 @@ class ImportRun:
     """
 
     inbox: Path
-    folder: str
+    chosen: list[str]
+    """The folder each album to import starts in, in import order."""
     numbers: Iterator[int]
     """Numbers the albums asked about. Shared with every other import."""
     is_release_id: Callable[[str], bool]
@@ -183,7 +184,7 @@ class ImportRun:
     def _running(self) -> ImportRunning:
         return ImportRunning(
             status="running",
-            folder=self.folder,
+            chosen=self.chosen,
             albums=list(self._albums),
             left_out=list(self._left_out),
             looking_up=self._looking_up,
@@ -216,7 +217,7 @@ class ImportRun:
 
     def status(self) -> ImportStatus:
         with self._lock:
-            folder = self.folder
+            chosen = self.chosen
             albums = list(self._albums)
             left_out = list(self._left_out)
             if not self._ended:
@@ -224,7 +225,7 @@ class ImportRun:
                 if isinstance(asked, AlbumReview):
                     return ImportReviewing(
                         status="reviewing",
-                        folder=folder,
+                        chosen=chosen,
                         albums=albums,
                         left_out=left_out,
                         review=asked,
@@ -232,7 +233,7 @@ class ImportRun:
                 if asked is not None:
                     return ImportWaiting(
                         status="waiting",
-                        folder=folder,
+                        chosen=chosen,
                         albums=albums,
                         left_out=left_out,
                         question=asked,
@@ -241,7 +242,7 @@ class ImportRun:
             if self._failure is not None:
                 return ImportFailed(
                     status="failed",
-                    folder=folder,
+                    chosen=chosen,
                     albums=albums,
                     left_out=left_out,
                     message=self._failure,
@@ -249,8 +250,8 @@ class ImportRun:
                 )
             if self._stopping:
                 return ImportStopped(
-                    status="stopped", folder=folder, albums=albums, left_out=left_out
+                    status="stopped", chosen=chosen, albums=albums, left_out=left_out
                 )
             return ImportFinished(
-                status="finished", folder=folder, albums=albums, left_out=left_out
+                status="finished", chosen=chosen, albums=albums, left_out=left_out
             )

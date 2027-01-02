@@ -12,6 +12,7 @@ import Link from "../components/ui/Link.vue";
 import Page from "../components/ui/Page.vue";
 import Stack from "../components/ui/Stack.vue";
 import Text from "../components/ui/Text.vue";
+import { formatChosen } from "../format";
 import { ApiError, errorMessage } from "../queries/errors";
 import {
   type AlbumQuestion,
@@ -137,7 +138,7 @@ function send(given: Answer): void {
     <template v-else-if="view.kind === 'none'">
       <Alert v-if="refusal !== null" tone="danger">{{ refusal }}</Alert>
       <Text>No import has run since beets-ui started.</Text>
-      <Text>Choose a folder to import in the <Link to="/inbox">inbox</Link>.</Text>
+      <Text>Choose albums to import in the <Link to="/inbox">inbox</Link>.</Text>
     </template>
     <template v-else>
       <Alert v-if="refetchFailure !== null" tone="warning">{{ refetchFailure }}</Alert>
@@ -154,12 +155,15 @@ function send(given: Answer): void {
         <!-- One question for both, so what was typed into it survives a lookup. -->
         <template v-if="asked !== null">
           <Text v-if="asked.busy === 'looking_up'">
-            Importing {{ view.status.folder }}: this album is being looked up again.
+            Importing {{ formatChosen(view.status.chosen) }}: this album is being looked up again.
           </Text>
           <Text v-else-if="asked.busy === 'editing'">
-            Importing {{ view.status.folder }}: your edits to this album are being applied.
+            Importing {{ formatChosen(view.status.chosen) }}: your edits to this album are being
+            applied.
           </Text>
-          <Text v-else>Importing {{ view.status.folder }}: this album waits for an answer.</Text>
+          <Text v-else
+            >Importing {{ formatChosen(view.status.chosen) }}: this album waits for an answer.</Text
+          >
           <ImportQuestion
             :question="asked.question"
             :answering="asked.busy !== null || answer.isPending.value"
@@ -170,7 +174,10 @@ function send(given: Answer): void {
         </template>
         <!-- One review for both, so edits survive a save that fails. -->
         <template v-else-if="reviewed !== null">
-          <Text>Importing {{ view.status.folder }}: this album has been added. Review it.</Text>
+          <Text
+            >Importing {{ formatChosen(view.status.chosen) }}: this album has been added. Review
+            it.</Text
+          >
           <ImportReview
             :key="reviewed.review.album"
             :review="reviewed.review"
@@ -180,18 +187,19 @@ function send(given: Answer): void {
           />
         </template>
         <Text v-else-if="view.status.status === 'running'" status>
-          Importing {{ view.status.folder }}: looking up or saving an album…
+          Importing {{ formatChosen(view.status.chosen) }}: looking up or saving an album…
         </Text>
         <Alert v-else-if="view.status.status === 'finished'" tone="success">
-          The import of {{ view.status.folder }} has finished.
+          The import of {{ formatChosen(view.status.chosen) }} has finished.
         </Alert>
         <Alert v-else-if="view.status.status === 'stopped'" tone="info">
-          The import of {{ view.status.folder }} was stopped. Albums imported before it stay in the
-          library.
+          The import of {{ formatChosen(view.status.chosen) }} was stopped. Albums imported before
+          it stay in the library.
         </Alert>
         <template v-else-if="view.status.status === 'failed'">
           <Alert tone="danger">
-            The import of {{ view.status.folder }} failed. Details: {{ view.status.message }}
+            The import of {{ formatChosen(view.status.chosen) }} failed. Details:
+            {{ view.status.message }}
           </Alert>
           <Stack v-if="view.status.interrupted !== null" gap="sm">
             <Heading :level="2">The album being saved</Heading>
@@ -210,7 +218,7 @@ function send(given: Answer): void {
       </template>
 
       <Text v-if="!inProgress(view.status)">
-        To import more, choose a folder in the <Link to="/inbox">inbox</Link>.
+        To import more, choose albums in the <Link to="/inbox">inbox</Link>.
       </Text>
     </template>
   </Page>

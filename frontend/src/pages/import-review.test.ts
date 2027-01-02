@@ -70,7 +70,7 @@ const REVIEW: AlbumReview = {
 function reviewing(review: Partial<AlbumReview> = {}): ImportStatus {
   return {
     status: "reviewing",
-    folder: FOLDER,
+    chosen: [FOLDER],
     albums: [],
     left_out: [],
     review: { ...REVIEW, ...review },
@@ -79,7 +79,7 @@ function reviewing(review: Partial<AlbumReview> = {}): ImportStatus {
 
 const running: ImportStatus = {
   status: "running",
-  folder: FOLDER,
+  chosen: [FOLDER],
   albums: [],
   left_out: [],
   looking_up: null,
@@ -579,7 +579,7 @@ describe("editing an album's tags in its review", () => {
       Promise.resolve(
         json({
           status: "finished",
-          folder: FOLDER,
+          chosen: [FOLDER],
           left_out: [],
           albums: [
             {

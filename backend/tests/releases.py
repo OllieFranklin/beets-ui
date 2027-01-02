@@ -1,8 +1,5 @@
-"""The releases the fake metadata source offers (``tests/beets_plugins/fakesource.py``),
-and what fails in it. Most match an album of the demo inbox (``tests/seed.py``).
-
-Never seen by the development or end-to-end stacks, which look albums up on
-MusicBrainz.
+"""The releases the fake metadata source offers to tests
+(``tests/beets_plugins/fakesource.py``).
 """
 
 from dataclasses import dataclass
@@ -10,7 +7,10 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Release:
-    """A release the fake metadata source offers to tests."""
+    """A release the fake metadata source offers to tests
+    (``tests/beets_plugins/fakesource.py``). Never seen by the development or
+    end-to-end stacks, which look albums up on MusicBrainz.
+    """
 
     id: str
     artist: str

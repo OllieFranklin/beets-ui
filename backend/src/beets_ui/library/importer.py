@@ -9,9 +9,10 @@ import logging
 import time
 from itertools import count
 from threading import Lock, Thread
-lazy from collections.abc import Iterator
+lazy from collections.abc import Iterator, Sequence
 
 from beets_ui.library.beets_db import ScopedBeetsLibrary
+from beets_ui.library.chosen_albums import choose_albums
 from beets_ui.library.config import load_plugins
 from beets_ui.library.import_errors import (
     ImportCleanupPendingError,
@@ -20,7 +21,6 @@ from beets_ui.library.import_errors import (
 )
 from beets_ui.library.import_run import ImportRun
 from beets_ui.library.import_target import ImportAreas, ImportTarget
-from beets_ui.library.inbox import resolve_folder
 from beets_ui.library.relookup import is_release_id
 from beets_ui.library.saving import has_record
 from beets_ui.library.schema import require_current
@@ -57,15 +57,16 @@ class Importer:
         with self._lock:
             self._interrupted = album
 
-    def start(self, areas: ImportAreas, folder: str) -> ImportRunning:
-        """Start importing ``folder`` (relative to the inbox) on a background
-        thread, and return its status as it starts.
+    def start(self, areas: ImportAreas, albums: Sequence[str]) -> ImportRunning:
+        """Start importing ``albums`` on a background thread, each named by the
+        folder it starts in (relative to the inbox), and return the import's
+        status as it starts.
 
         Raises :class:`ImportRunningError` while another import runs (or
         waits),
         :class:`ImportCleanupPendingError` while an album an earlier import
         left half-imported is still to be cleaned up, the errors of
-        :func:`~beets_ui.library.inbox.resolve_folder`, and those of opening
+        :func:`~beets_ui.library.chosen_albums.choose_albums`, and those of opening
         the library: :class:`LibraryNotFoundError`,
         :class:`LibrarySchemaMismatchError` (the library needs migrating,
         which only startup does), :class:`LibraryNewerThanBeetsError` and
@@ -77,20 +78,20 @@ class Importer:
             # Its album would be found as a duplicate of the broken one.
             if has_record(areas.record):
                 raise ImportCleanupPendingError
-            source = resolve_folder(areas.inbox_dir, folder)
+            chosen = choose_albums(areas.inbox_dir, albums)
             require_current(areas.library)
             load_plugins()
             beets_library = ScopedBeetsLibrary(areas.library, mode="rw", music_dir=areas.music_dir)
             run = ImportRun(
                 inbox=areas.inbox_dir.resolve(),
-                folder=folder,
+                chosen=chosen.names,
                 numbers=self._numbers,
                 is_release_id=is_release_id,
             )
             target = ImportTarget(areas=areas, beets_library=beets_library)
             thread = Thread(
                 target=run_import,
-                args=(target, source, run),
+                args=(target, chosen, run),
                 name="beets-ui-import",
                 daemon=True,
             )
@@ -105,7 +106,7 @@ class Importer:
             self._interrupted = None
             return ImportRunning(
                 status="running",
-                folder=folder,
+                chosen=chosen.names,
                 albums=[],
                 left_out=[],
                 looking_up=None,
@@ -165,4 +166,4 @@ class Importer:
         run.stop()
         thread.join(timeout)
         if thread.is_alive():
-            logger.warning("The import of %s did not stop within %s s", run.folder, timeout)
+            logger.warning("The import of %s did not stop within %s s", run.chosen, timeout)

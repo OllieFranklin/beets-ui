@@ -1,7 +1,17 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { formatLength } from "./format";
+import { formatChosen, formatLength } from "./format";
+
+describe("what an import was started with", () => {
+  it.each([
+    [["Various/One"], "Various/One"],
+    [["."], "Inbox"],
+    [["Various/One", "Various/Two"], "2 albums"],
+  ])("of %j is written %s", (chosen, written) => {
+    expect(formatChosen(chosen)).toBe(written);
+  });
+});
 
 describe("a track's length", () => {
   it.each([
