@@ -1271,6 +1271,11 @@ export interface components {
          */
         ReviewedTrack: {
             /**
+             * Copy Error
+             * @description Why the copy could not be read, such as ReadError: its now values are then null. Null when it was read.
+             */
+            copy_error: string | null;
+            /**
              * Original
              * @description Its original in the inbox, relative to it, with forward slashes, as a LeftOutFile's path.
              */

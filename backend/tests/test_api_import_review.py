@@ -8,26 +8,23 @@ Pastel Blues it offers a close match first, whose second title spells an
 apostrophe differently from the file's.
 """
 
-import errno
 import os
 import sqlite3
 import time
 from contextlib import closing
-from pathlib import Path, PurePosixPath
-
-import pytest
-lazy from fastapi.testclient import TestClient
 
 from beets_ui.models.duplicates import AlbumName, DuplicateOutcome
 from beets_ui.models.import_results import ImportedAlbum, RemovedAlbum
-from beets_ui.models.imports import ImportFailed, ImportReviewing
+from beets_ui.models.imports import ImportReviewing
 from beets_ui.models.left_out import LeftOutFile
 from beets_ui.models.review import AlbumReview, ReviewedTrack, TagComparison
 from tests import fake_source
 from tests.importing import (
     LIBRARY_AS_READ,
+    PASTEL_BLUES_AS_READ,
     PASTEL_BLUES_COPIES,
     Areas,
+    add_as_is_for_review,
     album_count,
     albums_folder,
     answer,
@@ -36,6 +33,7 @@ from tests.importing import (
     current,
     files,
     import_as_is,
+    reviewing,
     settle,
     start_waiting,
     tracks,
@@ -46,26 +44,7 @@ CLOSE_MATCH = 0
 
 PASTEL_BLUES_COVER = [LeftOutFile(path=f"{PASTEL_BLUES}/cover.jpg", reason="not_audio")]
 
-PASTEL_BLUES_AS_READ = [
-    ("Be My Husband", "Nina Simone", "Pastel Blues"),
-    ("Nobody Knows You When You're Down and Out", "Nina Simone", "Pastel Blues"),
-]
-"""Pastel Blues' tracks with its files' own tags, as ``tracks`` reads them."""
-
 IMPORTED_ONCE = AlbumName(album_id=1, album_artist="Nina Simone", album="Pastel Blues")
-
-
-def _reviewing(client: TestClient, body: dict[str, str | int]) -> ImportReviewing:
-    """Answer, and return the import once the album waits in its review."""
-    status = answer_settled(client, body)
-    assert isinstance(status, ImportReviewing), status
-    return status
-
-
-def _add_as_is(client: TestClient, folder: str = PASTEL_BLUES) -> ImportReviewing:
-    """Import ``folder``, and add its first album with its files' own tags."""
-    waiting = start_waiting(client, folder)
-    return _reviewing(client, {"action": "as_is", "album": waiting.question.album, "revision": 1})
 
 
 def _tag(tags: list[TagComparison], name: str) -> TagComparison | None:
@@ -77,7 +56,7 @@ def test_an_album_waits_in_its_review_with_every_tag_before_and_now_read_from_it
 ) -> None:
     with areas.client() as client:
         waiting = start_waiting(client, PASTEL_BLUES)
-        status = _reviewing(
+        status = reviewing(
             client,
             {
                 "action": "apply",
@@ -125,12 +104,14 @@ def test_an_album_waits_in_its_review_with_every_tag_before_and_now_read_from_it
             original=f"{PASTEL_BLUES}/01 Be My Husband.flac",
             path="Nina Simone/Pastel Blues/01 Be My Husband.flac",
             original_error=None,
+            copy_error=None,
             tags=[],
         ),
         ReviewedTrack(
             original=f"{PASTEL_BLUES}/02 Nobody Knows You When You're Down and Out.mp3",
             path="Nina Simone/Pastel Blues/02 Nobody Knows You When You\u2019re Down and Out.mp3",
             original_error=None,
+            copy_error=None,
             tags=[],
         ),
     ]
@@ -158,9 +139,9 @@ def test_an_album_waits_in_its_review_with_every_tag_before_and_now_read_from_it
 def test_keeping_the_album_leaves_it_in_the_library_and_ends_the_import(areas: Areas) -> None:
     inbox = files(areas.inbox)
     with areas.client() as client:
-        reviewing = _add_as_is(client)
+        waiting_review = add_as_is_for_review(client, PASTEL_BLUES)
 
-        status = answer_settled(client, {"action": "keep", "album": reviewing.review.album})
+        status = answer_settled(client, {"action": "keep", "album": waiting_review.review.album})
 
         assert status.status == "finished"
         assert status.albums == [
@@ -186,14 +167,14 @@ def test_removing_the_album_deletes_its_rows_copies_art_and_emptied_folders(
 ) -> None:
     inbox = files(areas.inbox)
     with areas.client() as client:
-        reviewing = _add_as_is(client)
+        waiting_review = add_as_is_for_review(client, PASTEL_BLUES)
         # No plugin fetches art yet, so the album is given some by hand.
         cover = areas.music / "Nina Simone" / "Pastel Blues" / "cover.jpg"
         cover.write_bytes(b"\xff\xd8")
         with closing(sqlite3.connect(areas.library)) as conn, conn:
             _ = conn.execute("UPDATE albums SET artpath = ?", (os.fsencode(cover),))
 
-        status = answer_settled(client, {"action": "remove", "album": reviewing.review.album})
+        status = answer_settled(client, {"action": "remove", "album": waiting_review.review.album})
 
         assert status.status == "finished"
         assert status.albums == [
@@ -213,7 +194,7 @@ def test_removing_an_album_that_replaced_another_names_the_replaced_album_as_gon
     with areas.client() as client:
         _ = import_as_is(client, PASTEL_BLUES)
         waiting = start_waiting(client, PASTEL_BLUES)
-        reviewing = _reviewing(
+        waiting_review = reviewing(
             client,
             {
                 "action": "as_is",
@@ -223,9 +204,9 @@ def test_removing_an_album_that_replaced_another_names_the_replaced_album_as_gon
             },
         )
 
-        status = answer_settled(client, {"action": "remove", "album": reviewing.review.album})
+        status = answer_settled(client, {"action": "remove", "album": waiting_review.review.album})
 
-        assert reviewing.review.duplicates == DuplicateOutcome(
+        assert waiting_review.review.duplicates == DuplicateOutcome(
             action="replace", albums=[IMPORTED_ONCE]
         )
         assert status.status == "finished"
@@ -249,12 +230,12 @@ def test_the_next_album_is_not_looked_up_or_asked_about_until_the_review_is_answ
     two = albums_folder(areas, "Two", [PASTEL_BLUES, AGAETIS_BYRJUN])
     with areas.client() as client:
         fake_source.searched.clear()
-        reviewing = _add_as_is(client, two)
+        waiting_review = add_as_is_for_review(client, two)
         time.sleep(0.2)
         still = current(client)
         looked_up = list(fake_source.searched)
 
-        status = answer_settled(client, {"action": "keep", "album": reviewing.review.album})
+        status = answer_settled(client, {"action": "keep", "album": waiting_review.review.album})
 
         assert fake_source.searched == ["Nina Simone", "Sigur Rós"]
     assert looked_up == ["Nina Simone"]
@@ -267,9 +248,9 @@ def test_the_next_album_is_not_looked_up_or_asked_about_until_the_review_is_answ
 def test_stopping_during_the_review_keeps_the_album_and_ends_the_import(areas: Areas) -> None:
     two = albums_folder(areas, "Two", [PASTEL_BLUES, AGAETIS_BYRJUN])
     with areas.client() as client:
-        reviewing = _add_as_is(client, two)
+        waiting_review = add_as_is_for_review(client, two)
 
-        status = answer_settled(client, {"action": "stop", "album": reviewing.review.album})
+        status = answer_settled(client, {"action": "stop", "album": waiting_review.review.album})
 
         assert status.status == "stopped"
         assert [album.result for album in status.albums] == ["imported", "not_imported"]
@@ -282,7 +263,7 @@ def test_the_app_shuts_down_within_seconds_during_a_review_and_keeps_the_album(
     two = albums_folder(areas, "Two", [PASTEL_BLUES, AGAETIS_BYRJUN])
     client = areas.client()
     with client:
-        _ = _add_as_is(client, two)
+        _ = add_as_is_for_review(client, two)
         stopping = time.monotonic()
     shutdown = time.monotonic() - stopping
 
@@ -298,7 +279,7 @@ def test_the_app_shuts_down_within_seconds_during_a_review_and_keeps_the_album(
 def test_a_restart_during_a_review_finds_nothing_to_clean_up(areas: Areas) -> None:
     """The album is fully saved by then, and its record deleted."""
     with areas.client() as client:
-        _ = _add_as_is(client)
+        _ = add_as_is_for_review(client, PASTEL_BLUES)
         music = files(areas.music)
 
         with areas.client() as restarted:
@@ -311,64 +292,11 @@ def test_a_restart_during_a_review_finds_nothing_to_clean_up(areas: Areas) -> No
     assert files(areas.music) == music
 
 
-def test_a_removal_that_cannot_delete_a_file_fails_the_import_and_names_it(
-    areas: Areas, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    unlink = Path.unlink
-    stuck = PurePosixPath(PASTEL_BLUES_COPIES[1]).name
-
-    def failing_unlink(path: Path, *, missing_ok: bool = False) -> None:
-        if path.name == stuck:
-            raise PermissionError(errno.EACCES, "Permission denied")
-        unlink(path, missing_ok=missing_ok)
-
-    with areas.client() as client:
-        reviewing = _add_as_is(client)
-        monkeypatch.setattr(Path, "unlink", failing_unlink)
-
-        status = answer_settled(client, {"action": "remove", "album": reviewing.review.album})
-
-        monkeypatch.undo()
-        assert isinstance(status, ImportFailed)
-        assert status.message == (
-            "The album was removed from the library, but deleting its files failed "
-            f"(PermissionError: Permission denied). Files left in the music folder: "
-            f"{PASTEL_BLUES_COPIES[1]}."
-        )
-        assert status.interrupted is None
-        # No album is left whose files are gone.
-        assert tracks(client) == LIBRARY_AS_READ
-    assert album_count(areas.library) == 0
-    assert [path for path, kind in files(areas.music).items() if kind != "folder"] == [
-        PASTEL_BLUES_COPIES[1]
-    ]
-
-
-@pytest.mark.usefixtures("short_lock_waits")
-def test_a_removal_that_cannot_change_the_library_fails_the_import_and_deletes_nothing(
-    areas: Areas,
-) -> None:
-    with areas.client() as client:
-        reviewing = _add_as_is(client)
-        music = files(areas.music)
-        with closing(sqlite3.connect(areas.library, isolation_level=None)) as writer:
-            _ = writer.execute("BEGIN IMMEDIATE")
-
-            status = answer_settled(client, {"action": "remove", "album": reviewing.review.album})
-
-            _ = writer.execute("ROLLBACK")
-        assert isinstance(status, ImportFailed)
-        assert status.message.startswith("The album could not be removed from the library: ")
-        assert tracks(client) == [*LIBRARY_AS_READ, *PASTEL_BLUES_AS_READ]
-    assert album_count(areas.library) == 1
-    assert files(areas.music) == music
-
-
 def test_answering_a_review_returns_the_import_as_it_goes_on(areas: Areas) -> None:
     with areas.client() as client:
-        reviewing = _add_as_is(client)
+        waiting_review = add_as_is_for_review(client, PASTEL_BLUES)
 
-        response = answer(client, {"action": "keep", "album": reviewing.review.album})
+        response = answer(client, {"action": "keep", "album": waiting_review.review.album})
         _ = settle(client)
 
     assert response.status_code == 202

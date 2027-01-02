@@ -74,20 +74,28 @@ def _agreed(tags: Sequence[_Tags], tag: str) -> bool:
 
 
 class _TrackTags:
-    """A track's tags before and now, and why its original could not be read."""
+    """A track's tags before and now, and why either file could not be read."""
 
     def __init__(self, original: bytes, copy: bytes, tags: list[str]) -> None:
         self.original: bytes = original
         self.copy: bytes = copy
-        self.error: str | None = None
-        self.before: _Tags = {}
-        try:
-            self.before = _read(original, tags)
-        except ReadError as error:
-            # The inbox may have changed since the album was read.
-            logger.exception("The original %s could not be read for the review", original)
-            self.error = exception_reason(error)
-        self.now: _Tags = _read(copy, tags)
+        # The inbox may have changed since the album was read, and the copy
+        # since it was written.
+        before, error = _read_or_error(original, tags)
+        now, copy_error = _read_or_error(copy, tags)
+        self.before: _Tags = before
+        self.error: str | None = error
+        self.now: _Tags = now
+        self.copy_error: str | None = copy_error
+
+
+def _read_or_error(path: bytes, tags: list[str]) -> tuple[_Tags, str | None]:
+    """The tags of the file at ``path``, or none and why it could not be read."""
+    try:
+        return _read(path, tags), None
+    except ReadError as error:
+        logger.exception("%s could not be read for the review", path)
+        return {}, exception_reason(error)
 
 
 @dataclass(frozen=True)
@@ -101,6 +109,8 @@ class SavedAlbum:
     """Each inbox original, with the track in the library copied from it."""
     folders: list[str]
     duplicates: DuplicateOutcome | None
+    applied: bool
+    """Whether it was added with a release's tags, not its files' own."""
 
 
 def album_review(
@@ -130,7 +140,10 @@ def album_review(
         album_id=names.id,
         album_artist=names.albumartist,
         album_title=names.album,
-        release_id=None if first is None else _text(first.now.get("mb_albumid")),
+        # Files' own tags may carry an ID too, such as Picard writes.
+        release_id=(
+            _text(first.now.get("mb_albumid")) if saved.applied and first is not None else None
+        ),
         track_count=len(tracks),
         folders=saved.folders,
         path=_folder([track.copy for track in tracks], music_dir),
@@ -141,6 +154,7 @@ def album_review(
                 original=relative(track.original),
                 path=relative_report(track.copy, music_dir),
                 original_error=track.error,
+                copy_error=track.copy_error,
                 tags=_comparisons([tag for tag in tags if tag not in album_tags], track),
             )
             for track in tracks

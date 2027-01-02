@@ -18,7 +18,7 @@ from beets_ui.app import create_app
 from beets_ui.library import saving
 from beets_ui.library.sqlite import read_only_connection
 from beets_ui.locations import Locations
-from beets_ui.models.imports import ImportStatus, ImportWaiting
+from beets_ui.models.imports import ImportReviewing, ImportStatus, ImportWaiting
 from beets_ui.models.interrupted import ImportInterrupted, InterruptedAlbum
 from tests.inbox_builder import build_inbox
 from tests.library_builder import TrackSpec, build_library
@@ -152,6 +152,13 @@ def link_dir(link: Path, target: Path) -> None:
         _winapi.CreateJunction(str(target), str(link))
     else:
         link.symlink_to(target, target_is_directory=True)
+
+
+PASTEL_BLUES_AS_READ = [
+    ("Be My Husband", "Nina Simone", "Pastel Blues"),
+    ("Nobody Knows You When You're Down and Out", "Nina Simone", "Pastel Blues"),
+]
+"""Pastel Blues' tracks with its files' own tags, as ``tracks`` reads them."""
 
 
 PASTEL_BLUES_COPIES = [
@@ -297,3 +304,16 @@ def offered(question: AlbumQuestion) -> list[Offered]:
         Offered(c.artist, c.album, c.year, c.track_count, c.match, c.data_source, c.label)
         for c in question.candidates
     ]
+
+
+def reviewing(client: TestClient, body: dict[str, str | int]) -> ImportReviewing:
+    """Answer, and return the import once the album waits in its review."""
+    status = answer_settled(client, body)
+    assert isinstance(status, ImportReviewing), status
+    return status
+
+
+def add_as_is_for_review(client: TestClient, folder: str) -> ImportReviewing:
+    """Import ``folder``, and add its first album with its files' own tags."""
+    waiting = start_waiting(client, folder)
+    return reviewing(client, {"action": "as_is", "album": waiting.question.album, "revision": 1})

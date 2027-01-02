@@ -33,10 +33,10 @@ def referenced_files(lib: Library, album_id: int | None) -> set[Path]:
     return referenced
 
 
-def may_delete(path: Path, *, music: Path, inbox: Path | None, referenced: set[Path]) -> bool:
-    """Whether ``path``, resolved, is a file that is safe to delete: inside the
-    music area ``music`` (resolved), outside the inbox, and not one another
-    album points at. Logs why one is not.
+def safe_to_delete(path: Path, *, music: Path, inbox: Path | None, referenced: set[Path]) -> bool:
+    """Whether ``path``, resolved, may be deleted: inside the music area
+    ``music`` (resolved), outside the inbox, and not a file another album
+    points at. Logs why not. Whether it exists is not checked.
     """
     inbox_root = None if inbox is None else inbox.resolve()
     if not path.is_relative_to(music) or path == music:
@@ -46,8 +46,13 @@ def may_delete(path: Path, *, music: Path, inbox: Path | None, referenced: set[P
     elif path in referenced:
         logger.warning("Not deleting %s, which another album points at", path)
     else:
-        return path.is_file()
+        return True
     return False
+
+
+def may_delete(path: Path, *, music: Path, inbox: Path | None, referenced: set[Path]) -> bool:
+    """Whether ``path`` is safe to delete (:func:`safe_to_delete`), and a file."""
+    return safe_to_delete(path, music=music, inbox=inbox, referenced=referenced) and path.is_file()
 
 
 def prune(folders: list[Path], music: Path) -> None:

@@ -59,6 +59,12 @@ class ReviewedTrack(StrictModel):
             "then null. Null when it was read."
         )
     )
+    copy_error: str | None = Field(
+        description=(
+            "Why the copy could not be read, such as ReadError: its now values are then "
+            "null. Null when it was read."
+        )
+    )
     tags: list[TagComparison] = Field(description="By tag name.")
 
 

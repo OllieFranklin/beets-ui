@@ -2194,6 +2194,18 @@
         "additionalProperties": false,
         "description": "A track of the album under review, and its tags that are not the\nalbum's (``AlbumReview.tags``).",
         "properties": {
+          "copy_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the copy could not be read, such as ReadError: its now values are then null. Null when it was read.",
+            "title": "Copy Error"
+          },
           "original": {
             "description": "Its original in the inbox, relative to it, with forward slashes, as a LeftOutFile's path.",
             "title": "Original",
@@ -2229,6 +2241,7 @@
           "original",
           "path",
           "original_error",
+          "copy_error",
           "tags"
         ],
         "title": "ReviewedTrack",

@@ -82,6 +82,9 @@ const going = computed((): string | null => {
   if (data?.status === "waiting") {
     return `The import of ${data.folder} is waiting for an answer about an album.`;
   }
+  if (data?.status === "reviewing") {
+    return `The import of ${data.folder} is waiting for the review of an album it added.`;
+  }
   return null;
 });
 

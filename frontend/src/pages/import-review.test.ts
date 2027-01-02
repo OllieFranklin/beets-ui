@@ -37,12 +37,14 @@ const REVIEW: AlbumReview = {
       original: `${PASTEL}/01 Be My Husband.flac`,
       path: COPY_1,
       original_error: null,
+      copy_error: "ReadError",
       tags: [{ tag: "title", before: "Be My Husband", now: "Be My Husband", change: "unchanged" }],
     },
     {
       original: `${PASTEL}/02 Nobody Knows You.mp3`,
       path: COPY_2,
       original_error: "ReadError",
+      copy_error: null,
       tags: [{ tag: "title", before: null, now: "Nobody Knows You", change: "added" }],
     },
   ],
@@ -155,6 +157,9 @@ describe("an album in its review", () => {
     expect(wrapper.text()).toContain(`From ${PASTEL}/01 Be My Husband.flac in the inbox`);
     expect(wrapper.text()).toContain(
       "Its original in the inbox couldn't be read (ReadError), so its tags before aren't shown.",
+    );
+    expect(wrapper.text()).toContain(
+      "Its copy in the music folder couldn't be read (ReadError), so its tags now aren't shown.",
     );
   });
 

@@ -28,12 +28,19 @@ Once an album is saved, the import waits in its review before it goes on:
   (an empty text, 0, false or no values) counts as no value. A tag of the
   album (`Album.item_keys`) that every track agrees on, both before and now,
   is listed once for the album; any other tag, on each track. An original
-  that can no longer be read is reported on its track, with no values
-  before. The page hides unchanged tags until asked.
+  or a copy that can no longer be read is reported on its track
+  (`original_error`, `copy_error`), with no values before or now. The
+  release is named only when the album was added with a release's tags:
+  added with its files' own, it has none, whatever `mb_albumid` its files
+  carry. If the review cannot be built at all, the import fails, saying the
+  album is in the library and stays there. The page hides unchanged tags
+  until asked.
 - **Keep** reports the album as `imported`, and Beets' `finalize` runs as
   usual.
-- **Remove** works like `beet remove -d` for the album (`removal.py`): its
-  rows and its tracks' rows go first, in one transaction, rolled back if it
+- **Remove** works like `beet remove -d` for the album (`removal.py`). It
+  first reads everything it needs: the album as stored now, its files and
+  art, and the files every other album points at. Then its rows and its
+  tracks' rows go, in one transaction, rolled back if it
   fails, since Beets commits even then. Then its tracks' files and its art
   are deleted, and the folders left empty in the music area pruned. A file
   outside the music area, in the inbox, or that another album points at is
@@ -42,10 +49,18 @@ Once an album is saved, the import waits in its review before it goes on:
   ([import-duplicates.md](import-duplicates.md)), and is not brought back.
   Beets' `finalize` is not run for it: with resuming and incremental imports
   forced off, it would only tell plugins that the album was imported.
-- **A removal that fails** fails the import. If the rows cannot be removed,
-  nothing is deleted. If a file cannot be deleted, the rest still are, and
-  the failure names each file left in the music area. Either way the
-  library never keeps an album whose files have been deleted.
+- **A removal that fails** fails the import. If what it reads first cannot
+  be read, or the rows cannot be removed, nothing is changed or deleted. A
+  file already missing is skipped; a file that cannot be deleted, for any
+  other reason, is named as left in the music area, and the rest are still
+  deleted. Either way the library never keeps an album whose files have
+  been deleted.
+- **Known limitation: killed during a removal.** If the process is killed
+  after the rows are removed and before every file is deleted, the files
+  not yet deleted stay in the music area, and nothing reports them: the
+  album's record is gone by then, so a restart has nothing to clean up.
+  Keeping a record of a removal for the cleanup to finish would fix this,
+  if it proves worth it.
 - **Stop and restarts.** Stop keeps the album and ends the import, and so
   does shutting down. A restart during the review needs nothing: there is no
   record. This matches what killing `beet import` would leave.

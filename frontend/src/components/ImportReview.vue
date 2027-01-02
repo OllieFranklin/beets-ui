@@ -120,6 +120,10 @@ function remove(): void {
         Its original in the inbox couldn't be read ({{ track.original_error }}), so its tags before
         aren't shown.
       </Alert>
+      <Alert v-if="track.copy_error !== null" tone="warning">
+        Its copy in the music folder couldn't be read ({{ track.copy_error }}), so its tags now
+        aren't shown.
+      </Alert>
       <Text v-if="shown(track.tags).length === 0" tone="muted">No tag changed.</Text>
       <Table
         v-else

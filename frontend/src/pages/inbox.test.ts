@@ -430,6 +430,29 @@ describe("the inbox page", () => {
       },
       `The import of ${WHITE} is waiting for an answer about an album.`,
     ],
+    [
+      "reviewing",
+      {
+        status: "reviewing",
+        folder: WHITE,
+        albums: [],
+        left_out: [],
+        review: {
+          album: 1,
+          album_id: 1,
+          album_artist: "The Beatles",
+          album_title: "The Beatles",
+          release_id: null,
+          track_count: 0,
+          folders: [WHITE],
+          path: "The Beatles/The Beatles",
+          duplicates: null,
+          tags: [],
+          tracks: [],
+        },
+      },
+      `The import of ${WHITE} is waiting for the review of an album it added.`,
+    ],
   ] satisfies [string, ImportStatus, string][])(
     "says when an import is %s, with a link to it",
     async (_, current, message) => {

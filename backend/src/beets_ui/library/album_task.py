@@ -21,7 +21,7 @@ lazy from beets.util import MoveOperation
 
 from beets_ui.library.duplicates import album_name
 from beets_ui.library.fields import AlbumId, AlbumNames, ItemPath
-from beets_ui.library.reasons import exception_reason
+from beets_ui.library.reasons import ExplainedError, exception_reason
 from beets_ui.library.removal import remove_album
 from beets_ui.library.review import SavedAlbum, album_review
 from beets_ui.library.saving import SavingRecorder
@@ -296,6 +296,16 @@ class AlbumTask(ImportTask):
             copies=list(zip(self._originals, self.imported_items(), strict=True)),
             folders=self.folders(),
             duplicates=self._duplicates,
+            applied=self.apply,
         )
-        review = album_review(saved, self._import_run.relative, session.lib.directory)
+        try:
+            review = album_review(saved, self._import_run.relative, session.lib.directory)
+        except Exception as error:
+            # The album is saved, and its record deleted: nothing will clean it up.
+            names = AlbumNames.model_validate(album)
+            msg = (
+                f"{names.albumartist} - {names.album} was added to the library, and stays "
+                f"there, but its review could not be shown: {exception_reason(error)}"
+            )
+            raise ExplainedError(msg) from error
         return self._import_run.review(review)

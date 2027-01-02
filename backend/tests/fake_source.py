@@ -22,6 +22,12 @@ searched: list[str] = []
 test clears it to see which albums are looked up from then on.
 """
 
+spoiled_copies: set[str] = set()
+"""File names: once Beets has written its tags into a file of one of these
+names, the file is spoiled, so it can no longer be read as audio. A test adds
+to it to make a library copy unreadable, and clears it after.
+"""
+
 
 def use_fake_source() -> None:
     """Name the fake source in place of ``musicbrainz``, after beets-ui has
