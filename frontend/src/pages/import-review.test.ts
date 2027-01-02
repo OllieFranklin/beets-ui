@@ -266,7 +266,7 @@ describe("an album in its review", () => {
     expect(sent).toEqual([{ action: "remove", album: 4 }]);
   });
 
-  it("says a Remove refused once beets-ui has restarted didn't remove the album", async () => {
+  it("says a Remove refused once beets-ui has restarted changed nothing", async () => {
     // beets-ui restarted during the review, which kept the album: no import
     // has run since, and nothing waits for the answer.
     let restarted = false;
@@ -285,7 +285,7 @@ describe("an album in its review", () => {
     await flushPromises();
 
     expect(wrapper.get("[role=alert]").text()).toBe(
-      "Nothing waits for an answer any more: it may have been answered in another tab. The import is shown as it is now. The album wasn't removed.",
+      "Nothing waits for an answer any more: it may have been answered in another tab. The import is shown as it is now. This request changed nothing. Check the library to see whether the album is still there.",
     );
     expect(wrapper.text()).toContain("No import has run since beets-ui started.");
   });

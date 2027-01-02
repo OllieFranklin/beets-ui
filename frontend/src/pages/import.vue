@@ -80,12 +80,12 @@ const refusal = computed((): string | null => {
     return null;
   }
   const message = errorMessage(error);
-  // The API refuses an answer before changing anything, so a refused Remove
-  // left the album as it was. Said outright: the page may show no import at
-  // all, once beets-ui has restarted and kept the album.
+  // The API refuses an answer before changing anything, but that says only
+  // that this Remove changed nothing: the album may have been removed in
+  // another tab, or kept by a restart, after which the page shows no import.
   const refused = error instanceof ApiError && error.failure.kind === "api";
   return refused && answer.variables.value?.action === "remove"
-    ? `${message} The album wasn't removed.`
+    ? `${message} This request changed nothing. Check the library to see whether the album is still there.`
     : message;
 });
 
