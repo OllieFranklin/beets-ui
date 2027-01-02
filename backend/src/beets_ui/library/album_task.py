@@ -217,6 +217,15 @@ class AlbumTask(ImportTask):
                 else SkippedByAnswer(result="skipped", folders=folders, left_out=left_out)
             )
             return
+        if isinstance(self.match, AlbumMatch):
+            # Beets imports only the files the release has a track for.
+            left_out.extend(
+                LeftOutFile(
+                    path=self._import_run.relative(ItemPath.model_validate(item).path),
+                    reason="no_track_in_release",
+                )
+                for item in self.match.extra_items
+            )
         album: Album = self.album
         # Saved, and its record deleted: whatever happens, a result says what became of it.
         replaced = replaced_albums(self._duplicates)
@@ -247,15 +256,6 @@ class AlbumTask(ImportTask):
             )
             # Not finalized: Beets would report it to plugins as imported.
             return
-        if isinstance(self.match, AlbumMatch):
-            # Beets imports only the files the release has a track for.
-            left_out.extend(
-                LeftOutFile(
-                    path=self._import_run.relative(ItemPath.model_validate(item).path),
-                    reason="no_track_in_release",
-                )
-                for item in self.match.extra_items
-            )
         self._import_run.add_album(
             ImportedAlbum(
                 result="imported",

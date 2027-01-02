@@ -16,6 +16,8 @@ from beets_ui.models.imports import ImportFailed, ImportStatus, ImportWaiting
 from beets_ui.models.left_out import LeftOutFile
 from tests.importing import (
     LIBRARY_AS_READ,
+    TRIO,
+    TRIO_THIRD,
     Areas,
     Asked,
     Offered,
@@ -23,6 +25,7 @@ from tests.importing import (
     answer,
     answer_kept,
     asked,
+    build_trio,
     current,
     files,
     import_as_is,
@@ -37,7 +40,6 @@ from tests.seed import (
     AGAETIS_BYRJUN,
     FULL_DISK_RELEASE,
     PASTEL_BLUES,
-    SHORT_RELEASE,
     UNREACHABLE_ARTIST,
     WHITE_ALBUM,
 )
@@ -296,22 +298,9 @@ def test_stopping_keeps_albums_already_imported_and_imports_no_more(areas: Areas
 
 
 def test_files_a_release_has_no_track_for_are_reported_as_left_out(areas: Areas) -> None:
-    build_inbox(
-        areas.inbox / "Trio",
-        [
-            InboxFile(
-                f"0{number} {title}.mp3",
-                "mp3",
-                title=title,
-                artist=SHORT_RELEASE.artist,
-                album=SHORT_RELEASE.album,
-                track=number,
-            )
-            for number, title in enumerate(("One", "Two", "Three"), start=1)
-        ],
-    )
+    build_trio(areas.inbox)
     with areas.client() as client:
-        waiting = start_waiting(client, "Trio")
+        waiting = start_waiting(client, TRIO)
 
         status = answer_kept(
             client,
@@ -323,12 +312,12 @@ def test_files_a_release_has_no_track_for_are_reported_as_left_out(areas: Areas)
         assert status.albums == [
             ImportedAlbum(
                 result="imported",
-                folders=["Trio"],
+                folders=[TRIO],
                 tags="candidate",
                 album_id=1,
                 track_count=2,
                 duplicates=None,
-                left_out=[LeftOutFile(path="Trio/03 Three.mp3", reason="no_track_in_release")],
+                left_out=[TRIO_THIRD],
             )
         ]
         assert [title for title, _, _ in tracks(client)] == ["Hey Jude", "One", "Two"]

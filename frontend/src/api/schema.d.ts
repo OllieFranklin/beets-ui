@@ -515,12 +515,13 @@ export interface components {
             album_id: number | null;
             /**
              * Failure
+             * @description Why: its review could not be shown; removing it failed; or it had already left the library when its review answered remove, so none of its files were deleted, and they may still be in the music folder.
              * @enum {string}
              */
-            failure: "review_unavailable" | "removal_failed";
+            failure: "review_unavailable" | "removal_failed" | "album_gone";
             /**
              * Files Left
-             * @description Its files left in the music folder after it was removed from the library. Empty if it is still in the library.
+             * @description Its files left in the music folder after it was removed from the library. Empty if it is still in the library, or if it was album_gone.
              */
             files_left: components["schemas"]["LeftFile"][];
             /**

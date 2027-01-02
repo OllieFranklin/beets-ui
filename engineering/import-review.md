@@ -44,7 +44,8 @@ Once an album is saved, the import waits in its review before it goes on:
 - **Every album saved ends with a result.** From the moment it is saved,
   `AlbumTask.finalize` records what became of it: `imported` (kept),
   `removed`, or `failed`, whichever way it goes. `failed` is for a review
-  that could not be built and a removal that failed. It says whether the
+  that could not be built and a removal that failed, and `failure` says
+  which. It says whether the
   album is still in the library (then nothing was deleted), which of its
   files were left in the music folder and why, and which albums it
   replaced, which are gone either way. The import then fails too, with a
@@ -78,7 +79,10 @@ Once an album is saved, the import waits in its review before it goes on:
   what it reads first cannot be read, or the rows cannot be removed, the
   album is still in the library and nothing is deleted. If a file is left
   behind, the rest are still deleted. Either way the library never keeps an
-  album whose files have been deleted.
+  album whose files have been deleted. An album whose rows have already
+  gone (something else removed it during the review) fails as
+  `album_gone`: not in the library, with none of its files deleted, since
+  nothing says which files were its own any more.
 - **Known limitation: killed during a removal.** If the process is killed
   after the rows are removed and before every file is deleted, the files
   not yet deleted stay in the music area, and nothing reports them: the

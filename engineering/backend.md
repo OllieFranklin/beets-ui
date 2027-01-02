@@ -43,7 +43,7 @@ Paths are relative to `backend/src/beets_ui/`.
 | Starting an import, one at a time                                                     | `library/importer.py`                                                   |
 | One import's progress and question: the state machine, with no Beets                  | `library/import_run.py`                                                 |
 | The checks that refuse an answer's contents before anything changes                   | `library/answer_checks.py`                                              |
-| The Beets import session; the album task, its copy listener and its review            | `library/session.py`, `album_task.py`                                   |
+| The Beets import session; the album task and its review                               | `library/session.py`, `album_task.py`                                   |
 | The areas an import uses, and the library it writes to                                | `library/import_target.py`                                              |
 | An album's review: its tags read from both files, and removing it                     | `library/review.py`, `removal.py`                                       |
 | Asking about one album until it is answered, looking it up again in between           | `library/relookup.py`                                                   |
@@ -52,7 +52,7 @@ Paths are relative to `backend/src/beets_ui/`.
 | Each option's duplicates, found without writing, and the answer's decision about them | `library/duplicates.py`                                                 |
 | Reading a folder of the inbox as Beets would: one reader for both uses                | `library/inbox.py`                                                      |
 | Listing the inbox as albums, and which folders can be imported                        | `library/inbox_listing.py`                                              |
-| The saving record, and cleaning up after an interrupted import                        | `library/saving.py`, `recovery.py`                                      |
+| The saving record and its copy listener, and cleaning up after an interrupted import  | `library/saving.py`, `recovery.py`                                      |
 | Deleting an album's files from the music area safely, for cleanup and removal         | `library/music_files.py`                                                |
 | Strict models of the attributes read from Beets' objects                              | `library/fields.py`                                                     |
 | Opening a Beets library, scoped to beets-ui, and the pinned Beets version             | `library/beets_db.py`                                                   |

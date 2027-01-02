@@ -13,9 +13,11 @@ import sqlite3
 import time
 from contextlib import closing
 
+lazy import pytest
+
 from beets_ui.models.duplicates import AlbumName, DuplicateOutcome
-from beets_ui.models.import_results import ImportedAlbum, RemovedAlbum
-from beets_ui.models.imports import ImportReviewing
+from beets_ui.models.import_results import FailedAlbum, ImportedAlbum, RemovedAlbum
+from beets_ui.models.imports import ImportFailed, ImportReviewing
 from beets_ui.models.left_out import LeftOutFile
 from beets_ui.models.review import AlbumReview, ReviewedTrack, TagComparison
 from tests import fake_source
@@ -23,12 +25,15 @@ from tests.importing import (
     LIBRARY_AS_READ,
     PASTEL_BLUES_AS_READ,
     PASTEL_BLUES_COPIES,
+    TRIO,
+    TRIO_THIRD,
     Areas,
     add_as_is_for_review,
     album_count,
     albums_folder,
     answer,
     answer_settled,
+    build_trio,
     cleanup_backups,
     current,
     files,
@@ -335,3 +340,31 @@ def test_answering_a_review_returns_the_import_as_it_goes_on(areas: Areas) -> No
 
     assert response.status_code == 202
     assert response.json()["status"] == "running"
+
+
+def test_removed_and_failed_albums_list_the_files_their_release_had_no_track_for(
+    areas: Areas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    build_trio(areas.inbox)
+    apply = {"action": "apply", "revision": 1, "candidate": 0}
+    with areas.client() as client:
+        first = reviewing(client, {**apply, "album": start_waiting(client, TRIO).question.album})
+
+        removed = answer_settled(client, {"action": "remove", "album": first.review.album})
+
+        assert removed.status == "finished"
+        assert removed.albums == [
+            RemovedAlbum(result="removed", folders=[TRIO], left_out=[TRIO_THIRD], replaced=[])
+        ]
+
+        def failing_review(*_args: object) -> None:
+            raise RuntimeError
+
+        monkeypatch.setattr("beets_ui.library.album_task.album_review", failing_review)
+        again = start_waiting(client, TRIO)
+
+        failed = answer_settled(client, {**apply, "album": again.question.album})
+
+        assert isinstance(failed, ImportFailed)
+        assert [album.left_out for album in failed.albums] == [[TRIO_THIRD]]
+        assert isinstance(failed.albums[0], FailedAlbum)

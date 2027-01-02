@@ -266,6 +266,30 @@ describe("an album in its review", () => {
     expect(sent).toEqual([{ action: "remove", album: 4 }]);
   });
 
+  it("says a Remove refused once beets-ui has restarted didn't remove the album", async () => {
+    // beets-ui restarted during the review, which kept the album: no import
+    // has run since, and nothing waits for the answer.
+    let restarted = false;
+    respondTo((request) => {
+      if (request.method === "GET") {
+        return Promise.resolve(json(restarted ? null : reviewing())());
+      }
+      restarted = true;
+      return Promise.resolve(json({ error: "not_waiting", message: "Refused." }, 409)());
+    });
+    const wrapper = await mountPage();
+
+    await button(wrapper, "Remove from library").trigger("click");
+    await flushPromises();
+    await pressInDialog("Remove from library");
+    await flushPromises();
+
+    expect(wrapper.get("[role=alert]").text()).toBe(
+      "Nothing waits for an answer any more: it may have been answered in another tab. The import is shown as it is now. The album wasn't removed.",
+    );
+    expect(wrapper.text()).toContain("No import has run since beets-ui started.");
+  });
+
   it("warns that an album it replaced is gone, and won't come back if it is removed", async () => {
     serve(
       reviewing({

@@ -35,13 +35,16 @@ const replacedGone = (albums: AlbumName[]): string[] =>
   albums.length === 0 ? [] : [`${named(albums)}, which it replaced, is gone`];
 
 function failedDetail(album: Extract<AlbumResult, { result: "failed" }>): string {
-  if (album.failure === "review_unavailable") {
-    return "Added to the library, but its review couldn't be shown. It is still in the library";
+  switch (album.failure) {
+    case "review_unavailable":
+      return "Added to the library, but its review couldn't be shown. It is still in the library";
+    case "album_gone":
+      return "It had already left the library when you removed it, so none of its files were deleted. They may still be in the music folder";
+    case "removal_failed":
+      return album.in_library
+        ? "Removing it failed. It is still in the library, and none of its files were deleted"
+        : `Removed from the library, but not all its files were deleted. Left in the music folder: ${album.files_left.map(leftFile).join(", ")}`;
   }
-  if (album.in_library) {
-    return "Removing it failed. It is still in the library, and none of its files were deleted";
-  }
-  return `Removed from the library, but not all its files were deleted. Left in the music folder: ${album.files_left.map(leftFile).join(", ")}`;
 }
 
 function outcome(album: AlbumResult): Outcome {

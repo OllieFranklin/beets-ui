@@ -43,7 +43,7 @@ PASTEL_BLUES_COVER = [LeftOutFile(path=f"{PASTEL_BLUES}/cover.jpg", reason="not_
 
 
 def _failed(
-    failure: Literal["review_unavailable", "removal_failed"],
+    failure: Literal["review_unavailable", "removal_failed", "album_gone"],
     *,
     in_library: bool,
     files_left: list[LeftFile] | None = None,
@@ -210,6 +210,26 @@ def test_a_removal_that_cannot_read_the_library_changes_nothing(areas: Areas) ->
         assert status.albums == [_failed("removal_failed", in_library=True)]
     assert album_count(areas.library) == 1
     assert files(areas.music) == music
+
+
+def test_removing_an_album_that_already_left_the_library_says_so_and_deletes_nothing(
+    areas: Areas,
+) -> None:
+    with areas.client() as client:
+        reviewing_now = add_as_is_for_review(client, PASTEL_BLUES)
+        with closing(sqlite3.connect(areas.library)) as conn, conn:
+            _ = conn.execute("DELETE FROM items WHERE album = 'Pastel Blues'")
+            _ = conn.execute("DELETE FROM albums WHERE album = 'Pastel Blues'")
+
+        status = answer_settled(client, {"action": "remove", "album": reviewing_now.review.album})
+
+        assert isinstance(status, ImportFailed)
+        assert status.message == (
+            "The album had already left the library, so none of its files were deleted. "
+            "They may still be in the music folder."
+        )
+        assert status.albums == [_failed("album_gone", in_library=False)]
+    assert _music_files(areas) == sorted(PASTEL_BLUES_COPIES)
 
 
 def test_a_removal_skips_a_copy_already_gone_and_deletes_the_rest(areas: Areas) -> None:

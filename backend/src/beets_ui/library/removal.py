@@ -30,6 +30,8 @@ class Removal:
 
     failure: str | None
     """Why the removal failed, for the import to report; None if it did not."""
+    gone: bool
+    """Whether the album had already left the library, so nothing was deleted."""
     in_library: bool
     """Whether the album is still in the library: then nothing was deleted."""
     files_left: list[LeftFile]
@@ -41,7 +43,7 @@ class Removal:
         """
         return saved.model_copy(
             update={
-                "failure": "removal_failed",
+                "failure": "album_gone" if self.gone else "removal_failed",
                 "in_library": self.in_library,
                 "album_id": saved.album_id if self.in_library else None,
                 "files_left": self.files_left,
@@ -68,7 +70,15 @@ def remove_album(album: Album, lib: ScopedBeetsLibrary, areas: ImportAreas) -> R
         # As stored now: its art may have been set since the import loaded it.
         stored = lib.get_album(album_id)
         if stored is None:
-            return _kept("The album is no longer in the library, so there was nothing to remove")
+            return Removal(
+                failure=(
+                    "The album had already left the library, so none of its files were "
+                    "deleted. They may still be in the music folder."
+                ),
+                in_library=False,
+                gone=True,
+                files_left=[],
+            )
         # As Beets stores them, which is how a file left behind is named.
         files = [ItemPath.model_validate(item).path for item in stored.items()]
         artpath = AlbumArt.model_validate(stored).artpath
@@ -98,19 +108,21 @@ def remove_album(album: Album, lib: ScopedBeetsLibrary, areas: ImportAreas) -> R
     left = _delete(files, areas=areas, referenced=referenced)
     logger.info("Removed album %s from the library", album_id)
     if not left:
-        return Removal(failure=None, in_library=False, files_left=[])
+        return Removal(failure=None, in_library=False, gone=False, files_left=[])
     why = "; ".join(dict.fromkeys(file.error or _LEFT_BECAUSE[file.reason] for file in left))
     named = ", ".join(file.path or "one outside the music folder" for file in left)
     msg = (
         f"The album was removed from the library, but not all its files were deleted "
         f"({why}). Files left in the music folder: {named}."
     )
-    return Removal(failure=msg, in_library=False, files_left=left)
+    return Removal(failure=msg, in_library=False, gone=False, files_left=left)
 
 
 def _kept(failure: str) -> Removal:
     """A removal that changed nothing: the album is still in the library."""
-    return Removal(failure=f"{failure}. Nothing was changed.", in_library=True, files_left=[])
+    return Removal(
+        failure=f"{failure}. Nothing was changed.", in_library=True, gone=False, files_left=[]
+    )
 
 
 _LEFT_BECAUSE: dict[LeftReason, str] = {

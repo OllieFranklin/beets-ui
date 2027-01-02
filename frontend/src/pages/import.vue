@@ -12,7 +12,7 @@ import Link from "../components/ui/Link.vue";
 import Page from "../components/ui/Page.vue";
 import Stack from "../components/ui/Stack.vue";
 import Text from "../components/ui/Text.vue";
-import { errorMessage } from "../queries/errors";
+import { ApiError, errorMessage } from "../queries/errors";
 import {
   type AlbumQuestion,
   type Answer,
@@ -76,7 +76,17 @@ const asked = computed((): { question: AlbumQuestion; busy: Busy | null } | null
 
 const refusal = computed((): string | null => {
   const error = answer.error.value;
-  return error === null ? null : errorMessage(error);
+  if (error === null) {
+    return null;
+  }
+  const message = errorMessage(error);
+  // The API refuses an answer before changing anything, so a refused Remove
+  // left the album as it was. Said outright: the page may show no import at
+  // all, once beets-ui has restarted and kept the album.
+  const refused = error instanceof ApiError && error.failure.kind === "api";
+  return refused && answer.variables.value?.action === "remove"
+    ? `${message} The album wasn't removed.`
+    : message;
 });
 
 // Whether the refused answer was edits to the question still shown, whose
@@ -108,6 +118,7 @@ function send(given: Answer): void {
     <Text v-if="view.kind === 'loading'" status>Loading the import…</Text>
     <Alert v-else-if="view.kind === 'failed'" tone="danger">{{ view.message }}</Alert>
     <template v-else-if="view.kind === 'none'">
+      <Alert v-if="refusal !== null" tone="danger">{{ refusal }}</Alert>
       <Text>No import has run since beets-ui started.</Text>
       <Text>Choose a folder to import in the <Link to="/inbox">inbox</Link>.</Text>
     </template>

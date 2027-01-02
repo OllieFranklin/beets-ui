@@ -111,7 +111,13 @@ class FailedAlbum(StrictModel):
     result: Literal["failed"]
     folders: AlbumFolders
     left_out: AlbumLeftOut
-    failure: Literal["review_unavailable", "removal_failed"]
+    failure: Literal["review_unavailable", "removal_failed", "album_gone"] = Field(
+        description=(
+            "Why: its review could not be shown; removing it failed; or it had already "
+            "left the library when its review answered remove, so none of its files were "
+            "deleted, and they may still be in the music folder."
+        )
+    )
     in_library: bool = Field(
         description=(
             "Whether the album is still in the library. If it is, none of its files were deleted."
@@ -121,7 +127,7 @@ class FailedAlbum(StrictModel):
     files_left: list[LeftFile] = Field(
         description=(
             "Its files left in the music folder after it was removed from the library. "
-            "Empty if it is still in the library."
+            "Empty if it is still in the library, or if it was album_gone."
         )
     )
     replaced: list[AlbumName] = Field(

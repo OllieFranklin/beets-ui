@@ -20,11 +20,11 @@ from beets_ui.library.sqlite import read_only_connection
 from beets_ui.locations import Locations
 from beets_ui.models.imports import ImportReviewing, ImportStatus, ImportWaiting
 from beets_ui.models.interrupted import ImportInterrupted, InterruptedAlbum
-from tests.inbox_builder import build_inbox
+from beets_ui.models.left_out import LeftOutFile
+from tests.inbox_builder import InboxFile, build_inbox
 from tests.library_builder import TrackSpec, build_library
-from tests.seed import INBOX_FILES
+from tests.seed import INBOX_FILES, SHORT_RELEASE
 lazy from beets_ui.models.imports import AlbumQuestion
-lazy from beets_ui.models.left_out import LeftOutFile
 
 type _MaybeStatus = ImportStatus | None
 _Status = TypeAdapter[_MaybeStatus](_MaybeStatus)
@@ -317,3 +317,29 @@ def add_as_is_for_review(client: TestClient, folder: str) -> ImportReviewing:
     """Import ``folder``, and add its first album with its files' own tags."""
     waiting = start_waiting(client, folder)
     return reviewing(client, {"action": "as_is", "album": waiting.question.album, "revision": 1})
+
+
+TRIO = "Trio"
+"""A folder of three tracks, built by :func:`build_trio`."""
+TRIO_THIRD = LeftOutFile(path=f"{TRIO}/03 Three.mp3", reason="no_track_in_release")
+"""Trio's third track, which its release has no track for."""
+
+
+def build_trio(inbox: Path) -> None:
+    """Three tracks in ``inbox``/Trio tagged as the two-track short release,
+    so the third has no track in it.
+    """
+    build_inbox(
+        inbox / TRIO,
+        [
+            InboxFile(
+                f"0{number} {title}.mp3",
+                "mp3",
+                title=title,
+                artist=SHORT_RELEASE.artist,
+                album=SHORT_RELEASE.album,
+                track=number,
+            )
+            for number, title in enumerate(("One", "Two", "Three"), start=1)
+        ],
+    )
