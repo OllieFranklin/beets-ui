@@ -24,9 +24,17 @@ jobs:
         with:
           persist-credentials: false
 
+      # The Dockerfile's mise image is the only pin, so Dependabot updates both.
+      - name: Read the mise version from the Dockerfile
+        id: mise
+        run: |
+          version=$(sed -nE 's/^FROM jdxcode\/mise:([0-9]+\.[0-9]+\.[0-9]+)@sha256:.*/\1/p' Dockerfile)
+          [ -n "$version" ] || { echo "No mise version found in Dockerfile" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.7
+          version: ${{ steps.mise.outputs.version }}
 
       - name: Install dependencies from lockfiles
         run: just setup

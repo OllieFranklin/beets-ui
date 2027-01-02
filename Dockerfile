@@ -8,7 +8,7 @@
 # Tool versions come from mise.toml and backend/.python-version; base images are
 # pinned by digest. See engineering/toolchain.md.
 
-FROM jdxcode/mise:2026.12.7@sha256:c3f74f2603aebb39f07537398680b099767730ee9cac702948c47a11aeaeeaa0 AS mise
+FROM jdxcode/mise:2026.12.14@sha256:68ceb7211167d149314203a33d18f004085412d61b0187b2923b564b43586ea7 AS mise
 
 FROM debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747 AS debian
 
