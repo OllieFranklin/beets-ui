@@ -163,7 +163,7 @@ is in
 No test reaches MusicBrainz.
 
 - **The fake metadata source.** `backend/tests/beets_plugins/fakesource.py`
-  is a `MetadataSourcePlugin` offering the releases in `tests.seed.RELEASES`
+  is a `MetadataSourcePlugin` offering the releases in `tests.fake_releases.RELEASES`
   by the searched artist: for the Pastel Blues files a close match (whose
   title spells an apostrophe differently from the file's), a release with a
   track that has no file, and a poor match, and for an album a test builds,

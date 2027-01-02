@@ -13,6 +13,7 @@ import pytest
 
 from beets_ui.models.imports import ImportRunning, ImportWaiting, RescanKept, SearchKept
 from beets_ui.models.left_out import LeftOutFile
+from tests.fake_releases import UNREACHABLE_ARTIST, UNREACHABLE_RELEASE_ID
 from tests.fake_source import searches_open
 from tests.importing import (
     LIBRARY_AS_READ,
@@ -30,7 +31,7 @@ from tests.importing import (
     tracks,
 )
 from tests.inbox_builder import InboxFile, build_inbox
-from tests.seed import AGAETIS_BYRJUN, PASTEL_BLUES, UNREACHABLE_ARTIST, UNREACHABLE_RELEASE_ID
+from tests.seed import AGAETIS_BYRJUN, PASTEL_BLUES
 
 AGAETIS_OFFERED = [Offered("Sigur Rós", "Ágætis byrjun", 1999, 2, 23.6, "FakeSource", "Smekkleysa")]
 """The Ágætis byrjun release, offered for the Pastel Blues files."""

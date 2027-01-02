@@ -3,8 +3,8 @@
 Status: **partly built**. The API imports a folder of the inbox, album by
 album, waits for an answer about each (a release, the files' own tags, or
 skip, and whether to replace an album already in the library or keep both),
-reviews each album once it is saved, to edit its tags and keep it, or remove it, and cleans up an
-album an interrupted import left half-imported. The
+reviews each album once it is saved, to edit its tags and keep it, or remove
+it, and cleans up an album an interrupted import left half-imported. The
 inbox page lists the inbox as albums and starts an import of one folder.
 How those work is in [importing.md](../../engineering/importing.md) and
 [inbox-listing.md](../../engineering/inbox-listing.md). This note keeps only
@@ -232,8 +232,9 @@ kept beside, and the tags Beets manages, the album's and then each track's,
 before (the inbox original) and now (the library copy), read from both
 files, with each change marked; unchanged tags are hidden until you ask.
 Any tag but the release ID and lyrics can be edited in the "now" column, and
-the edits are written when you keep the album, or discarded. Keep goes on; Remove from library, after confirming, removes it as
-`beet remove -d` would. Still to come:
+the edits are written when you keep the album, or discarded. Keep goes on;
+Remove from library, after confirming, removes it as `beet remove -d` would.
+Still to come:
 
 - **You see:**
   - The album's cover, and warnings such as no lyrics for some tracks, or no

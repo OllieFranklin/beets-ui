@@ -2,7 +2,7 @@
 album's tags and each file's track (engineering/match-detail.md).
 
 Albums are looked up in the fake metadata source (tests/conftest.py), which
-offers the releases in tests.seed.RELEASES: for the Pastel Blues files a
+offers the releases in tests.fake_releases.RELEASES: for the Pastel Blues files a
 close match, a release with a track that has no file, and a poor match, in
 that order.
 """
@@ -18,9 +18,10 @@ from beets_ui.models.match_detail import (
     ReleaseTrack,
     TextChange,
 )
+from tests.fake_releases import SHORT_RELEASE
 from tests.importing import Areas, answer_kept, answer_settled, files, start_waiting
 from tests.inbox_builder import InboxFile, build_inbox
-from tests.seed import PASTEL_BLUES, SHORT_RELEASE
+from tests.seed import PASTEL_BLUES
 lazy from beets_ui.models.imports import AlbumQuestion
 
 CLOSE_MATCH, EXPANDED, POOR_MATCH = 0, 1, 2
