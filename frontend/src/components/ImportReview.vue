@@ -58,6 +58,14 @@ const named = (albums: AlbumName[]): string =>
 
 const title = computed(() => `${review.album_artist} – ${review.album_title}`);
 
+// Tracks either of whose files couldn't be read: no change is worked out for
+// them, and they are left out of the album's tags.
+const unread = computed(
+  () =>
+    review.tracks.filter((track) => track.original_error !== null || track.copy_error !== null)
+      .length,
+);
+
 const replaced = computed((): AlbumName[] =>
   review.duplicates?.action === "replace" ? review.duplicates.albums : [],
 );
@@ -103,9 +111,18 @@ function remove(): void {
 
     <Stack gap="sm">
       <Heading :level="3">The album's tags</Heading>
-      <Text v-if="shown(review.tags).length === 0" tone="muted">No tag changed.</Text>
+      <Alert v-if="unread > 0 && unread === review.tracks.length" tone="warning">
+        No track's files could both be read, so no change to the album's tags can be shown.
+      </Alert>
+      <Alert v-else-if="unread > 0" tone="warning">
+        {{ formatCount(unread, "track") }} couldn't be read, so the album's tags are compared over
+        the other tracks only.
+      </Alert>
+      <Text v-if="unread < review.tracks.length && shown(review.tags).length === 0" tone="muted">
+        No tag changed.
+      </Text>
       <Table
-        v-else
+        v-else-if="shown(review.tags).length > 0"
         short
         label="The album's tags"
         :columns="columns"
@@ -117,22 +134,24 @@ function remove(): void {
       <Heading :level="3">{{ track.path }}</Heading>
       <Text size="sm" tone="muted">From {{ track.original }} in the inbox</Text>
       <Alert v-if="track.original_error !== null" tone="warning">
-        Its original in the inbox couldn't be read ({{ track.original_error }}), so its tags before
-        aren't shown.
+        Its original in the inbox couldn't be read ({{ track.original_error }}), so no change to its
+        tags can be shown.
       </Alert>
       <Alert v-if="track.copy_error !== null" tone="warning">
-        Its copy in the music folder couldn't be read ({{ track.copy_error }}), so its tags now
-        aren't shown.
+        Its copy in the music folder couldn't be read ({{ track.copy_error }}), so no change to its
+        tags can be shown.
       </Alert>
-      <Text v-if="shown(track.tags).length === 0" tone="muted">No tag changed.</Text>
-      <Table
-        v-else
-        short
-        :label="`Tags of ${track.path}`"
-        :columns="columns"
-        :rows="shown(track.tags)"
-        :row-key="(tag) => tag.tag"
-      />
+      <template v-if="track.original_error === null && track.copy_error === null">
+        <Text v-if="shown(track.tags).length === 0" tone="muted">No tag changed.</Text>
+        <Table
+          v-else
+          short
+          :label="`Tags of ${track.path}`"
+          :columns="columns"
+          :rows="shown(track.tags)"
+          :row-key="(tag) => tag.tag"
+        />
+      </template>
     </Stack>
 
     <ConfirmDialog

@@ -22,10 +22,11 @@ searched: list[str] = []
 test clears it to see which albums are looked up from then on.
 """
 
-spoiled_copies: set[str] = set()
-"""File names: once Beets has written its tags into a file of one of these
-names, the file is spoiled, so it can no longer be read as audio. A test adds
-to it to make a library copy unreadable, and clears it after.
+spoil_when_written: dict[str, list[Path]] = {}
+"""File names, each with files to spoil, so they can no longer be read as
+audio, once Beets has written its tags into a file of that name. A test adds
+to it to make a library copy, or the original it came from, unreadable by
+the time the album is reviewed, and clears it after.
 """
 
 

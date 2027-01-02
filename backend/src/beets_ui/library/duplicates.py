@@ -18,7 +18,7 @@ lazy from beets.autotag import AlbumMatch
 lazy from beets.library import Album, Item, Library
 
 from beets_ui.library.fields import AlbumNames, AlbumSummary, ItemFormat
-from beets_ui.models.duplicates import AlbumName, ExistingAlbum
+from beets_ui.models.duplicates import AlbumName, DuplicateOutcome, ExistingAlbum
 lazy from beets_ui.models.import_requests import DuplicateChoice
 
 
@@ -85,3 +85,8 @@ class DuplicateDecision:
                 return DuplicateAction.REMOVE
             case "keep_both":
                 return DuplicateAction.KEEP
+
+
+def replaced_albums(outcome: DuplicateOutcome | None) -> list[AlbumName]:
+    """The albums an album replaced when it was added: gone for good."""
+    return [] if outcome is None or outcome.action != "replace" else outcome.albums

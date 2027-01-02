@@ -206,7 +206,7 @@ export interface components {
              */
             revision: number;
         };
-        AlbumResult: components["schemas"]["ImportedAlbum"] | components["schemas"]["RemovedAlbum"] | components["schemas"]["SkippedAlbum"] | components["schemas"]["SkippedByAnswer"] | components["schemas"]["NotImportedAlbum"];
+        AlbumResult: components["schemas"]["ImportedAlbum"] | components["schemas"]["RemovedAlbum"] | components["schemas"]["FailedAlbum"] | components["schemas"]["SkippedAlbum"] | components["schemas"]["SkippedByAnswer"] | components["schemas"]["NotImportedAlbum"];
         /**
          * AlbumReview
          * @description An album just saved, waiting to be kept or removed:
@@ -214,8 +214,10 @@ export interface components {
          *
          *     Its tags are read from the files on disk: each copy in the music folder
          *     and the original in the inbox it came from. The album's tags are those
-         *     every track agrees on, both before and now. A tag the tracks disagree on
-         *     is listed on each track instead.
+         *     every track agrees on, both before and now, among the tracks whose files
+         *     were both read. A tag the tracks disagree on is listed on each track
+         *     instead. A track either of whose files could not be read lists no tags,
+         *     and is left out of the album's.
          */
         AlbumReview: {
             /**
@@ -499,6 +501,53 @@ export interface components {
             track_count: number;
             /** Year */
             year: number | null;
+        };
+        /**
+         * FailedAlbum
+         * @description An album added to the library, whose review could not be shown or
+         *     whose removal failed. The import fails with it, and says why.
+         */
+        FailedAlbum: {
+            /**
+             * Album Id
+             * @description Its ID in the library. Null if not in_library.
+             */
+            album_id: number | null;
+            /**
+             * Failure
+             * @enum {string}
+             */
+            failure: "review_unavailable" | "removal_failed";
+            /**
+             * Files Left
+             * @description Its files left in the music folder after it was removed from the library. Empty if it is still in the library.
+             */
+            files_left: components["schemas"]["LeftFile"][];
+            /**
+             * Folders
+             * @description Relative to the inbox, with forward slashes.
+             */
+            folders: string[];
+            /**
+             * In Library
+             * @description Whether the album is still in the library. If it is, none of its files were deleted.
+             */
+            in_library: boolean;
+            /**
+             * Left Out
+             * @description Files in its folders that were not imported.
+             */
+            left_out: components["schemas"]["LeftOutFile"][];
+            /**
+             * Replaced
+             * @description Albums already in the library that it replaced when it was added. They are gone, whatever became of it.
+             */
+            replaced: components["schemas"]["AlbumName"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            result: "failed";
         };
         /**
          * FileChange
@@ -985,6 +1034,24 @@ export interface components {
         };
         KeptCandidates: components["schemas"]["SearchKept"] | components["schemas"]["RescanKept"];
         /**
+         * LeftFile
+         * @description A file of a removed album that was not deleted from the music folder.
+         */
+        LeftFile: {
+            /**
+             * Error
+             * @description Why deleting it failed. Null unless not_deleted.
+             */
+            error: string | null;
+            /**
+             * Path
+             * @description Relative to the music folder, with forward slashes. Null for a file stored outside it, which is never named by its host path.
+             */
+            path: string | null;
+            /** @description outside_music: it is outside the music folder, such as through a link, so it is never deleted. in_inbox: it is in the inbox, which is never changed. not_deleted: deleting it failed (error). */
+            reason: components["schemas"]["LeftReason"];
+        };
+        /**
          * LeftOutFile
          * @description A file in the imported folder that was not imported.
          *
@@ -1008,6 +1075,8 @@ export interface components {
         };
         /** @enum {string} */
         LeftOutReason: "not_audio" | "no_extension" | "mp3_in_wav" | "unreadable" | "outside_inbox" | "no_track_in_release";
+        /** @enum {string} */
+        LeftReason: "outside_music" | "in_inbox" | "not_deleted";
         /**
          * LibraryCreated
          * @description A new, empty library, current for the Beets version that built it.
@@ -1272,7 +1341,7 @@ export interface components {
         ReviewedTrack: {
             /**
              * Copy Error
-             * @description Why the copy could not be read, such as ReadError: its now values are then null. Null when it was read.
+             * @description Why the copy could not be read, such as ReadError: no change can then be worked out, and tags is empty. Null when it was read.
              */
             copy_error: string | null;
             /**
@@ -1282,7 +1351,7 @@ export interface components {
             original: string;
             /**
              * Original Error
-             * @description Why the original could not be read, such as ReadError: its before values are then null. Null when it was read.
+             * @description Why the original could not be read, such as ReadError: no change can then be worked out, and tags is empty. Null when it was read.
              */
             original_error: string | null;
             /**
@@ -1292,7 +1361,7 @@ export interface components {
             path: string;
             /**
              * Tags
-             * @description By tag name.
+             * @description By tag name. Empty if either file could not be read.
              */
             tags: components["schemas"]["TagComparison"][];
         };

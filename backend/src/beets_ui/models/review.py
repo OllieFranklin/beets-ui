@@ -55,17 +55,19 @@ class ReviewedTrack(StrictModel):
     )
     original_error: str | None = Field(
         description=(
-            "Why the original could not be read, such as ReadError: its before values are "
-            "then null. Null when it was read."
+            "Why the original could not be read, such as ReadError: no change can then be "
+            "worked out, and tags is empty. Null when it was read."
         )
     )
     copy_error: str | None = Field(
         description=(
-            "Why the copy could not be read, such as ReadError: its now values are then "
-            "null. Null when it was read."
+            "Why the copy could not be read, such as ReadError: no change can then be "
+            "worked out, and tags is empty. Null when it was read."
         )
     )
-    tags: list[TagComparison] = Field(description="By tag name.")
+    tags: list[TagComparison] = Field(
+        description="By tag name. Empty if either file could not be read."
+    )
 
 
 class AlbumReview(StrictModel):
@@ -74,8 +76,10 @@ class AlbumReview(StrictModel):
 
     Its tags are read from the files on disk: each copy in the music folder
     and the original in the inbox it came from. The album's tags are those
-    every track agrees on, both before and now. A tag the tracks disagree on
-    is listed on each track instead.
+    every track agrees on, both before and now, among the tracks whose files
+    were both read. A tag the tracks disagree on is listed on each track
+    instead. A track either of whose files could not be read lists no tags,
+    and is left out of the album's.
     """
 
     album: int = Field(

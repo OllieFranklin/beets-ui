@@ -1,7 +1,7 @@
 import { enableAutoUnmount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { AlbumReview, ImportStatus } from "../queries/imports";
+import type { AlbumReview, ImportStatus, ReviewedTrack } from "../queries/imports";
 import { createQueryClient } from "../queries/client";
 import { json, mountWithQueries, respondTo, routerAt } from "../testing";
 import ImportPage from "./import.vue";
@@ -15,6 +15,22 @@ const FOLDER = "Downloads";
 const PASTEL = `${FOLDER}/Nina Simone - Pastel Blues`;
 const COPY_1 = "Nina Simone/Pastel Blues/01 Be My Husband.flac";
 const COPY_2 = "Nina Simone/Pastel Blues/02 Nobody Knows You.mp3";
+
+const TRACK_1: ReviewedTrack = {
+  original: `${PASTEL}/01 Be My Husband.flac`,
+  path: COPY_1,
+  original_error: null,
+  copy_error: null,
+  tags: [{ tag: "title", before: "Be My Husband", now: "Be My Husband", change: "unchanged" }],
+};
+
+const TRACK_2: ReviewedTrack = {
+  original: `${PASTEL}/02 Nobody Knows You.mp3`,
+  path: COPY_2,
+  original_error: null,
+  copy_error: null,
+  tags: [{ tag: "title", before: null, now: "Nobody Knows You", change: "added" }],
+};
 
 const REVIEW: AlbumReview = {
   album: 4,
@@ -32,22 +48,7 @@ const REVIEW: AlbumReview = {
     { tag: "comp", before: true, now: null, change: "removed" },
     { tag: "year", before: 1964, now: 1965, change: "changed" },
   ],
-  tracks: [
-    {
-      original: `${PASTEL}/01 Be My Husband.flac`,
-      path: COPY_1,
-      original_error: null,
-      copy_error: "ReadError",
-      tags: [{ tag: "title", before: "Be My Husband", now: "Be My Husband", change: "unchanged" }],
-    },
-    {
-      original: `${PASTEL}/02 Nobody Knows You.mp3`,
-      path: COPY_2,
-      original_error: "ReadError",
-      copy_error: null,
-      tags: [{ tag: "title", before: null, now: "Nobody Knows You", change: "added" }],
-    },
-  ],
+  tracks: [TRACK_1, TRACK_2],
 };
 
 function reviewing(review: Partial<AlbumReview> = {}): ImportStatus {
@@ -155,12 +156,57 @@ describe("an album in its review", () => {
       COPY_2,
     ]);
     expect(wrapper.text()).toContain(`From ${PASTEL}/01 Be My Husband.flac in the inbox`);
+    expect(wrapper.text()).not.toContain("couldn't be read");
+  });
+
+  it("shows no change for a track it couldn't read, and says the album's tags leave it out", async () => {
+    serve(
+      reviewing({
+        tracks: [
+          { ...TRACK_1, copy_error: "ReadError", tags: [] },
+          { ...TRACK_2, original_error: "ReadError", tags: [] },
+          { ...TRACK_2, path: "Nina Simone/Pastel Blues/03 Read.mp3" },
+        ],
+      }),
+    );
+
+    const wrapper = await mountPage();
+
     expect(wrapper.text()).toContain(
-      "Its original in the inbox couldn't be read (ReadError), so its tags before aren't shown.",
+      "Its copy in the music folder couldn't be read (ReadError), so no change to its tags can be shown.",
     );
     expect(wrapper.text()).toContain(
-      "Its copy in the music folder couldn't be read (ReadError), so its tags now aren't shown.",
+      "Its original in the inbox couldn't be read (ReadError), so no change to its tags can be shown.",
     );
+    expect(wrapper.text()).toContain(
+      "2 tracks couldn't be read, so the album's tags are compared over the other tracks only.",
+    );
+    // Only the track read both ways has a table, and none says nothing changed.
+    expect(wrapper.findAll("[role=table]").map((table) => table.attributes("aria-label"))).toEqual([
+      "The album's tags",
+      "Tags of Nina Simone/Pastel Blues/03 Read.mp3",
+    ]);
+    expect(wrapper.text()).not.toContain("No tag changed.");
+  });
+
+  it("says no change can be shown when no track could be read both ways", async () => {
+    serve(
+      reviewing({
+        tags: [],
+        tracks: [
+          { ...TRACK_1, copy_error: "ReadError", tags: [] },
+          { ...TRACK_2, copy_error: "ReadError", tags: [] },
+        ],
+      }),
+    );
+
+    const wrapper = await mountPage();
+
+    expect(wrapper.text()).toContain(
+      "No track's files could both be read, so no change to the album's tags can be shown.",
+    );
+    expect(wrapper.find("[role=table]").exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("No tag changed.");
   });
 
   it("hides unchanged tags until asked for", async () => {

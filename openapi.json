@@ -132,6 +132,7 @@
       "AlbumResult": {
         "discriminator": {
           "mapping": {
+            "failed": "#/components/schemas/FailedAlbum",
             "imported": "#/components/schemas/ImportedAlbum",
             "not_imported": "#/components/schemas/NotImportedAlbum",
             "removed": "#/components/schemas/RemovedAlbum",
@@ -148,6 +149,9 @@
             "$ref": "#/components/schemas/RemovedAlbum"
           },
           {
+            "$ref": "#/components/schemas/FailedAlbum"
+          },
+          {
             "$ref": "#/components/schemas/SkippedAlbum"
           },
           {
@@ -160,7 +164,7 @@
       },
       "AlbumReview": {
         "additionalProperties": false,
-        "description": "An album just saved, waiting to be kept or removed:\n``POST /api/import/answer`` with ``keep`` or ``remove``.\n\nIts tags are read from the files on disk: each copy in the music folder\nand the original in the inbox it came from. The album's tags are those\nevery track agrees on, both before and now. A tag the tracks disagree on\nis listed on each track instead.",
+        "description": "An album just saved, waiting to be kept or removed:\n``POST /api/import/answer`` with ``keep`` or ``remove``.\n\nIts tags are read from the files on disk: each copy in the music folder\nand the original in the inbox it came from. The album's tags are those\nevery track agrees on, both before and now, among the tracks whose files\nwere both read. A tag the tracks disagree on is listed on each track\ninstead. A track either of whose files could not be read lists no tags,\nand is left out of the album's.",
         "properties": {
           "album": {
             "description": "The album's number, as its question had it. An answer names it, so an answer meant for another album is refused.",
@@ -755,6 +759,86 @@
           "added"
         ],
         "title": "ExistingAlbum",
+        "type": "object"
+      },
+      "FailedAlbum": {
+        "additionalProperties": false,
+        "description": "An album added to the library, whose review could not be shown or\nwhose removal failed. The import fails with it, and says why.",
+        "properties": {
+          "album_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its ID in the library. Null if not in_library.",
+            "title": "Album Id"
+          },
+          "failure": {
+            "enum": [
+              "review_unavailable",
+              "removal_failed"
+            ],
+            "title": "Failure",
+            "type": "string"
+          },
+          "files_left": {
+            "description": "Its files left in the music folder after it was removed from the library. Empty if it is still in the library.",
+            "items": {
+              "$ref": "#/components/schemas/LeftFile"
+            },
+            "title": "Files Left",
+            "type": "array"
+          },
+          "folders": {
+            "description": "Relative to the inbox, with forward slashes.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "in_library": {
+            "description": "Whether the album is still in the library. If it is, none of its files were deleted.",
+            "title": "In Library",
+            "type": "boolean"
+          },
+          "left_out": {
+            "description": "Files in its folders that were not imported.",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutFile"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "replaced": {
+            "description": "Albums already in the library that it replaced when it was added. They are gone, whatever became of it.",
+            "items": {
+              "$ref": "#/components/schemas/AlbumName"
+            },
+            "title": "Replaced",
+            "type": "array"
+          },
+          "result": {
+            "const": "failed",
+            "title": "Result",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result",
+          "folders",
+          "left_out",
+          "failure",
+          "in_library",
+          "album_id",
+          "files_left",
+          "replaced"
+        ],
+        "title": "FailedAlbum",
         "type": "object"
       },
       "FileChange": {
@@ -1701,6 +1785,47 @@
           }
         ]
       },
+      "LeftFile": {
+        "additionalProperties": false,
+        "description": "A file of a removed album that was not deleted from the music folder.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why deleting it failed. Null unless not_deleted.",
+            "title": "Error"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Relative to the music folder, with forward slashes. Null for a file stored outside it, which is never named by its host path.",
+            "title": "Path"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/LeftReason",
+            "description": "outside_music: it is outside the music folder, such as through a link, so it is never deleted. in_inbox: it is in the inbox, which is never changed. not_deleted: deleting it failed (error)."
+          }
+        },
+        "required": [
+          "path",
+          "reason",
+          "error"
+        ],
+        "title": "LeftFile",
+        "type": "object"
+      },
       "LeftOutFile": {
         "additionalProperties": false,
         "description": "A file in the imported folder that was not imported.\n\n- ``not_audio``: Beets cannot read it as audio, such as cover art or a log.\n- ``no_extension``: Beets would probe it with ``ffprobe`` and write a copy\n  with an extension into the inbox.\n- ``mp3_in_wav``: a WAV file holding MP3 audio. Beets would write the MP3\n  stream next to it and delete the WAV. Rename or convert it to ``.mp3``.\n- ``unreadable``: an audio file Beets could not read.\n- ``outside_inbox``: a link to a file outside the inbox.\n- ``no_track_in_release``: the album was added with a candidate's tags,\n  and the release has no track for this file.",
@@ -1729,6 +1854,14 @@
           "unreadable",
           "outside_inbox",
           "no_track_in_release"
+        ],
+        "type": "string"
+      },
+      "LeftReason": {
+        "enum": [
+          "outside_music",
+          "in_inbox",
+          "not_deleted"
         ],
         "type": "string"
       },
@@ -2203,7 +2336,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why the copy could not be read, such as ReadError: its now values are then null. Null when it was read.",
+            "description": "Why the copy could not be read, such as ReadError: no change can then be worked out, and tags is empty. Null when it was read.",
             "title": "Copy Error"
           },
           "original": {
@@ -2220,7 +2353,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why the original could not be read, such as ReadError: its before values are then null. Null when it was read.",
+            "description": "Why the original could not be read, such as ReadError: no change can then be worked out, and tags is empty. Null when it was read.",
             "title": "Original Error"
           },
           "path": {
@@ -2229,7 +2362,7 @@
             "type": "string"
           },
           "tags": {
-            "description": "By tag name.",
+            "description": "By tag name. Empty if either file could not be read.",
             "items": {
               "$ref": "#/components/schemas/TagComparison"
             },

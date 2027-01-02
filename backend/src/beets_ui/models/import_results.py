@@ -81,8 +81,59 @@ class RemovedAlbum(StrictModel):
     )
 
 
+type LeftReason = Literal["outside_music", "in_inbox", "not_deleted"]
+
+
+class LeftFile(StrictModel):
+    """A file of a removed album that was not deleted from the music folder."""
+
+    path: str | None = Field(
+        description=(
+            "Relative to the music folder, with forward slashes. Null for a file stored "
+            "outside it, which is never named by its host path."
+        )
+    )
+    reason: LeftReason = Field(
+        description=(
+            "outside_music: it is outside the music folder, such as through a link, so it "
+            "is never deleted. in_inbox: it is in the inbox, which is never changed. "
+            "not_deleted: deleting it failed (error)."
+        )
+    )
+    error: str | None = Field(description="Why deleting it failed. Null unless not_deleted.")
+
+
+class FailedAlbum(StrictModel):
+    """An album added to the library, whose review could not be shown or
+    whose removal failed. The import fails with it, and says why.
+    """
+
+    result: Literal["failed"]
+    folders: AlbumFolders
+    left_out: AlbumLeftOut
+    failure: Literal["review_unavailable", "removal_failed"]
+    in_library: bool = Field(
+        description=(
+            "Whether the album is still in the library. If it is, none of its files were deleted."
+        )
+    )
+    album_id: int | None = Field(description="Its ID in the library. Null if not in_library.")
+    files_left: list[LeftFile] = Field(
+        description=(
+            "Its files left in the music folder after it was removed from the library. "
+            "Empty if it is still in the library."
+        )
+    )
+    replaced: list[AlbumName] = Field(
+        description=(
+            "Albums already in the library that it replaced when it was added. They are "
+            "gone, whatever became of it."
+        )
+    )
+
+
 type FinishedAlbum = (
-    ImportedAlbum | RemovedAlbum | SkippedAlbum | SkippedByAnswer | NotImportedAlbum
+    ImportedAlbum | RemovedAlbum | FailedAlbum | SkippedAlbum | SkippedByAnswer | NotImportedAlbum
 )
 
 type AlbumResult = Annotated[FinishedAlbum, Field(discriminator="result")]

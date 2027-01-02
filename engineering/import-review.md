@@ -27,39 +27,58 @@ Once an album is saved, the import waits in its review before it goes on:
   lyrics, which come with the lyrics plugin. A value Beets reads as empty
   (an empty text, 0, false or no values) counts as no value. A tag of the
   album (`Album.item_keys`) that every track agrees on, both before and now,
-  is listed once for the album; any other tag, on each track. An original
-  or a copy that can no longer be read is reported on its track
-  (`original_error`, `copy_error`), with no values before or now. The
-  release is named only when the album was added with a release's tags,
-  and is read from the album as saved, not from a file, which may be
+  is listed once for the album; any other tag, on each track.
+- **A file it cannot read is not a file with no tags.** Reading a file
+  gives either its tags (`_Read`) or why it could not be read (`_Unread`),
+  and a change is worked out only for a track whose original and copy were
+  both read. A track either of whose files could not be read (the inbox
+  may have changed since the album was read, and the copy since it was
+  written) lists no tags, with the reason (`original_error`,
+  `copy_error`), and is left out of the album's tags, which are compared
+  over the other tracks. The page says "No tag changed." only where that is
+  known, and says when the album's tags leave tracks out.
+- **The release** is named only when the album was added with a release's
+  tags, and is read from the album as saved, not from a file, which may be
   unreadable: added with its files' own tags, it has none, whatever
-  `mb_albumid` its files carry. If the review cannot be built at all, the import fails, saying the
-  album is in the library and stays there. The page hides unchanged tags
-  until asked.
+  `mb_albumid` its files carry. The page hides unchanged tags until asked.
+- **Every album saved ends with a result.** From the moment it is saved,
+  `AlbumTask.finalize` records what became of it: `imported` (kept),
+  `removed`, or `failed`, whichever way it goes. `failed` is for a review
+  that could not be built and a removal that failed. It says whether the
+  album is still in the library (then nothing was deleted), which of its
+  files were left in the music folder and why, and which albums it
+  replaced, which are gone either way. The import then fails too, with a
+  message saying the same. A kept album's result is recorded before
+  Beets' `finalize` runs plugins' handlers, so one that fails still leaves
+  the album reported as imported.
 - **Keep** reports the album as `imported`, and Beets' `finalize` runs as
-  usual.
+  usual, after it.
 - **Remove** works like `beet remove -d` for the album (`removal.py`). It
   first reads everything it needs: the album as stored now, its files and
   art, and the files every other album points at. Then its rows and its
-  tracks' rows go, in one transaction, rolled back if it
-  fails, since Beets commits even then. Then its tracks' files and its art
+  tracks' rows go, in one transaction, committed inside it: a failure,
+  committing included, is rolled back, since Beets commits even then, and
+  Beets' own commit as the transaction ends, with nothing left to commit,
+  releases its lock (Beets 2.15 does not release it if that commit fails).
+  `remove_album` never raises for a failure: it returns a `Removal`
+  saying what became of the album. Then its tracks' files and its art
   are deleted, and the folders left empty in the music area pruned. A file
   outside the music area, in the inbox, or that another album points at is
-  never deleted, as in the cleanup. But unlike the cleanup, a copy kept
-  because it is outside the music area (a folder there links elsewhere) or
-  in the inbox fails the removal and is named as left behind, by its path
-  in the music area, never a host path. One another album points at is
-  skipped silently. Otherwise the album is reported as `removed`,
+  never deleted, as in the cleanup. Each file ends in one outcome: deleted,
+  already missing, shared with another album (kept, silently), or left
+  behind with a reason: outside the music area (a folder there links
+  elsewhere), in the inbox, or not deleted, with the error. A file left
+  behind fails the removal, named by its path in the music area, never a
+  host path. Otherwise the album is reported as `removed`,
   naming any album it replaced: that one is gone already
   ([import-duplicates.md](import-duplicates.md)), and is not brought back.
   Beets' `finalize` is not run for it: with resuming and incremental imports
   forced off, it would only tell plugins that the album was imported.
-- **A removal that fails** fails the import. If what it reads first cannot
-  be read, or the rows cannot be removed, nothing is changed or deleted. A
-  file already missing is skipped; a file that cannot be deleted, for any
-  other reason, is named as left in the music area, and the rest are still
-  deleted. Either way the library never keeps an album whose files have
-  been deleted.
+- **A removal that fails** fails the import, with a `failed` result. If
+  what it reads first cannot be read, or the rows cannot be removed, the
+  album is still in the library and nothing is deleted. If a file is left
+  behind, the rest are still deleted. Either way the library never keeps an
+  album whose files have been deleted.
 - **Known limitation: killed during a removal.** If the process is killed
   after the rows are removed and before every file is deleted, the files
   not yet deleted stay in the music area, and nothing reports them: the

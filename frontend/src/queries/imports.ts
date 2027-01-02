@@ -18,6 +18,7 @@ export type AlbumTagChange = components["schemas"]["AlbumTagChange"];
 export type FileChange = components["schemas"]["FileChange"];
 export type ReleaseTrack = components["schemas"]["ReleaseTrack"];
 export type AlbumResult = components["schemas"]["AlbumResult"];
+export type LeftFile = components["schemas"]["LeftFile"];
 export type InterruptedAlbum = components["schemas"]["InterruptedAlbum"];
 export type EditOwnTagsAnswer = components["schemas"]["EditOwnTagsAnswer"];
 export type AlbumTagEdits = components["schemas"]["AlbumTagEdits"];

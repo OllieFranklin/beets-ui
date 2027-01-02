@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { formatCount } from "../format";
-import type { AlbumName, AlbumResult } from "../queries/imports";
+import type { AlbumName, AlbumResult, LeftFile } from "../queries/imports";
 import LeftOutFiles from "./LeftOutFiles.vue";
 import Badge from "./ui/Badge.vue";
 import type { BadgeTone } from "./ui/badge";
@@ -21,6 +21,28 @@ const tagsUsed = {
 
 const named = (albums: AlbumName[]): string =>
   albums.map((album) => `${album.album_artist} – ${album.album}`).join(", ");
+
+const WHY_LEFT: Record<LeftFile["reason"], string> = {
+  outside_music: "outside the music folder, through a link",
+  in_inbox: "in the inbox",
+  not_deleted: "couldn't be deleted",
+};
+
+const leftFile = (file: LeftFile): string =>
+  `${file.path ?? "a file outside the music folder"} (${file.error ?? WHY_LEFT[file.reason]})`;
+
+const replacedGone = (albums: AlbumName[]): string[] =>
+  albums.length === 0 ? [] : [`${named(albums)}, which it replaced, is gone`];
+
+function failedDetail(album: Extract<AlbumResult, { result: "failed" }>): string {
+  if (album.failure === "review_unavailable") {
+    return "Added to the library, but its review couldn't be shown. It is still in the library";
+  }
+  if (album.in_library) {
+    return "Removing it failed. It is still in the library, and none of its files were deleted";
+  }
+  return `Removed from the library, but not all its files were deleted. Left in the music folder: ${album.files_left.map(leftFile).join(", ")}`;
+}
 
 function outcome(album: AlbumResult): Outcome {
   switch (album.result) {
@@ -46,10 +68,14 @@ function outcome(album: AlbumResult): Outcome {
         tone: "neutral",
         detail: [
           "Removed from the library in its review; its originals are still in the inbox",
-          ...(album.replaced.length === 0
-            ? []
-            : [`${named(album.replaced)}, which it replaced, is gone`]),
+          ...replacedGone(album.replaced),
         ].join(" · "),
+      };
+    case "failed":
+      return {
+        badge: "Failed",
+        tone: "danger",
+        detail: [failedDetail(album), ...replacedGone(album.replaced)].join(" · "),
       };
     case "skipped_duplicate":
       return {

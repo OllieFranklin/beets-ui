@@ -19,14 +19,15 @@ lazy from beets.events import ItemPathEventArgs
 lazy from beets.library import Album, Item, Library
 lazy from beets.util import MoveOperation
 
-from beets_ui.library.duplicates import album_name
+from beets_ui.library.duplicates import album_name, replaced_albums
 from beets_ui.library.fields import AlbumId, AlbumNames, ItemPath
 from beets_ui.library.reasons import ExplainedError, exception_reason
 from beets_ui.library.removal import remove_album
-from beets_ui.library.review import SavedAlbum, album_review
+from beets_ui.library.review import SavedAlbum, album_review, review_unavailable
 from beets_ui.library.saving import SavingRecorder
 from beets_ui.models.duplicates import DuplicateOutcome
 from beets_ui.models.import_results import (
+    FailedAlbum,
     ImportedAlbum,
     NotImportedAlbum,
     RemovedAlbum,
@@ -35,8 +36,9 @@ from beets_ui.models.import_results import (
 )
 from beets_ui.models.left_out import LeftOutFile
 lazy from beets_ui.library.duplicates import DuplicateDecision
-lazy from beets_ui.library.import_run import ImportRun, ReviewDecision
+lazy from beets_ui.library.import_run import ImportRun
 lazy from beets_ui.library.import_target import ImportTarget
+lazy from beets_ui.models.review import AlbumReview
 
 logger = logging.getLogger(__name__)
 
@@ -241,13 +243,28 @@ class AlbumTask(ImportTask):
             )
             return
         album: Album = self.album
-        if self._review(session, album) == "remove":
-            remove_album(album, self._target.beets_library, self._target.areas)
-            replaced = (
-                []
-                if self._duplicates is None or self._duplicates.action != "replace"
-                else self._duplicates.albums
-            )
+        # Saved, and its record deleted: whatever happens, a result says what became of it.
+        replaced = replaced_albums(self._duplicates)
+        failed = FailedAlbum(
+            result="failed",
+            folders=folders,
+            left_out=left_out,
+            failure="review_unavailable",
+            in_library=True,
+            album_id=AlbumId.model_validate(album).id,
+            files_left=[],
+            replaced=replaced,
+        )
+        try:
+            review = self._album_review(session, album)
+        except Exception as error:
+            self._import_run.add_album(failed)
+            raise review_unavailable(album, error) from error
+        if self._import_run.review(review) == "remove":
+            removal = remove_album(album, self._target.beets_library, self._target.areas)
+            if removal.failure is not None:
+                self._import_run.add_album(removal.failed(failed))
+                raise ExplainedError(removal.failure)
             self._import_run.add_album(
                 RemovedAlbum(
                     result="removed", folders=folders, left_out=left_out, replaced=replaced
@@ -255,7 +272,6 @@ class AlbumTask(ImportTask):
             )
             # Not finalized: Beets would report it to plugins as imported.
             return
-        super().finalize(session)
         if isinstance(self.match, AlbumMatch):
             # Beets imports only the files the release has a track for.
             left_out.extend(
@@ -282,10 +298,14 @@ class AlbumTask(ImportTask):
                 duplicates=self._duplicates,
             )
         )
+        # After its result: if a plugin's handler fails, the import fails,
+        # and the album is still reported, as kept.
+        super().finalize(session)
 
-    def _review(self, session: ImportSession, album: Album) -> ReviewDecision:
-        """Wait for the answer to the album's review, on the import's thread,
-        so the next album is not looked up until it is answered.
+    def _album_review(self, session: ImportSession, album: Album) -> AlbumReview:
+        """The review of ``album``, just saved. The import waits for its
+        answer on the import's thread, so the next album is not looked up
+        until it is answered.
         """
         if self.number is None:
             msg = "An album was saved without being asked about"
@@ -298,14 +318,4 @@ class AlbumTask(ImportTask):
             duplicates=self._duplicates,
             applied=self.apply,
         )
-        try:
-            review = album_review(saved, self._import_run.relative, session.lib.directory)
-        except Exception as error:
-            # The album is saved, and its record deleted: nothing will clean it up.
-            names = AlbumNames.model_validate(album)
-            msg = (
-                f"{names.albumartist} - {names.album} was added to the library, and stays "
-                f"there, but its review could not be shown: {exception_reason(error)}"
-            )
-            raise ExplainedError(msg) from error
-        return self._import_run.review(review)
+        return album_review(saved, self._import_run.relative, session.lib.directory)

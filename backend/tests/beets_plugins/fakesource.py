@@ -31,7 +31,7 @@ from beets.util.id_extractors import PATTERN_BY_SOURCE, extract_release_id
 lazy from beets.events import AfterWriteEventArgs, WriteEventArgs
 lazy from beets.library import Item
 
-from tests.fake_source import searched, searches_open, spoiled_copies
+from tests.fake_source import searched, searches_open, spoil_when_written
 from tests.seed import (
     FULL_DISK_RELEASE,
     RELEASES,
@@ -92,17 +92,16 @@ def _refuse_full_disk(**event: Unpack[WriteEventArgs]) -> None:
         raise WriteError(event["path"], OSError(errno.ENOSPC, os.strerror(errno.ENOSPC)))
 
 
-def _spoil_copy(**event: Unpack[AfterWriteEventArgs]) -> None:
+def _spoil_when_written(**event: Unpack[AfterWriteEventArgs]) -> None:
     """Beets' ``after_write`` event, sent once it has written tags into a file."""
-    path = Path(os.fsdecode(event["path"]))
-    if path.name in spoiled_copies:
-        _ = path.write_bytes(b"Spoiled by a test")
+    for spoiled in spoil_when_written.get(Path(os.fsdecode(event["path"])).name, []):
+        _ = spoiled.write_bytes(b"Spoiled by a test")
 
 
 # As in beets_ui.library.album_task: no function type-checks against
 # ``register_listener``'s overloads in Beets 2.15.
 BeetsPlugin.listeners["write"].append(_refuse_full_disk)
-BeetsPlugin.listeners["after_write"].append(_spoil_copy)
+BeetsPlugin.listeners["after_write"].append(_spoil_when_written)
 
 
 def _album_info(release: Release) -> AlbumInfo:

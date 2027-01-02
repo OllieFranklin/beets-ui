@@ -15,7 +15,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from beets_ui.library.fields import AlbumNames, AlbumRelease, ItemPath
 from beets_ui.library.paths import relative_report
-from beets_ui.library.reasons import exception_reason
+from beets_ui.library.reasons import ExplainedError, exception_reason
 from beets_ui.models.review import AlbumReview, ReviewedTrack, TagChange, TagComparison, TagValue
 lazy from beets_ui.models.duplicates import DuplicateOutcome
 
@@ -73,29 +73,63 @@ def _agreed(tags: Sequence[_Tags], tag: str) -> bool:
     return len({repr(file.get(tag)) for file in tags}) <= 1
 
 
+@dataclass(frozen=True)
+class _Read:
+    """A file that was read, with its tags."""
+
+    tags: _Tags
+
+
+@dataclass(frozen=True)
+class _Unread:
+    """A file that could not be read, and why: its tags are unknown, not empty."""
+
+    reason: str
+
+
+type _FileTags = _Read | _Unread
+
+
+@dataclass(frozen=True)
+class _BothRead:
+    """A track whose original and copy were both read."""
+
+    before: _Tags
+    now: _Tags
+
+
 class _TrackTags:
-    """A track's tags before and now, and why either file could not be read."""
+    """A track's original and copy, each read or not."""
 
     def __init__(self, original: bytes, copy: bytes, tags: list[str]) -> None:
         self.original: bytes = original
         self.copy: bytes = copy
         # The inbox may have changed since the album was read, and the copy
         # since it was written.
-        before, error = _read_or_error(original, tags)
-        now, copy_error = _read_or_error(copy, tags)
-        self.before: _Tags = before
-        self.error: str | None = error
-        self.now: _Tags = now
-        self.copy_error: str | None = copy_error
+        self.before: _FileTags = _read_file(original, tags)
+        self.now: _FileTags = _read_file(copy, tags)
+
+    @property
+    def both(self) -> _BothRead | None:
+        """Its tags before and now, or None if either file was not read."""
+        match self.before, self.now:
+            case _Read(tags=before), _Read(tags=now):
+                return _BothRead(before, now)
+            case _:
+                return None
 
 
-def _read_or_error(path: bytes, tags: list[str]) -> tuple[_Tags, str | None]:
-    """The tags of the file at ``path``, or none and why it could not be read."""
+def _error(tags: _FileTags) -> str | None:
+    return tags.reason if isinstance(tags, _Unread) else None
+
+
+def _read_file(path: bytes, tags: list[str]) -> _FileTags:
+    """The tags of the file at ``path``, or why it could not be read."""
     try:
-        return _read(path, tags), None
+        return _Read(_read(path, tags))
     except ReadError as error:
         logger.exception("%s could not be read for the review", path)
-        return {}, exception_reason(error)
+        return _Unread(exception_reason(error))
 
 
 @dataclass(frozen=True)
@@ -126,14 +160,16 @@ def album_review(
         for original, item in saved.copies
     ]
     album_level = frozenset(Album.item_keys)
+    # A change is worked out only where both files were read.
+    read = [both for track in tracks if (both := track.both) is not None]
     album_tags = [
         tag
         for tag in tags
         if tag in album_level
-        and _agreed([track.before for track in tracks], tag)
-        and _agreed([track.now for track in tracks], tag)
+        and _agreed([both.before for both in read], tag)
+        and _agreed([both.now for both in read], tag)
     ]
-    first = tracks[0] if tracks else None
+    first = read[0] if read else None
     names = AlbumNames.model_validate(saved.album)
     return AlbumReview(
         album=saved.number,
@@ -154,16 +190,17 @@ def album_review(
             ReviewedTrack(
                 original=relative(track.original),
                 path=relative_report(track.copy, music_dir),
-                original_error=track.error,
-                copy_error=track.copy_error,
-                tags=_comparisons([tag for tag in tags if tag not in album_tags], track),
+                original_error=_error(track.before),
+                copy_error=_error(track.now),
+                tags=_comparisons([tag for tag in tags if tag not in album_tags], track.both),
             )
             for track in tracks
         ],
     )
 
 
-def _comparisons(tags: list[str], track: _TrackTags | None) -> list[TagComparison]:
+def _comparisons(tags: list[str], track: _BothRead | None) -> list[TagComparison]:
+    """How each of ``tags`` changed, or none if a file was not read."""
     if track is None:
         return []
     compared = (_compare(tag, track.before.get(tag), track.now.get(tag)) for tag in tags)
@@ -177,3 +214,14 @@ def _folder(copies: list[bytes], music_dir: Path) -> str:
     # Decoded as Beets does, so that encoding them again gives back their bytes.
     folder = os.path.commonpath([Path(os.fsdecode(copy)).parent for copy in copies])
     return relative_report(os.fsencode(folder), music_dir)
+
+
+def review_unavailable(album: Album, error: Exception) -> ExplainedError:
+    """The failure to report when ``album``'s review cannot be built: it is
+    saved, and its record deleted, so nothing will clean it up.
+    """
+    names = AlbumNames.model_validate(album)
+    return ExplainedError(
+        f"{names.albumartist} - {names.album} was added to the library, and stays "
+        f"there, but its review could not be shown: {exception_reason(error)}"
+    )
