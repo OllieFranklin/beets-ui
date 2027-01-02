@@ -31,10 +31,7 @@ from tests.importing import (
     tracks,
 )
 from tests.permissions import read_only
-from tests.seed import (
-    DUMMY,
-    PASTEL_BLUES,
-)
+from tests.seed import DUMMY, PASTEL_BLUES
 
 
 def _fail_after_the_first_copy(monkeypatch: pytest.MonkeyPatch) -> None:

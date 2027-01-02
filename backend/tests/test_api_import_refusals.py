@@ -26,11 +26,7 @@ from tests.importing import (
 )
 from tests.inbox_builder import InboxFile, build_inbox
 from tests.permissions import read_only
-from tests.seed import (
-    DUMMY,
-    PASTEL_BLUES,
-    WHITE_ALBUM,
-)
+from tests.seed import DUMMY, PASTEL_BLUES, WHITE_ALBUM
 
 # Refusals: each is checked to write nothing.
 

@@ -24,7 +24,8 @@ from beets_ui.models.interrupted import ImportInterrupted, InterruptedAlbum
 from beets_ui.models.left_out import LeftOutFile
 from tests.inbox_builder import InboxFile, build_inbox
 from tests.library_builder import TrackSpec, build_library
-from tests.seed import INBOX_FILES, SHORT_RELEASE
+from tests.releases import SHORT_RELEASE
+from tests.seed import INBOX_FILES
 lazy from beets_ui.models.imports import AlbumQuestion
 
 type _MaybeStatus = ImportStatus | None
