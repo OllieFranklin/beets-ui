@@ -20,7 +20,8 @@ class ImportedAlbum(StrictModel):
     - ``candidate``: with the tags of the candidate you chose. Its files were
       written with them: if one cannot be, the import fails and the album is
       cleaned up. Files the release has no track for are not imported.
-    - ``own``: with its files' own tags. Its files were copied unchanged.
+    - ``own``: with its files' own tags. Its files were copied unchanged, and
+      written only with any edits made in its review.
     - ``own_edited``: with its files' own tags, as you edited them. Its files
       were written with them, as for a candidate.
     """
@@ -28,6 +29,7 @@ class ImportedAlbum(StrictModel):
     result: Literal["imported"]
     folders: AlbumFolders
     tags: TagsUsed
+    edited: bool = Field(description="Whether you edited its tags in its review.")
     album_id: int
     track_count: int
     left_out: AlbumLeftOut

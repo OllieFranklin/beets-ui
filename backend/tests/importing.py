@@ -1,13 +1,15 @@
 """Data areas, API helpers and fault injection shared by the import tests."""
 
 import hashlib
+import os
 import sys
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal, NamedTuple
+lazy import sqlite3
 lazy from collections.abc import Mapping, Sequence
-lazy from pathlib import Path
 
 from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
@@ -343,3 +345,34 @@ def build_trio(inbox: Path) -> None:
             for number, title in enumerate(("One", "Two", "Three"), start=1)
         ],
     )
+
+
+type Stored = str | int | float | None
+
+
+def track_rows(areas: Areas, *columns: str) -> list[tuple[Stored, ...]]:
+    """``columns`` of the imported tracks' rows, in the order they were added:
+    all but the library's own track.
+    """
+    with read_only_connection(areas.library) as conn:
+        rows = [
+            [row[column] for column in columns]
+            for row in _named(conn.execute("SELECT * FROM items WHERE id > 1 ORDER BY id"))
+        ]
+    return TypeAdapter(list[tuple[Stored, ...]]).validate_python(rows)
+
+
+def row_paths(areas: Areas) -> list[str]:
+    """Each imported track's file, relative to the music area, as its row names it."""
+    with read_only_connection(areas.library) as conn:
+        rows = _named(conn.execute("SELECT * FROM items WHERE id > 1 ORDER BY id"))
+    paths = TypeAdapter(list[bytes]).validate_python([row["path"] for row in rows])
+    return [Path(os.fsdecode(path)).as_posix() for path in paths]
+
+
+def _named(cursor: sqlite3.Cursor) -> list[dict[str, object]]:
+    names = [column[0] for column in cursor.description]
+    return [
+        dict(zip(names, row, strict=True))
+        for row in TypeAdapter(list[tuple[object, ...]]).validate_python(cursor.fetchall())
+    ]

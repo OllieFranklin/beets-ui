@@ -19,6 +19,7 @@ from tests.seed import (
     AGAETIS_BYRJUN,
     COLOSSAL_YOUTH,
     CONATUS,
+    DEDICATION,
     DUMMY,
     LOADED,
     MEZZANINE,
@@ -26,6 +27,7 @@ from tests.seed import (
     PASTEL_BLUES,
     SIMPLE_THINGS,
     STRIDULUM,
+    TAIGA,
     WHITE_ALBUM,
 )
 
@@ -137,6 +139,8 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
                 SIMPLE_THINGS,
                 CONATUS,
                 STRIDULUM,
+                TAIGA,
+                DEDICATION,
             )
         ),
     ]
@@ -208,7 +212,16 @@ def test_the_seeded_inbox_is_listed_as_albums_in_import_order(areas: Areas) -> N
                         folders=[],
                     )
                     for album, folder in enumerate(
-                        (LOADED, PAINFUL, COLOSSAL_YOUTH, SIMPLE_THINGS, CONATUS, STRIDULUM),
+                        (
+                            LOADED,
+                            PAINFUL,
+                            COLOSSAL_YOUTH,
+                            SIMPLE_THINGS,
+                            CONATUS,
+                            STRIDULUM,
+                            TAIGA,
+                            DEDICATION,
+                        ),
                         start=5,
                     )
                 ),

@@ -51,7 +51,7 @@ def test_the_inbox_is_listed_without_a_library(areas: Areas) -> None:
     response = areas.client().get("/api/inbox")
 
     assert response.status_code == 200, response.text
-    assert len(Inbox.model_validate_json(response.content).albums) == 11
+    assert len(Inbox.model_validate_json(response.content).albums) == 13
 
 
 def test_an_empty_inbox_has_no_albums_or_folders(tmp_path: Path) -> None:

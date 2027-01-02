@@ -55,6 +55,7 @@ function outcome(album: AlbumResult): Outcome {
         tone: "success",
         detail: [
           tagsUsed[album.tags],
+          ...(album.edited ? ["Edited in its review"] : []),
           formatCount(album.track_count, "track"),
           ...(album.duplicates === null
             ? []

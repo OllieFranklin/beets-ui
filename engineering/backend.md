@@ -47,6 +47,9 @@ Paths are relative to `backend/src/beets_ui/`.
 | Settling an album once it is saved: its review, what the answer does, and its result  | `library/settling.py`                                                   |
 | The areas an import uses, and the library it writes to                                | `library/import_target.py`                                              |
 | An album's review: its tags read from both files, and removing it                     | `library/review.py`, `removal.py`                                       |
+| The tags a review can edit, each with its kind and range                              | `library/editable_tags.py`                                              |
+| Saving a review's edits, and putting everything back when that fails                  | `library/review_edits.py`, `edit_undo.py`                               |
+| The refusals of edits to tags, before an album is added or in its review              | `library/edit_errors.py`                                                |
 | Asking about one album until it is answered, looking it up again in between           | `library/relookup.py`                                                   |
 | Edits to a waiting album's own tags, kept apart from its files until it is added      | `library/own_tag_edits.py`                                              |
 | Each candidate, and what each option would store, worked out without writing          | `library/match_detail.py`                                               |

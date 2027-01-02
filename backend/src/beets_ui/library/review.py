@@ -13,6 +13,7 @@ lazy from pathlib import Path
 from beets.library import Album, Item, ReadError
 from pydantic import TypeAdapter, ValidationError
 
+from beets_ui.library.editable_tags import EDITABLE_TAGS
 from beets_ui.library.fields import AlbumNames, AlbumRelease, ItemPath
 from beets_ui.library.paths import relative_report
 from beets_ui.library.reasons import ExplainedError, exception_reason
@@ -38,7 +39,7 @@ def _compared_tags() -> list[str]:
     return sorted(Item.writable_media_fields - _NOT_COMPARED)
 
 
-def _value(item: Item, tag: str) -> TagValue | None:
+def tag_value(item: Item, tag: str) -> TagValue | None:
     """``item``'s value for ``tag``, or None if Beets reads it as empty."""
     try:
         value = _VALUE.validate_python(item.get(tag))
@@ -54,7 +55,7 @@ def _value(item: Item, tag: str) -> TagValue | None:
 
 def _read(path: bytes, tags: list[str]) -> _Tags:
     item = Item.from_path(path)
-    return {tag: value for tag in tags if (value := _value(item, tag)) is not None}
+    return {tag: value for tag in tags if (value := tag_value(item, tag)) is not None}
 
 
 def _compare(tag: str, before: TagValue | None, now: TagValue | None) -> TagComparison | None:
@@ -151,11 +152,11 @@ class SavedAlbum:
 
 
 def album_review(
-    saved: SavedAlbum, relative: Callable[[bytes], str], music_dir: Path
+    saved: SavedAlbum, relative: Callable[[bytes], str], music_dir: Path, save_error: str | None
 ) -> AlbumReview:
     """The review of ``saved``. ``relative`` reports an inbox path as the API
     does, and ``music_dir`` is the music area as Beets has it, which each
-    copy's path starts with.
+    copy's path starts with. ``save_error`` is why its last edits were not saved.
     """
     tags = _compared_tags()
     tracks = [
@@ -189,6 +190,8 @@ def album_review(
         path=_folder([track.copy for track in tracks], music_dir),
         duplicates=saved.duplicates,
         tags=_comparisons(album_tags, first),
+        editable=list(EDITABLE_TAGS),
+        save_error=save_error,
         tracks=[
             ReviewedTrack(
                 original=relative(track.original),

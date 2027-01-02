@@ -164,7 +164,7 @@
       },
       "AlbumReview": {
         "additionalProperties": false,
-        "description": "An album just saved, waiting to be kept or removed:\n``POST /api/import/answer`` with ``keep`` or ``remove``.\n\nIts tags are read from the files on disk: each copy in the music folder\nand the original in the inbox it came from. The album's tags are those\nevery track agrees on, both before and now, among the tracks whose files\nwere both read. A tag the tracks disagree on is listed on each track\ninstead. A track either of whose files could not be read lists no tags,\nand is left out of the album's.",
+        "description": "An album just saved, waiting to be kept or removed:\n``POST /api/import/answer`` with ``keep``, which can edit its tags, or\n``remove``.\n\nIts tags are read from the files on disk: each copy in the music folder\nand the original in the inbox it came from. The album's tags are those\nevery track agrees on, both before and now, among the tracks whose files\nwere both read. A tag the tracks disagree on is listed on each track\ninstead. A track either of whose files could not be read lists no tags,\nand is left out of the album's.",
         "properties": {
           "album": {
             "description": "The album's number, as its question had it. An answer names it, so an answer meant for another album is refused.",
@@ -195,6 +195,14 @@
             ],
             "description": "What became of the albums already in the library that it duplicated, or null. An album it replaced is gone already, and removing this one won't bring it back."
           },
+          "editable": {
+            "description": "Every tag that can be edited, by tag name, including those with no value. None can be while any track has a copy_error.",
+            "items": {
+              "$ref": "#/components/schemas/EditableTag"
+            },
+            "title": "Editable",
+            "type": "array"
+          },
           "folders": {
             "description": "Its folders in the inbox, relative to it, with forward slashes.",
             "items": {
@@ -219,6 +227,18 @@
             ],
             "description": "The MusicBrainz release it was matched to, or null with its own tags.",
             "title": "Release Id"
+          },
+          "save_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why saving the last keep's edits failed, or null. The album is still in the library, as it was before them, and waits again.",
+            "title": "Save Error"
           },
           "tags": {
             "description": "The album's tags, by tag name.",
@@ -252,6 +272,8 @@
           "path",
           "duplicates",
           "tags",
+          "editable",
+          "save_error",
           "tracks"
         ],
         "title": "AlbumReview",
@@ -360,7 +382,10 @@
               "invalid_release_id",
               "blank_tag",
               "invalid_number",
-              "track_not_found"
+              "track_not_found",
+              "tag_not_editable",
+              "invalid_value",
+              "copy_unreadable"
             ],
             "title": "Error",
             "type": "string"
@@ -694,6 +719,77 @@
           "revision"
         ],
         "title": "EditOwnTagsAnswer",
+        "type": "object"
+      },
+      "EditableTag": {
+        "additionalProperties": false,
+        "description": "A tag that ``keep`` can edit, whether or not it has a value now.",
+        "properties": {
+          "kind": {
+            "description": "The value it takes: a string, a number, a boolean, or a list of strings.",
+            "enum": [
+              "text",
+              "whole_number",
+              "decimal",
+              "yes_no",
+              "list"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "level": {
+            "description": "album: edited for the whole album, which sets it on every track, even where they disagree. track: edited on each track.",
+            "enum": [
+              "album",
+              "track"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "maximum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A number's largest value. Null for other kinds.",
+            "title": "Maximum"
+          },
+          "minimum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A number's smallest value. Null for other kinds.",
+            "title": "Minimum"
+          },
+          "required": {
+            "description": "Whether it must have a value, so it can't be cleared.",
+            "title": "Required",
+            "type": "boolean"
+          },
+          "tag": {
+            "description": "Beets' name for the tag.",
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "level",
+          "kind",
+          "required",
+          "minimum",
+          "maximum"
+        ],
+        "title": "EditableTag",
         "type": "object"
       },
       "ExistingAlbum": {
@@ -1174,6 +1270,17 @@
             ],
             "description": "The album being looked up again, after a search, release ID or rescan, with its question as it was. It waits again once it has been looked up. Null otherwise."
           },
+          "saving": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlbumReview"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The album whose review's edits are being saved, with its review as it was. It is then kept, or waits in its review again if saving fails. Null otherwise."
+          },
           "status": {
             "const": "running",
             "title": "Status",
@@ -1186,7 +1293,8 @@
           "left_out",
           "status",
           "looking_up",
-          "editing"
+          "editing",
+          "saving"
         ],
         "title": "ImportRunning",
         "type": "object"
@@ -1359,7 +1467,7 @@
       },
       "ImportedAlbum": {
         "additionalProperties": false,
-        "description": "An album added to the library.\n\n- ``candidate``: with the tags of the candidate you chose. Its files were\n  written with them: if one cannot be, the import fails and the album is\n  cleaned up. Files the release has no track for are not imported.\n- ``own``: with its files' own tags. Its files were copied unchanged.\n- ``own_edited``: with its files' own tags, as you edited them. Its files\n  were written with them, as for a candidate.",
+        "description": "An album added to the library.\n\n- ``candidate``: with the tags of the candidate you chose. Its files were\n  written with them: if one cannot be, the import fails and the album is\n  cleaned up. Files the release has no track for are not imported.\n- ``own``: with its files' own tags. Its files were copied unchanged, and\n  written only with any edits made in its review.\n- ``own_edited``: with its files' own tags, as you edited them. Its files\n  were written with them, as for a candidate.",
         "properties": {
           "album_id": {
             "title": "Album Id",
@@ -1375,6 +1483,11 @@
               }
             ],
             "description": "Null if the library had no album it duplicated."
+          },
+          "edited": {
+            "description": "Whether you edited its tags in its review.",
+            "title": "Edited",
+            "type": "boolean"
           },
           "folders": {
             "description": "Relative to the inbox, with forward slashes.",
@@ -1415,6 +1528,7 @@
           "result",
           "folders",
           "tags",
+          "edited",
           "album_id",
           "track_count",
           "left_out",
@@ -1750,7 +1864,7 @@
       },
       "KeepAnswer": {
         "additionalProperties": false,
-        "description": "Keep the album under review in the library, and go on with the next.",
+        "description": "Keep the album under review in the library, and go on with the next.\n\nWith edits, they are first written to the library and to the copies in\nthe music folder, which are moved if their paths change. If that fails,\nnothing is changed, and the album waits in its review again, with a\n``save_error``. The inbox is never written.\n\nAn edit gives a tag's new value, or null to clear it, as a blank text or\nan empty list does. A tag left out is unchanged, except that editing\n``artist`` or ``albumartist`` also sets ``artists`` or ``albumartists``\nto that one name, unless it is edited too. The review's ``editable``\nlists the tags that can be edited.",
         "properties": {
           "action": {
             "const": "keep",
@@ -1760,6 +1874,18 @@
           "album": {
             "title": "Album",
             "type": "integer"
+          },
+          "album_tags": {
+            "$ref": "#/components/schemas/TagEdits",
+            "description": "Edits to the album's tags. Each applies to every track."
+          },
+          "tracks": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TagEdits"
+            },
+            "description": "Each track's edits, by its copy's path as the review reports it.",
+            "title": "Tracks",
+            "type": "object"
           }
         },
         "required": [
@@ -2613,6 +2739,19 @@
           "change"
         ],
         "title": "TagComparison",
+        "type": "object"
+      },
+      "TagEdits": {
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/TagValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "type": "object"
       },
       "TagValue": {

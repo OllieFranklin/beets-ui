@@ -3,7 +3,7 @@
 Status: **partly built**. The API imports a folder of the inbox, album by
 album, waits for an answer about each (a release, the files' own tags, or
 skip, and whether to replace an album already in the library or keep both),
-reviews each album once it is saved, to keep or remove it, and cleans up an
+reviews each album once it is saved, to edit its tags and keep it, or remove it, and cleans up an
 album an interrupted import left half-imported. The
 inbox page lists the inbox as albums and starts an import of one folder.
 How those work is in [importing.md](../../engineering/importing.md) and
@@ -231,7 +231,8 @@ says it is in the library and where, shows any duplicate it replaced or was
 kept beside, and the tags Beets manages, the album's and then each track's,
 before (the inbox original) and now (the library copy), read from both
 files, with each change marked; unchanged tags are hidden until you ask.
-Keep goes on; Remove from library, after confirming, removes it as
+Any tag but the release ID and lyrics can be edited in the "now" column, and
+the edits are written when you keep the album, or discarded. Keep goes on; Remove from library, after confirming, removes it as
 `beet remove -d` would. Still to come:
 
 - **You see:**
@@ -240,20 +241,15 @@ Keep goes on; Remove from library, after confirming, removes it as
   - A third column: what changed each tag (the match, a plugin by name, or
     you), and blanked (`zero`) and removed (`scrub`) told apart. Each track
     shows its lyrics (text expandable) and its embedded art.
-  - The release ID, which identifies the release and can't be edited here.
 
   You can:
-  - **Edit any value in the "now" column, in place.** Edits wait until you
-    continue: you see how many there are and can discard them. File paths
-    update as you type. If you change a title, artist or album, you are
-    offered to look up lyrics and cover art again with the new values,
-    because they were looked up with the old ones.
-  - **Keep** it, which saves any edits.
+  - See a file's new path as you type an edit that changes it.
+  - Look up lyrics and cover art again after changing a title, artist or
+    album, because they were looked up with the old values.
 
 - **Underneath:**
-  - Edits are written to the library copy together, as `beet modify` would.
-    Because tags are written again, `zero` and `scrub` run again, which keeps
-    the result consistent. If an edit changes the path, the files are moved.
+  - Saving edits writes tags again, so `zero` and `scrub` will run again,
+    which keeps the result consistent.
   - Looking up lyrics and art again runs what `beet lyrics` and
     `beet fetchart` do, for this album only.
   - The comparison reads raw tags too, once `scrub` can remove tags Beets

@@ -61,6 +61,9 @@ AnswerRefusal = Literal[
     "blank_tag",
     "invalid_number",
     "track_not_found",
+    "tag_not_editable",
+    "invalid_value",
+    "copy_unreadable",
 ]
 
 InvalidDataProblem = Literal["invalid_library_data"]

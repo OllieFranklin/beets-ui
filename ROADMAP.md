@@ -36,7 +36,7 @@ release it is, then add it to the library, and then review every tag, fix
 anything, and keep or remove it. The flow, what happens underneath and the
 decisions are in [docs/design/import.md](docs/design/import.md).
 
-Roughly 10 stories, in this order. Each is a vertical slice, its API and its
+Roughly 8 stories, in this order. Each is a vertical slice, its API and its
 screen together, so it can be tried in the browser. Stories that bring the
 screens up to what the API already does
 ([importing.md](engineering/importing.md)) come first. The kit grows with
@@ -46,15 +46,14 @@ comes with the first story that needs it.
 1. **Choosing several albums (1):**
    - importing several albums in one import, chosen one by one in the inbox,
      including dropping albums you didn't choose
-2. **Review and progress (4):**
-   - editing any tag in the review, and looking up lyrics and art again
+2. **Review and progress (2):**
    - live progress while saving, and the position in a several-album import
    - the end of an import, with importing again
 3. **Plugins (5):**
    - running plugins safely, plus `fromfilename`, `zero`, `scrub` and
      `titlecase`
-   - `fetchart` and `embedart`
-   - `lyrics`
+   - `fetchart` and `embedart`, including looking up art again in the review
+   - `lyrics`, including looking them up again in the review
    - `chroma`
    - `autobpm`, if it can be installed on Python 3.15
 

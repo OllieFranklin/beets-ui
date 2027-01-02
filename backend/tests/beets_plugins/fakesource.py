@@ -11,7 +11,8 @@ Release IDs are read as ``fake-…``, bare or at the end of a link to
 added for this source.
 
 It also refuses to write tags into a file in :data:`FULL_DISK_RELEASE`'s
-folder, through Beets' ``write`` event, as a full disk would.
+folder, or one a test names (:data:`tests.fake_source.full_when_written`),
+through Beets' ``write`` event, as a full disk would.
 
 Allowed to import Beets, like the builders (see test_beets_boundary.py).
 """
@@ -31,7 +32,7 @@ from beets.util.id_extractors import PATTERN_BY_SOURCE, extract_release_id
 lazy from beets.events import AfterWriteEventArgs, WriteEventArgs
 lazy from beets.library import Item
 
-from tests.fake_source import searched, searches_open, spoil_when_written
+from tests.fake_source import full_when_written, searched, searches_open, spoil_when_written
 from tests.seed import (
     FULL_DISK_RELEASE,
     RELEASES,
@@ -88,7 +89,8 @@ class FakeSourcePlugin(MetadataSourcePlugin):
 
 def _refuse_full_disk(**event: Unpack[WriteEventArgs]) -> None:
     """Beets' ``write`` event, sent before it writes tags into a file."""
-    if Path(os.fsdecode(event["path"])).parent.name == FULL_DISK_RELEASE.album:
+    path = Path(os.fsdecode(event["path"]))
+    if path.parent.name == FULL_DISK_RELEASE.album or path.name in full_when_written:
         raise WriteError(event["path"], OSError(errno.ENOSPC, os.strerror(errno.ENOSPC)))
 
 

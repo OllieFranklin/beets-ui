@@ -105,6 +105,9 @@ const messageBodyCodes = {
   blank_tag: true,
   invalid_number: true,
   track_not_found: true,
+  tag_not_editable: true,
+  invalid_value: true,
+  copy_unreadable: true,
 } satisfies Record<MessageBody["error"], true>;
 
 function isMessageBodyCode(code: string): code is MessageBody["error"] {
@@ -239,6 +242,21 @@ function bodyMessage(body: ErrorBody): string {
       );
     case "track_not_found":
       return "One of the edited tracks is no longer in the album, so nothing was changed. The import is shown as it is now: edit again.";
+    case "tag_not_editable":
+      return withDetails(
+        "One of the edited tags can't be edited, so nothing was changed.",
+        body.message,
+      );
+    case "invalid_value":
+      return withDetails(
+        "One of the edits isn't a value its tag can hold, so nothing was changed.",
+        body.message,
+      );
+    case "copy_unreadable":
+      return withDetails(
+        "One of the album's files in the music folder can't be read, so its tags can't be edited and nothing was changed. Discard your edits to keep the album as it is.",
+        body.message,
+      );
     case "library_not_found":
       return "There is no library in the config folder. Check that the folder holding your library.db is mounted as /config.";
     case "library_exists":

@@ -64,6 +64,11 @@ CONATUS = "Zola Jesus - Conatus"
 one screen width."""
 STRIDULUM = "Zola Jesus - Stridulum"
 """As ``CONATUS``, at the other screen width."""
+TAIGA = "Zola Jesus - Taiga"
+"""A plain album, for the end-to-end tests to edit in its review at one screen
+width."""
+DEDICATION = "Zomby - Dedication"
+"""As ``TAIGA``, at the other screen width."""
 
 INBOX_FILES = (
     InboxFile(
@@ -284,6 +289,42 @@ INBOX_FILES = (
         album="Stridulum",
         track=2,
         year=2010,
+    ),
+    InboxFile(
+        f"{TAIGA}/01 Dangerous Days.flac",
+        "flac",
+        title="Dangerous Days",
+        artist="Zola Jesus",
+        album="Taiga",
+        track=1,
+        year=2014,
+    ),
+    InboxFile(
+        f"{TAIGA}/02 Hunger.mp3",
+        "mp3",
+        title="Hunger",
+        artist="Zola Jesus",
+        album="Taiga",
+        track=2,
+        year=2014,
+    ),
+    InboxFile(
+        f"{DEDICATION}/01 Witch Hunt.mp3",
+        "mp3",
+        title="Witch Hunt",
+        artist="Zomby",
+        album="Dedication",
+        track=1,
+        year=2011,
+    ),
+    InboxFile(
+        f"{DEDICATION}/02 Natalia's Song.flac",
+        "flac",
+        title="Natalia's Song",
+        artist="Zomby",
+        album="Dedication",
+        track=2,
+        year=2011,
     ),
 )
 """The demo inbox: albums of generated audio files, waiting to be imported."""

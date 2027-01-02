@@ -39,6 +39,7 @@ const IMPORTED: Extract<AlbumResult, { result: "imported" }> = {
   result: "imported",
   folders: [PASTEL],
   tags: "candidate",
+  edited: false,
   album_id: 8,
   track_count: 2,
   left_out: [{ path: `${PASTEL}/cover.jpg`, reason: "not_audio" }],
@@ -171,6 +172,7 @@ const running: ImportStatus = {
   left_out: [],
   looking_up: null,
   editing: null,
+  saving: null,
 };
 
 function waiting(question: Partial<AlbumQuestion> = {}): ImportStatus {

@@ -15,6 +15,7 @@ import Text from "../components/ui/Text.vue";
 import { ApiError, errorMessage } from "../queries/errors";
 import {
   type AlbumQuestion,
+  type AlbumReview,
   type Answer,
   type ImportStatus,
   useAnswerImport,
@@ -72,6 +73,22 @@ const asked = computed((): { question: AlbumQuestion; busy: Busy | null } | null
     return { question: current.editing, busy: "editing" };
   }
   return null;
+});
+
+// The album in its review, or whose edits are being saved after it, when its
+// review is shown as it was with no answer allowed.
+const reviewed = computed((): { review: AlbumReview; saving: boolean } | null => {
+  const shown = view.value;
+  if (shown.kind !== "loaded") {
+    return null;
+  }
+  const current = shown.status;
+  if (current.status === "reviewing") {
+    return { review: current.review, saving: false };
+  }
+  return current.status === "running" && current.saving !== null
+    ? { review: current.saving, saving: true }
+    : null;
 });
 
 const refusal = computed((): string | null => {
@@ -151,11 +168,14 @@ function send(given: Answer): void {
             @answer="send"
           />
         </template>
-        <template v-else-if="view.status.status === 'reviewing'">
+        <!-- One review for both, so edits survive a save that fails. -->
+        <template v-else-if="reviewed !== null">
           <Text>Importing {{ view.status.folder }}: this album has been added. Review it.</Text>
           <ImportReview
-            :review="view.status.review"
-            :answering="answer.isPending.value"
+            :key="reviewed.review.album"
+            :review="reviewed.review"
+            :saving="reviewed.saving"
+            :answering="reviewed.saving || answer.isPending.value"
             @answer="send"
           />
         </template>

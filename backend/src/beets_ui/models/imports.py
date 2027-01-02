@@ -129,6 +129,12 @@ class ImportRunning(_ImportFields):
             "its question as it was. It waits again with them at once. Null otherwise."
         )
     )
+    saving: AlbumReview | None = Field(
+        description=(
+            "The album whose review's edits are being saved, with its review as it was. "
+            "It is then kept, or waits in its review again if saving fails. Null otherwise."
+        )
+    )
 
 
 class ImportWaiting(_ImportFields):

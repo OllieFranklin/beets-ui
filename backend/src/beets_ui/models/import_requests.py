@@ -7,6 +7,7 @@ from typing import Annotated, ClassVar, Literal
 from pydantic import MISSING, BaseModel, ConfigDict, Field
 
 from beets_ui.models.base import StrictModel
+lazy from beets_ui.models.review import TagValue
 
 type DuplicateChoice = Literal["replace", "keep_both"]
 """What to do with the albums already in the library that the album duplicates."""
@@ -151,11 +152,39 @@ class EditOwnTagsAnswer(StrictModel):
     )
 
 
+type TagEdits = dict[str, TagValue | None]
+"""Tags to change, by Beets' name."""
+
+
 class KeepAnswer(StrictModel):
-    """Keep the album under review in the library, and go on with the next."""
+    """Keep the album under review in the library, and go on with the next.
+
+    With edits, they are first written to the library and to the copies in
+    the music folder, which are moved if their paths change. If that fails,
+    nothing is changed, and the album waits in its review again, with a
+    ``save_error``. The inbox is never written.
+
+    An edit gives a tag's new value, or null to clear it, as a blank text or
+    an empty list does. A tag left out is unchanged, except that editing
+    ``artist`` or ``albumartist`` also sets ``artists`` or ``albumartists``
+    to that one name, unless it is edited too. The review's ``editable``
+    lists the tags that can be edited.
+    """
 
     action: Literal["keep"]
     album: int
+    album_tags: TagEdits = Field(
+        default_factory=dict[str, TagValue | None],
+        description="Edits to the album's tags. Each applies to every track.",
+    )
+    tracks: dict[str, TagEdits] = Field(
+        default_factory=dict[str, TagEdits],
+        description="Each track's edits, by its copy's path as the review reports it.",
+    )
+
+    def has_edits(self) -> bool:
+        """Whether it changes any tag."""
+        return bool(self.album_tags) or any(self.tracks.values())
 
 
 class RemoveAnswer(StrictModel):

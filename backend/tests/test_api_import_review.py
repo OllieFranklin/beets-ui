@@ -74,7 +74,7 @@ def test_an_album_waits_in_its_review_with_every_tag_before_and_now_read_from_it
         in_library = tracks(client)
 
     review = status.review
-    assert review.model_copy(update={"tags": [], "tracks": []}) == AlbumReview(
+    assert review.model_copy(update={"tags": [], "tracks": [], "editable": []}) == AlbumReview(
         album=waiting.question.album,
         album_id=1,
         album_artist="Nina Simone",
@@ -85,6 +85,8 @@ def test_an_album_waits_in_its_review_with_every_tag_before_and_now_read_from_it
         path="Nina Simone/Pastel Blues",
         duplicates=None,
         tags=[],
+        editable=[],
+        save_error=None,
         tracks=[],
     )
     assert in_library == [
@@ -154,6 +156,7 @@ def test_keeping_the_album_leaves_it_in_the_library_and_ends_the_import(areas: A
                 result="imported",
                 folders=[PASTEL_BLUES],
                 tags="own",
+                edited=False,
                 album_id=1,
                 track_count=2,
                 left_out=PASTEL_BLUES_COVER,
