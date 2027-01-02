@@ -62,7 +62,8 @@ path as `own_tags` reports it. A field left out is unchanged (Pydantic's
 `MISSING`, so the schema says so). The answer is checked under the lock,
 as the others are, so a refused one changes nothing: a blank album artist,
 album, title or artist is refused with `blank_tag`, a year, track or disc
-number below 1 with `invalid_number` (null clears it), and a file the album
+number below 1 or above its maximum with `invalid_number` (null clears
+it), and a file the album
 does not have with `track_not_found`.
 
 - **Kept apart.** `AlbumQuestionLoop` keeps the edits in `OwnTagEdits`
@@ -78,9 +79,10 @@ does not have with `track_not_found`.
   said: a changed year clears the month and day; a changed artist or album
   artist becomes its multi-valued tag alone (`artists`, `albumartists`) and
   clears the sort, credit and MusicBrainz ID tags that named the one
-  before; a changed album artist also sets the compilation flag (true only
-  for Beets' `va_name`, "Various Artists"), which picks the album's folder;
-  and an empty `albumartists` becomes the album artist. `own_tags`
+  before; an empty `albumartists` becomes the album artist; and every
+  track's compilation flag, which picks the album's folder, is set from
+  the final album artist, whatever its file or the alignment said: true
+  only for Beets' `va_name`, "Various Artists". `own_tags`
   compares the copies with the files' tags, and `own_tags_edited` says
   whether they differ from what adding the files' own tags would store in
   any file, as the album tags shown come from the first file only
@@ -108,10 +110,13 @@ does not have with `track_not_found`.
 - A rescan does not group the inbox again: files moved to another folder
   are not found, and the album's folders are read as they were found.
 - The compilation flag, and the artists' multi-valued, sort, credit and
-  MusicBrainz ID tags, are never shown and cannot be edited. Each is set
-  only as a changed tag implies; otherwise it is stored as `ASIS` or the
-  files have it. So a corrected artist loses its sort name and ID, which
+  MusicBrainz ID tags, are never shown and cannot be edited. The flag
+  follows the album artist, and the others are set only as a changed tag
+  implies; otherwise they are stored as the files have them. So a corrected artist loses its sort name and ID, which
   are not guessed again.
-- A number is refused only below 1. Whether a format's tag can hold a
-  large one is left to the write when the album is saved; a write that
-  fails fails the import, and the album is cleaned up.
+- A year is refused outside 1 to 9999, and a track or disc number outside
+  1 to 65535, the most MP4 holds. A number too large for a format would
+  fail the write only when the album is saved, and with `replace` that
+  comes after the albums being replaced are removed (`manipulate_files`),
+  so they would be lost. A new format holding less would need a lower
+  maximum.

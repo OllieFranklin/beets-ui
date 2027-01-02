@@ -27,6 +27,8 @@ from beets_ui.library.import_errors import (
 )
 from beets_ui.library.paths import relative_report
 from beets_ui.models.import_requests import (
+    MAX_TRACK_NUMBER,
+    MAX_YEAR,
     Answer,
     ApplyAnswer,
     AsIsAnswer,
@@ -257,22 +259,24 @@ def _check_adding(answer: ApplyAnswer | AsIsAnswer, question: AlbumQuestion) -> 
 def _check_edits(answer: EditOwnTagsAnswer, question: AlbumQuestion) -> None:
     """Refuse edits unless they are for the question's current revision, name
     only the album's files, leave no required tag blank, and give only
-    positive numbers.
+    numbers from 1 to a maximum every format can hold. A number too large
+    would fail the write only once the album is saved: with ``replace``,
+    after the albums it replaces are removed.
     """
     if answer.revision != question.revision:
         raise RevisionNotCurrentError(answer.revision, question.revision)
     album = answer.album_tags
     _check_text("album artist", album.albumartist, None)
     _check_text("album title", album.album, None)
-    _check_number("year", album.year, None)
+    _check_number("year", album.year, MAX_YEAR, None)
     paths = {file.path for file in question.own_tags.files}
     for path, track in answer.tracks.items():
         if path not in paths:
             raise TrackNotFoundError(path)
         _check_text("title", track.title, path)
         _check_text("artist", track.artist, path)
-        _check_number("track number", track.track, path)
-        _check_number("disc number", track.disc, path)
+        _check_number("track number", track.track, MAX_TRACK_NUMBER, path)
+        _check_number("disc number", track.disc, MAX_TRACK_NUMBER, path)
 
 
 def _check_text(tag: str, value: str | MISSING, path: str | None) -> None:
@@ -280,6 +284,6 @@ def _check_text(tag: str, value: str | MISSING, path: str | None) -> None:
         raise BlankTagError(tag, path)
 
 
-def _check_number(tag: str, value: int | MISSING | None, path: str | None) -> None:
-    if isinstance(value, int) and value < 1:
-        raise InvalidNumberError(tag, path)
+def _check_number(tag: str, value: int | MISSING | None, maximum: int, path: str | None) -> None:
+    if isinstance(value, int) and not 1 <= value <= maximum:
+        raise InvalidNumberError(tag, maximum, path)

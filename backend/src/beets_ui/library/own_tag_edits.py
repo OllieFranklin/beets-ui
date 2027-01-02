@@ -110,9 +110,11 @@ def _follow(item: Item, file: EditableTags) -> None:
         item.update({"month": 0, "day": 0})
     if now.artist != file.artist:
         item.update(_artist_tags("artist", now.artist))
+    # On every track, whatever its file said, or the alignment guessed from
+    # the files' album artists before the edits.
+    item.update({"comp": now.albumartist == config["va_name"].as_str()})
     if now.albumartist != file.albumartist:
         item.update(_artist_tags("albumartist", now.albumartist))
-        item.update({"comp": now.albumartist == config["va_name"].as_str()})
     elif not AlbumArtists.model_validate(item).albumartists:
         item.update({"albumartists": [now.albumartist]})
 

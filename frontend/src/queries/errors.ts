@@ -228,7 +228,7 @@ function bodyMessage(body: ErrorBody): string {
       return withDetails("That tag can't be left empty, so nothing was changed.", body.message);
     case "invalid_number":
       return withDetails(
-        "Years and track and disc numbers must be whole numbers above 0, or empty, so nothing was changed.",
+        "Years must be from 1 to 9999, and track and disc numbers from 1 to 65535, or empty, so nothing was changed.",
         body.message,
       );
     case "track_not_found":

@@ -97,7 +97,15 @@ class RescanAnswer(StrictModel):
     album: int
 
 
-_NUMBER = "A positive whole number, or null for none. Left out, it is unchanged."
+MAX_YEAR = 9999
+"""The largest year an edit may give: four digits, as a date's year has."""
+MAX_TRACK_NUMBER = 65535
+"""The largest track or disc number an edit may give: the most every format
+Beets writes can hold (MP4 keeps each in 16 bits)."""
+
+
+def _number(maximum: int) -> str:
+    return f"A whole number from 1 to {maximum}, or null for none. Left out, it is unchanged."
 
 
 class AlbumTagEdits(StrictModel):
@@ -109,7 +117,7 @@ class AlbumTagEdits(StrictModel):
         default=MISSING, description="The album artist. Can't be blank."
     )
     album: str | MISSING = Field(default=MISSING, description="The album's title. Can't be blank.")
-    year: int | MISSING | None = Field(default=MISSING, description=_NUMBER)
+    year: int | MISSING | None = Field(default=MISSING, description=_number(MAX_YEAR))
 
 
 class TrackTagEdits(StrictModel):
@@ -119,8 +127,8 @@ class TrackTagEdits(StrictModel):
     artist: str | MISSING = Field(
         default=MISSING, description="The track's artist. Can't be blank."
     )
-    track: int | MISSING | None = Field(default=MISSING, description=_NUMBER)
-    disc: int | MISSING | None = Field(default=MISSING, description=_NUMBER)
+    track: int | MISSING | None = Field(default=MISSING, description=_number(MAX_TRACK_NUMBER))
+    disc: int | MISSING | None = Field(default=MISSING, description=_number(MAX_TRACK_NUMBER))
 
 
 class EditOwnTagsAnswer(StrictModel):

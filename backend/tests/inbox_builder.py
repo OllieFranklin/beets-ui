@@ -47,7 +47,9 @@ class InboxFile:
     year: int = 0
     month: int = 0
     day: int = 0
-    other: Mapping[str, str | list[str]] = field(default_factory=dict[str, str | list[str]])
+    other: Mapping[str, str | list[str] | bool] = field(
+        default_factory=dict[str, str | list[str] | bool]
+    )
     """Any other tags, by Beets' names, such as ``artist_sort``."""
 
 

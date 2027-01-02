@@ -289,3 +289,66 @@ def test_edits_that_change_only_a_later_file_still_count(areas: Areas) -> None:
         assert album.tags == "own_edited"
 
     assert sorted(tags.year for tags in _copies(areas).values()) == [1994, 1994]
+
+
+def test_an_album_artist_given_to_a_split_album_files_every_track_under_it(
+    areas: Areas,
+) -> None:
+    """The files' album artists differ, so the alignment guessed a
+    compilation; the edit settles it for both tracks.
+    """
+    _build_various_with_ids(areas, One="Alice", Two="Bob")
+    with areas.client() as client:
+        _add_edited(client, VARIOUS, {"album_tags": {"albumartist": "Alice"}})
+
+    copies = _copies(areas)
+    assert sorted(copies) == ["Alice/Mixed/01 One.mp3", "Alice/Mixed/02 Two.mp3"]
+    assert {tags.comp for tags in copies.values()} == {False}
+
+
+def test_a_compilation_edited_in_a_title_stays_one(areas: Areas) -> None:
+    build_inbox(
+        areas.inbox / VARIOUS,
+        [
+            InboxFile(
+                f"0{track} {title}.mp3",
+                "mp3",
+                title=title,
+                artist=artist,
+                album="Mixed",
+                track=track,
+                other={"albumartist": "Various Artists", "comp": True},
+            )
+            for track, title, artist in ((1, "One", "Alice"), (2, "Two", "Bob"))
+        ],
+    )
+    with areas.client() as client:
+        _add_edited(client, VARIOUS, {"tracks": {f"{VARIOUS}/01 One.mp3": {"title": "Uno"}}})
+
+    copies = _copies(areas)
+    assert sorted(copies) == ["Compilations/Mixed/01 Uno.mp3", "Compilations/Mixed/02 Two.mp3"]
+    assert {tags.comp for tags in copies.values()} == {True}
+
+
+def test_the_largest_numbers_allowed_are_stored(areas: Areas) -> None:
+    """In the demo album's FLAC and MP3 files."""
+    with areas.client() as client:
+        _add_edited(
+            client,
+            PASTEL_BLUES,
+            {
+                "album_tags": {"year": 9999},
+                "tracks": {
+                    f"{PASTEL_BLUES}/01 Be My Husband.flac": {"track": 65535, "disc": 65535},
+                    f"{PASTEL_BLUES}/02 Nobody Knows You When You're Down and Out.mp3": {
+                        "track": 65534,
+                        "disc": 65535,
+                    },
+                },
+            },
+        )
+
+    assert sorted((tags.year, tags.disc, tags.track) for tags in _copies(areas).values()) == [
+        (9999, 65535, 65534),
+        (9999, 65535, 65535),
+    ]

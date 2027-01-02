@@ -240,7 +240,7 @@ export interface components {
             albumartist?: string;
             /**
              * Year
-             * @description A positive whole number, or null for none. Left out, it is unchanged.
+             * @description A whole number from 1 to 9999, or null for none. Left out, it is unchanged.
              */
             year?: number | null;
         };
@@ -1293,7 +1293,7 @@ export interface components {
             artist?: string;
             /**
              * Disc
-             * @description A positive whole number, or null for none. Left out, it is unchanged.
+             * @description A whole number from 1 to 65535, or null for none. Left out, it is unchanged.
              */
             disc?: number | null;
             /**
@@ -1303,7 +1303,7 @@ export interface components {
             title?: string;
             /**
              * Track
-             * @description A positive whole number, or null for none. Left out, it is unchanged.
+             * @description A whole number from 1 to 65535, or null for none. Left out, it is unchanged.
              */
             track?: number | null;
         };

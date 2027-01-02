@@ -239,6 +239,10 @@ def test_edits_that_match_an_album_in_the_library_list_it_as_a_duplicate(areas: 
         ({"album_tags": {"year": 0}}, 400, "invalid_number"),
         ({"tracks": {BE_MY_HUSBAND: {"track": -1}}}, 400, "invalid_number"),
         ({"tracks": {NOBODY_KNOWS: {"disc": 0}}}, 400, "invalid_number"),
+        ({"album_tags": {"year": 10000}}, 400, "invalid_number"),
+        ({"album_tags": {"year": 10**20}}, 400, "invalid_number"),
+        ({"tracks": {BE_MY_HUSBAND: {"track": 65536}}}, 400, "invalid_number"),
+        ({"tracks": {NOBODY_KNOWS: {"disc": 65536}}}, 400, "invalid_number"),
         ({"tracks": {f"{PASTEL_BLUES}/cover.jpg": {"title": "Cover"}}}, 404, "track_not_found"),
     ],
 )

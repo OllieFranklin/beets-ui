@@ -208,13 +208,15 @@ class BlankTagError(ImportAnswerRefusedError):
 
 @final
 class InvalidNumberError(ImportAnswerRefusedError):
-    """An edit gives a year, track or disc number that is not positive."""
+    """An edit gives a year, track or disc number below 1 or above its
+    maximum.
+    """
 
     code = "invalid_number"
 
-    def __init__(self, tag: str, path: str | None) -> None:
+    def __init__(self, tag: str, maximum: int, path: str | None) -> None:
         super().__init__(
-            f"The {tag} of {_tag_place(path)} must be a whole number above 0, or empty."
+            f"The {tag} of {_tag_place(path)} must be a whole number from 1 to {maximum}, or empty."
         )
 
 
