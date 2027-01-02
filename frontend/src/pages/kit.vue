@@ -73,22 +73,21 @@ const entryColumns: Column<SampleEntry>[] = [
   },
 ];
 
-type SampleFolder = { name: string; choosable: boolean; folders: SampleFolder[] };
+type SampleFolder = { name: string; tickable: boolean; folders: SampleFolder[] };
 
 const sampleFolders: SampleFolder[] = [
   {
-    name: "A folder that can be chosen",
-    choosable: true,
+    name: "A folder, partly ticked",
+    tickable: false,
     folders: [
-      { name: "One that can't", choosable: false, folders: [] },
-      { name: "Another that can't", choosable: false, folders: [] },
+      { name: "An item that is ticked", tickable: true, folders: [] },
+      { name: "An item that isn't", tickable: true, folders: [] },
+      { name: "One that can't be", tickable: false, folders: [] },
     ],
   },
-  { name: "Another that can be chosen", choosable: true, folders: [] },
 ];
 
-// The first folder starts chosen, so the page shows how a chosen item looks.
-const chosenFolder = ref<SampleFolder | undefined>(sampleFolders[0]);
+const tickedItems = ref(["An item that is ticked"]);
 
 const sampleOptions = [
   { key: "first", name: "An option that is chosen", note: "With a line of detail" },
@@ -278,18 +277,19 @@ const sampleChanges: SampleChange[] = [
       <Stack>
         <Heading :level="2">Tree</Heading>
         <Text tone="muted">
-          One item can be chosen; items that can't be chosen can still be opened and closed.
+          Any number of items can be ticked, and ticking one ticks those below it. An item with
+          nothing to tick can still be opened and closed.
         </Text>
         <Tree
-          v-slot="{ item, choosable }"
-          v-model:chosen="chosenFolder"
+          v-slot="{ item, canTick }"
+          v-model:ticked="tickedItems"
           label="Sample tree"
           :items="sampleFolders"
           :item-key="(folder) => folder.name"
           :children="(folder) => folder.folders"
-          :choosable="(folder) => folder.choosable"
+          :tickable="(folder) => folder.tickable"
         >
-          <Text :tone="choosable ? 'default' : 'muted'">{{ item.name }}</Text>
+          <Text :tone="canTick ? 'default' : 'muted'">{{ item.name }}</Text>
         </Tree>
       </Stack>
 

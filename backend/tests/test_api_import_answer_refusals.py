@@ -20,10 +20,7 @@ from tests.importing import (
     start_waiting,
     tracks,
 )
-from tests.seed import (
-    AGAETIS_BYRJUN,
-    PASTEL_BLUES,
-)
+from tests.seed import AGAETIS_BYRJUN, PASTEL_BLUES
 
 # Refused answers: each leaves the import as it was.
 

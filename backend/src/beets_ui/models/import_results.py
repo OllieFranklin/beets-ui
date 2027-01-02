@@ -64,6 +64,17 @@ class NotImportedAlbum(StrictModel):
     left_out: AlbumLeftOut
 
 
+class NotFoundAlbum(StrictModel):
+    """A chosen album that was not asked about, because no album started in
+    its folder any more when its turn came: the inbox changed after the
+    import started. ``folders`` holds only the folder it was chosen by.
+    """
+
+    result: Literal["not_found"]
+    folders: AlbumFolders
+    left_out: AlbumLeftOut
+
+
 class RemovedAlbum(StrictModel):
     """An album added to the library, then removed from it in its review: its
     rows, its copies in the music folder, its art and its emptied folders are
@@ -139,7 +150,13 @@ class FailedAlbum(StrictModel):
 
 
 type FinishedAlbum = (
-    ImportedAlbum | RemovedAlbum | FailedAlbum | SkippedAlbum | SkippedByAnswer | NotImportedAlbum
+    ImportedAlbum
+    | RemovedAlbum
+    | FailedAlbum
+    | SkippedAlbum
+    | SkippedByAnswer
+    | NotImportedAlbum
+    | NotFoundAlbum
 )
 
 type AlbumResult = Annotated[FinishedAlbum, Field(discriminator="result")]

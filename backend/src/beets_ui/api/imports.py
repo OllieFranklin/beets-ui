@@ -18,11 +18,11 @@ def router(context: AppContext) -> APIRouter:
         responses=error_responses(ImportRefused, ImportUnavailable),
     )
     def start_import(request: ImportRequest) -> ImportRunning:
-        """Start importing a folder of the inbox, as ``beet import`` would.
+        """Start importing albums of the inbox, as ``beet import`` would.
         Returns at once; ``GET /api/import`` follows it. Each album is looked
         up, and then waits for an answer: ``POST /api/import/answer``.
         """
-        return context.importer.start(context.import_areas(), request.folder)
+        return context.importer.start(context.import_areas(), request.albums)
 
     @routes.get("/api/import")
     def import_status() -> ImportStatus | None:

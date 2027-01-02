@@ -33,10 +33,7 @@ from tests.importing import (
     start_and_hold,
     tracks,
 )
-from tests.seed import (
-    DUMMY,
-    PASTEL_BLUES,
-)
+from tests.seed import DUMMY, PASTEL_BLUES
 
 
 def test_an_album_a_restart_left_half_copied_is_cleaned_up_at_startup(

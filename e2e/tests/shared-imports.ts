@@ -4,10 +4,10 @@ import { join } from "node:path";
 
 import { expect, type APIRequestContext } from "@playwright/test";
 
-// Nine tests import on e2e-app, the server every project shares, each an
-// album of its own from the demo inbox: the api project's import of Pastel
-// Blues, and at each width the inbox page's (stopped once it waits), the
-// import page's (added to the library with its files' own tags, and kept in
+// Eleven tests import on e2e-app, the server every project shares, each an
+// album of its own, or two, from the demo inbox: the api project's import of
+// Pastel Blues, and at each width the inbox page's (stopped once it waits), its
+// import of two albums in one go (both skipped), the import page's (added to the library with its files' own tags, and kept in
 // its review), the import page's of an album twice (the second time kept
 // beside the first), the import page's of an album whose tags are edited
 // before it is added, and the import page's of an album removed in its
@@ -61,7 +61,11 @@ export async function waitingAlbum(request: APIRequestContext, folder: string): 
   let album: number | undefined;
   await expect(async () => {
     const status: unknown = await (await request.get("/api/import")).json();
-    expect(status).toMatchObject({ status: "waiting", folder, question: { folders: [folder] } });
+    expect(status).toMatchObject({
+      status: "waiting",
+      chosen: [folder],
+      question: { folders: [folder] },
+    });
     album = questionAlbum(status);
   }).toPass();
   if (album === undefined) {
@@ -70,10 +74,10 @@ export async function waitingAlbum(request: APIRequestContext, folder: string): 
   return album;
 }
 
-/** Starts importing `folder` through the API, once no other import runs. */
+/** Starts importing the album in `folder` through the API, once no other import runs. */
 export async function startWhenFree(request: APIRequestContext, folder: string): Promise<void> {
   await expect(async () => {
-    const started = await request.post("/api/import", { data: { folder } });
+    const started = await request.post("/api/import", { data: { albums: [folder] } });
     expect(started.status()).toBe(202);
   }).toPass();
 }

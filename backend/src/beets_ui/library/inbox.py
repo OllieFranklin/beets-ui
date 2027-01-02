@@ -1,7 +1,7 @@
-"""Read a folder of the inbox as Beets' read stage would, without writing to it.
+"""Read folders of the inbox as Beets' read stage would, without writing to them.
 
-One reader, :func:`read_albums`, for the import (:func:`read_tasks`) and for
-listing the inbox, so the two find the same albums. Beets' own reader
+One reader for the import (:func:`read_tasks`) and for listing the inbox
+(:func:`read_albums`), so the two find the same albums. Beets' own reader
 (``ImportTaskFactory.read_item``) would also write into the inbox for two
 kinds of file. beets-ui's leaves those out instead, with every other file
 that is not imported, and reports them. See engineering/importing.md.
@@ -9,7 +9,7 @@ that is not imported, and reports them. See engineering/importing.md.
 
 import os
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath, PureWindowsPath
+from pathlib import Path
 from typing import override
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -23,36 +23,14 @@ from beets.util import sorted_walk
 
 from beets_ui.library.album_task import AlbumTask
 from beets_ui.library.fields import WaveInfo
-from beets_ui.library.import_errors import ImportFolderNotFoundError, InvalidImportFolderError
 from beets_ui.library.paths import relative_report
+from beets_ui.models.import_results import NotFoundAlbum
 from beets_ui.models.left_out import LeftOutFile, LeftOutReason
 lazy from beets_ui.library.import_run import ImportRun
 lazy from beets_ui.library.import_target import ImportTarget
 
 _WAVE_FORMAT_MPEGLAYER3 = 0x55
 """The WAV format tag of MP3 audio, which Beets would remux into a new file."""
-
-
-def resolve_folder(inbox_dir: Path, folder: str) -> Path:
-    """The folder to import: ``folder``, relative to the inbox.
-
-    Raises :class:`InvalidImportFolderError` if it is absolute, contains
-    ``..``, or resolves outside the inbox (through a link), and
-    :class:`ImportFolderNotFoundError` if it is not a folder.
-    """
-    # Checked for both kinds of path, whatever the server's platform, so a
-    # client cannot rely on one being read as relative.
-    if PurePosixPath(folder).is_absolute() or PureWindowsPath(folder).anchor:
-        raise InvalidImportFolderError("absolute")
-    if ".." in PureWindowsPath(folder).parts:
-        raise InvalidImportFolderError("parent")
-    inbox = inbox_dir.resolve()
-    resolved = (inbox / folder).resolve()
-    if not resolved.is_relative_to(inbox):
-        raise InvalidImportFolderError("outside")
-    if not resolved.is_dir():
-        raise ImportFolderNotFoundError(folder)
-    return resolved
 
 
 @dataclass(frozen=True)
@@ -75,15 +53,22 @@ class NoAudio:
     left_out: list[LeftOutFile]
 
 
-def read_albums(top: bytes, inbox: Path, item_type: type[Item]) -> Iterator[ReadAlbum | NoAudio]:
-    """The albums under ``top``, a folder of the resolved ``inbox``, in the
-    order Beets' read stage finds them, each file read as ``item_type``.
+def read_albums(inbox: Path) -> Iterator[ReadAlbum | NoAudio]:
+    """The albums in the resolved ``inbox``, in the order Beets' read stage
+    finds them.
 
     Files are grouped into albums by Beets' own ``albums_in_dir``, and each is
     read with ``Item.from_path``, which only reads it.
     """
-    for folders, paths in albums_in_dir(top):
-        yield _read_album(folders, paths, inbox, item_type)
+    for folders, paths in albums_in_dir(os.fsencode(inbox)):
+        yield _read_album(folders, paths, inbox, Item)
+
+
+def has_audio(paths: Sequence[bytes], inbox: Path) -> bool:
+    """Whether any of the files at ``paths`` can be imported, so that Beets'
+    grouping of them is an album. Opens them only until one can.
+    """
+    return any(isinstance(_read_item(path, inbox, Item), Item) for path in paths)
 
 
 def reread_album(folders: Sequence[bytes], inbox: Path) -> ReadAlbum | NoAudio:
@@ -121,21 +106,36 @@ def _read_album(
 
 
 def read_tasks(
-    session: ImportSession, run: ImportRun, target: ImportTarget
+    session: ImportSession, chosen: Sequence[bytes], run: ImportRun, target: ImportTarget
 ) -> Iterator[ImportTask]:
-    """The albums in the session's folder, as Beets' ``read_tasks`` finds them,
-    read by :func:`read_albums`. Files in a folder with no importable audio
-    belong to no album, and are reported on the import.
+    """The albums in the session's folders that start in a ``chosen`` folder,
+    as Beets' ``read_tasks`` finds them, each file read as the listing reads it.
+
+    An album not chosen is dropped here, before it is a task, so nothing in
+    Beets ever sees it, and its files are not reported. Files in a folder with
+    no importable audio belong to no album, and are reported on the import.
+
+    The inbox may change while earlier albums wait for their answers. A chosen
+    album that no longer starts in its folder by the time it is read is
+    reported as not found, once every other album has finished.
     """
-    [toppath] = session.paths
-    for found in read_albums(toppath, run.inbox, _ImportedItem):
-        match found:
-            case ReadAlbum():
-                task = AlbumTask(toppath, found.folders, found.items, found.left_out, run, target)
-                yield from task.handle_created(session)
-            case NoAudio():
-                run.add_left_out(found.left_out)
-    yield SentinelImportTask(toppath, None)
+    unread = dict.fromkeys(chosen)
+    for toppath in session.paths:
+        for folders, paths in albums_in_dir(toppath):
+            if folders[0] not in unread and has_audio(paths, run.inbox):
+                continue
+            match _read_album(folders, paths, run.inbox, _ImportedItem):
+                case ReadAlbum() as found:
+                    unread.pop(folders[0], None)
+                    task = AlbumTask(
+                        toppath, found.folders, found.items, found.left_out, run, target
+                    )
+                    yield from task.handle_created(session)
+                case NoAudio() as found:
+                    run.add_left_out(found.left_out)
+        yield SentinelImportTask(toppath, None)
+    for start in unread:
+        run.add_album(NotFoundAlbum(result="not_found", folders=[run.relative(start)], left_out=[]))
 
 
 def _read_item(path: bytes, inbox: Path, item_type: type[Item]) -> Item | LeftOutReason:

@@ -19,7 +19,7 @@ Paths are relative to `backend/src/beets_ui/`.
 | Whether a data area can be used, raised as `AreaUnavailableError`                     | `areas.py`                                                              |
 | Exporting and checking `openapi.json`                                                 | `openapi.py`                                                            |
 | Every request and response body in `openapi.json`, one module per area of the API     | `models/health.py`, `tracks.py`, `imports.py`, `inbox.py`, `library.py` |
-| What a client sends to `/api/import`: the folder, and the answers                     | `models/import_requests.py`                                             |
+| What a client sends to `/api/import`: the albums, and the answers                     | `models/import_requests.py`                                             |
 | What became of each album an import finished                                          | `models/import_results.py`                                              |
 | The review of an album just saved: every tag before and now                           | `models/review.py`                                                      |
 | Files an import leaves out, and an album's folders in the inbox                       | `models/left_out.py`                                                    |
@@ -50,8 +50,9 @@ Paths are relative to `backend/src/beets_ui/`.
 | Edits to a waiting album's own tags, kept apart from its files until it is added      | `library/own_tag_edits.py`                                              |
 | Each candidate, and what each option would store, worked out without writing          | `library/match_detail.py`                                               |
 | Each option's duplicates, found without writing, and the answer's decision about them | `library/duplicates.py`                                                 |
-| Reading a folder of the inbox as Beets would: one reader for both uses                | `library/inbox.py`                                                      |
-| Listing the inbox as albums, and which folders can be imported                        | `library/inbox_listing.py`                                              |
+| The albums chosen for an import: checking them, and the folders to hand to Beets      | `library/chosen_albums.py`                                              |
+| Reading the inbox as Beets would: one reader for both uses                            | `library/inbox.py`                                                      |
+| Listing the inbox as albums, and its folders as a tree                                | `library/inbox_listing.py`                                              |
 | The saving record and its copy listener, and cleaning up after an interrupted import  | `library/saving.py`, `recovery.py`                                      |
 | Deleting an album's files from the music area safely, for cleanup and removal         | `library/music_files.py`                                                |
 | Strict models of the attributes read from Beets' objects                              | `library/fields.py`                                                     |

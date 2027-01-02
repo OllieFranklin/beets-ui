@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 
-import { formatCount } from "../format";
+import { formatCount, formatFolders } from "../format";
 import type {
   AlbumQuestion,
   Answer,
@@ -216,7 +216,7 @@ function names(): string {
 <template>
   <Stack>
     <Stack gap="xs">
-      <Heading :level="2">{{ question.folders.join(", ") }}</Heading>
+      <Heading :level="2">{{ formatFolders(question.folders) }}</Heading>
       <LeftOutFiles :files="question.left_out" />
     </Stack>
     <Alert tone="info">

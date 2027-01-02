@@ -1,5 +1,5 @@
 """A Beets metadata source for tests: it offers the releases in
-``tests.seed.RELEASES``, and never touches the network.
+``tests.releases.RELEASES``, and never touches the network.
 
 ``tests/conftest.py`` makes Beets load it in place of ``musicbrainz``, by
 adding this folder to Beets' ``pluginpath``. Beets loads it as the plugin
@@ -32,7 +32,7 @@ lazy from beets.events import AfterWriteEventArgs, WriteEventArgs
 lazy from beets.library import Item
 
 from tests.fake_source import searched, searches_open, spoil_when_written
-from tests.seed import (
+from tests.releases import (
     FULL_DISK_RELEASE,
     RELEASES,
     UNREACHABLE_ARTIST,

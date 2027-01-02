@@ -18,6 +18,21 @@ export function formatCount(count: number, singular: string, plural = `${singula
   return `${String(count)} ${count === 1 ? singular : plural}`;
 }
 
+/** A folder of the inbox as the API names it; the inbox itself is `.`. */
+export function formatFolder(path: string): string {
+  return path === "." ? "Inbox" : path;
+}
+
+/** An album's folders, or the albums an import was started with by theirs. */
+export function formatFolders(paths: string[]): string {
+  return paths.map(formatFolder).join(", ");
+}
+
+/** What an import was started with: one album's folder, or how many albums. */
+export function formatChosen(chosen: string[]): string {
+  return chosen.length === 1 ? formatFolders(chosen) : formatCount(chosen.length, "album");
+}
+
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",

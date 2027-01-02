@@ -2,7 +2,7 @@
 import waits. Refused answers are in test_api_import_answer_refusals.py.
 
 Albums are looked up in the fake metadata source (tests/conftest.py), which
-offers the releases in tests.seed.RELEASES. Each test runs the app's
+offers the releases in tests.releases.RELEASES. Each test runs the app's
 lifespan (``with client``), so that an import still waiting when the test
 ends is stopped.
 """
@@ -36,13 +36,8 @@ from tests.importing import (
     tracks,
 )
 from tests.inbox_builder import InboxFile, build_inbox, read_tags
-from tests.seed import (
-    AGAETIS_BYRJUN,
-    FULL_DISK_RELEASE,
-    PASTEL_BLUES,
-    UNREACHABLE_ARTIST,
-    WHITE_ALBUM,
-)
+from tests.releases import FULL_DISK_RELEASE, UNREACHABLE_ARTIST
+from tests.seed import AGAETIS_BYRJUN, PASTEL_BLUES, WHITE_ALBUM
 
 PASTEL_BLUES_OFFERED = [
     Offered("Nina Simone", "Pastel Blues", 1965, 2, 100.0, "FakeSource", "Philips"),
@@ -83,7 +78,8 @@ def test_an_import_waits_on_each_album_with_its_candidates_best_first(areas: Are
             },
         )
 
-        assert (first.folder, first.albums, first.left_out) == (two, [], [])
+        assert first.chosen == [f"{two}/{PASTEL_BLUES}", f"{two}/{AGAETIS_BYRJUN}"]
+        assert (first.albums, first.left_out) == ([], [])
         assert asked(first.question) == Asked(
             album=first.question.album,
             folders=[f"{two}/{PASTEL_BLUES}"],

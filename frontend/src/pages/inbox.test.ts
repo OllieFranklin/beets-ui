@@ -24,39 +24,27 @@ enableAutoUnmount(afterEach);
 const PASTEL = "Nina Simone - Pastel Blues";
 const WHITE = "The Beatles - The Beatles";
 
-/** A folder that imports `albums`, or, with a reason, can't be imported. */
+/** A folder, where the album at the position `album` starts, if one does. */
 function folder(
   path: string,
-  { album = null, albums = [], folders = [], reason = null }: FolderFields = {},
+  { album = null, folders = [] }: { album?: number | null; folders?: InboxFolder[] } = {},
 ): InboxFolder {
-  return {
-    path,
-    name: path.split("/").at(-1) ?? path,
-    importable: reason === null,
-    not_importable: reason,
-    album,
-    albums,
-    folders,
-  };
+  return { path, name: path.split("/").at(-1) ?? path, album, folders };
 }
-
-type FolderFields = {
-  album?: number | null;
-  albums?: number[];
-  folders?: InboxFolder[];
-  reason?: InboxFolder["not_importable"];
-};
 
 /** The inbox itself, holding `folders`, and maybe an album of loose tracks. */
 function root(folders: InboxFolder[], album: number | null = null): InboxFolder {
-  return { ...folder(".", { album, folders, reason: "whole_inbox" }), name: "Inbox" };
+  return { ...folder(".", { album, folders }), name: "Inbox" };
 }
+
+const USUAL = { name_usable: true, mixed_album_tags: false };
 
 // The seeded inbox, shortened: an album with cover art, a multi-disc album
 // whose discs are folders, and a folder of scans that is no album.
 const seeded: Inbox = {
   albums: [
     {
+      ...USUAL,
       folders: [PASTEL],
       disc_folders: [],
       track_count: 2,
@@ -65,6 +53,7 @@ const seeded: Inbox = {
       left_out: [{ path: `${PASTEL}/cover.jpg`, reason: "not_audio" }],
     },
     {
+      ...USUAL,
       folders: [WHITE, `${WHITE}/CD1`, `${WHITE}/CD2`],
       disc_folders: [`${WHITE}/CD1`, `${WHITE}/CD2`],
       track_count: 3,
@@ -76,43 +65,39 @@ const seeded: Inbox = {
   left_out: [{ path: "Scans/front.jpg", reason: "not_audio" }],
   folders: [
     root([
-      folder(PASTEL, { album: 0, albums: [0] }),
-      folder("Scans", { reason: "no_album" }),
+      folder(PASTEL, { album: 0 }),
+      folder("Scans"),
       // The album's disc folders are not folders of their own.
-      folder(WHITE, { album: 1, albums: [1] }),
+      folder(WHITE, { album: 1 }),
     ]),
   ],
 };
 
-/** The seeded inbox, with one folder above both albums, which imports them. */
+/** The seeded inbox, with one folder above both albums. */
 const withParent: Inbox = {
   ...seeded,
   folders: [
     root([
       folder("Downloads", {
-        albums: [0, 1],
         folders: seeded.folders.flatMap((inbox) => inbox.folders),
       }),
     ]),
   ],
 };
 
-const SET = { track_count: 2, formats: ["MP3"], disc_count: 2, left_out: [] };
+const SET = { ...USUAL, track_count: 2, formats: ["MP3"], disc_count: 2, left_out: [] };
 
 /** An album whose discs are folders side by side, in a folder or at the top. */
 function siblingDiscs(parent: string): Inbox {
   const discs = ["Set Disc 1", "Set Disc 2"].map((disc) =>
     parent === "." ? disc : `${parent}/${disc}`,
   );
-  const first = folder(discs[0] ?? "", {
-    album: 0,
-    reason: parent === "." ? "part_of_album_at_top" : "part_of_album",
-  });
+  const first = folder(discs[0] ?? "", { album: 0 });
   return {
     // Beets adds folders below a disc to the album; the server says which are discs.
     albums: [{ ...SET, folders: [...discs, `${discs[0] ?? ""}/Scans`], disc_folders: discs }],
     left_out: [],
-    folders: [root(parent === "." ? [first] : [folder(parent, { albums: [0], folders: [first] })])],
+    folders: [root(parent === "." ? [first] : [folder(parent, { folders: [first] })])],
   };
 }
 
@@ -167,7 +152,7 @@ function item(wrapper: VueWrapper, name: string): DOMWrapper<Element> {
   return found;
 }
 
-async function choose(wrapper: VueWrapper, name: string): Promise<void> {
+async function tick(wrapper: VueWrapper, name: string): Promise<void> {
   await item(wrapper, name).trigger("click");
   await flushPromises();
 }
@@ -184,6 +169,11 @@ function toImport(wrapper: VueWrapper): string {
     throw new Error("No To import section");
   }
   return section.textContent;
+}
+
+/** What the item says of itself: `true`, `false`, `mixed`, or nothing to tick. */
+function ticked(wrapper: VueWrapper, name: string): string | undefined {
+  return item(wrapper, name).attributes("aria-checked");
 }
 
 describe("the inbox page", () => {
@@ -234,7 +224,7 @@ describe("the inbox page", () => {
 
     expect(wrapper.get("[role=tree]").attributes("aria-label")).toBe("Inbox folders");
     expect(wrapper.findAll("[role=treeitem]").map((treeItem) => treeItem.text())).toEqual([
-      "▾InboxImporting the whole inbox isn't possible yet: choose a folder in it",
+      "▾Inbox",
       `${PASTEL}Album · 2 tracks · FLAC, MP3 · 1 disc · 1 file left out`,
       "ScansNo album here",
       `${WHITE}Album · 3 tracks · FLAC, MP3 · 2 discs (CD1, CD2)`,
@@ -242,17 +232,18 @@ describe("the inbox page", () => {
     expect(item(wrapper, WHITE).attributes("aria-level")).toBe("2");
   });
 
-  it("shows an album whose discs are sibling folders as one row, chosen through the folder above", async () => {
-    const wrapper = await show(siblingDiscs("Boxed"));
+  it.each(["Boxed", "."])(
+    "shows an album whose discs are sibling folders in %s as one row, to tick on its own",
+    async (parent) => {
+      const wrapper = await show(siblingDiscs(parent));
 
-    expect(item(wrapper, "Set Disc 1, Set Disc 2").text()).toBe(
-      "Set Disc 1, Set Disc 2Album · 2 tracks · MP3 · 2 discsIts discs are in separate folders: choose the folder above",
-    );
-    await choose(wrapper, "Set Disc 1, Set Disc 2");
-    expect(toImport(wrapper)).toContain("Choose a folder above.");
-    await choose(wrapper, "Boxed");
-    expect(toImport(wrapper)).toContain("Boxed: 1 album, 2 tracks");
-  });
+      expect(item(wrapper, "Set Disc 1, Set Disc 2").text()).toBe(
+        "Set Disc 1, Set Disc 2Album · 2 tracks · MP3 · 2 discs",
+      );
+      await tick(wrapper, "Set Disc 1, Set Disc 2");
+      expect(toImport(wrapper)).toContain("1 album, 2 tracks");
+    },
+  );
 
   it("names the disc folders the server gives below the album's row", async () => {
     const wrapper = await show({
@@ -264,43 +255,79 @@ describe("the inbox page", () => {
           disc_folders: ["Album/CD1", "Album/CD2"],
         },
       ],
-      folders: [root([folder("Album", { album: 0, albums: [0] })])],
+      folders: [root([folder("Album", { album: 0 })])],
     });
 
     expect(item(wrapper, "Album").text()).toContain("2 discs (CD1, CD2)");
   });
 
-  it("says when a folder's name can't be imported", async () => {
+  it("says when an album can't be imported for its folder's name, and ticks the others", async () => {
     const wrapper = await show({
-      ...seeded,
-      folders: [root([folder("Caf\\xe9", { reason: "name_not_usable" })])],
+      albums: [
+        { ...SET, folders: ["Caf\\xe9"], disc_folders: [], name_usable: false },
+        { ...SET, folders: ["Fine"], disc_folders: [] },
+      ],
+      left_out: [],
+      folders: [root([folder("Caf\\xe9", { album: 0 }), folder("Fine", { album: 1 })])],
     });
 
     expect(item(wrapper, "Caf\\xe9").text()).toContain(
-      "beets-ui can't import a folder with this name, such as one that isn't valid text: rename it",
+      "beets-ui can't import a folder with this name, which isn't valid text: rename it",
     );
+    await tick(wrapper, "Caf\\xe9");
+    expect(toImport(wrapper)).toContain("Tick an album above.");
+    await tick(wrapper, "Inbox");
+    expect(ticked(wrapper, "Caf\\xe9")).toBeUndefined();
+    expect(ticked(wrapper, "Inbox")).toBe("true");
+    expect(importButton(wrapper).text()).toBe("Import 1 album");
   });
 
-  it("says how to import sibling disc folders at the top of the inbox", async () => {
-    const wrapper = await show(siblingDiscs("."));
+  it("gives tracks loose beside other albums a row of their own, to tick without them", async () => {
+    const wrapper = await show({
+      albums: [
+        { ...SET, folders: ["."], disc_folders: [] },
+        { ...SET, folders: ["Other"], disc_folders: [] },
+      ],
+      left_out: [],
+      folders: [root([folder("Other", { album: 1 })], 0)],
+    });
 
-    expect(item(wrapper, "Set Disc 1, Set Disc 2").text()).toContain(
-      "Its discs are in separate folders: put them in a folder of their own to import them",
-    );
+    await tick(wrapper, "Tracks in this folder");
+
+    expect(ticked(wrapper, "Inbox")).toBe("mixed");
+    expect(ticked(wrapper, "Other")).toBe("false");
+    expect(toImport(wrapper)).toContain("1 album, 2 tracks");
   });
 
-  it("shows an album of tracks loose in the inbox on the inbox's row, and says how to import it", async () => {
+  it("shows loose tracks that are the inbox's only album on the inbox's row", async () => {
     const wrapper = await show({
       albums: [{ ...SET, folders: ["."], disc_folders: [] }],
       left_out: [],
       folders: [root([], 0)],
     });
 
-    expect(item(wrapper, "Inbox").text()).toBe(
-      "InboxAlbum · 2 tracks · MP3 · 2 discsImporting the whole inbox isn't possible yet: put these tracks in a folder of their own to import them",
-    );
-    await choose(wrapper, "Inbox");
-    expect(item(wrapper, "Inbox").attributes("aria-selected")).toBe("false");
+    expect(item(wrapper, "Inbox").text()).toBe("InboxAlbum · 2 tracks · MP3 · 2 discs");
+    await tick(wrapper, "Inbox");
+    expect(ticked(wrapper, "Inbox")).toBe("true");
+  });
+
+  it("warns of an album whose files' album tags differ, on its row, and again once it is chosen", async () => {
+    const [pastel, white] = seeded.albums;
+    if (pastel === undefined || white === undefined) {
+      throw new Error("The seeded inbox has two albums");
+    }
+    const wrapper = await show({
+      ...seeded,
+      albums: [{ ...pastel, mixed_album_tags: true }, white],
+    });
+
+    expect(item(wrapper, PASTEL).text()).toContain("Mixed album tags");
+    expect(item(wrapper, WHITE).text()).not.toContain("Mixed album tags");
+    await tick(wrapper, WHITE);
+    expect(toImport(wrapper)).not.toContain("album tags differ");
+    await tick(wrapper, PASTEL);
+    expect(toImport(wrapper)).toContain("album tags differ");
+    expect(toImport(wrapper)).toContain(`belong together: ${PASTEL}.`);
   });
 
   it("lists files in no album, collapsed", async () => {
@@ -312,69 +339,107 @@ describe("the inbox page", () => {
     expect(files.text()).toContain("Scans/front.jpg: not audio");
   });
 
-  it("shows the albums a chosen folder would import, and its files left out, collapsed", async () => {
+  it("shows a ticked album and its files left out, collapsed", async () => {
     const wrapper = await show(seeded);
 
-    await choose(wrapper, PASTEL);
+    await tick(wrapper, PASTEL);
 
-    expect(item(wrapper, PASTEL).attributes("aria-selected")).toBe("true");
-    expect(toImport(wrapper)).toContain(`${PASTEL}: 1 album, 2 tracks, asked about in this order:`);
+    expect(ticked(wrapper, PASTEL)).toBe("true");
+    expect(toImport(wrapper)).toContain("1 album, 2 tracks, asked about in this order:");
     const leftOut = wrapper
       .findAll("details")
       .find((details) => details.text().includes("left out"));
     expect(leftOut?.get("summary").text()).toBe("1 file left out");
     expect(leftOut?.attributes("open")).toBeUndefined();
     expect(leftOut?.text()).toContain(`${PASTEL}/cover.jpg: not audio`);
-    expect(importButton(wrapper).attributes("disabled")).toBeUndefined();
   });
 
-  it("lists a parent folder's albums in import order, with their total tracks", async () => {
+  it("names the number of albums on the Import button, which can't be pressed with none", async () => {
+    const wrapper = await show(seeded);
+
+    expect(importButton(wrapper).text()).toBe("Import 0 albums");
+    expect(importButton(wrapper).attributes("disabled")).toBeDefined();
+    await tick(wrapper, PASTEL);
+    expect(importButton(wrapper).text()).toBe("Import 1 album");
+    expect(importButton(wrapper).attributes("disabled")).toBeUndefined();
+    await tick(wrapper, WHITE);
+    expect(importButton(wrapper).text()).toBe("Import 2 albums");
+  });
+
+  it("ticks every album under a folder, and lists them in import order with their total tracks", async () => {
     const wrapper = await show(withParent);
 
-    await choose(wrapper, "Downloads");
+    await tick(wrapper, "Downloads");
 
+    expect([PASTEL, WHITE, "Downloads", "Inbox"].map((name) => ticked(wrapper, name))).toEqual([
+      "true",
+      "true",
+      "true",
+      "true",
+    ]);
     const text = toImport(wrapper);
-    expect(text).toContain("Downloads: 2 albums, 5 tracks, asked about in this order:");
+    expect(text).toContain("2 albums, 5 tracks, asked about in this order:");
     expect(text.indexOf(PASTEL)).toBeLessThan(text.indexOf(WHITE));
   });
 
-  it("chooses a folder with the keyboard", async () => {
+  it("shows a folder as partly ticked when only some of its albums are, and ticking it ticks the rest", async () => {
+    const wrapper = await show(withParent);
+    await tick(wrapper, "Downloads");
+
+    await tick(wrapper, PASTEL);
+
+    expect(ticked(wrapper, PASTEL)).toBe("false");
+    expect(ticked(wrapper, "Downloads")).toBe("mixed");
+    expect(toImport(wrapper)).toContain("1 album, 3 tracks");
+    await tick(wrapper, "Downloads");
+    expect(ticked(wrapper, "Downloads")).toBe("true");
+    await tick(wrapper, "Downloads");
+    expect(ticked(wrapper, "Downloads")).toBe("false");
+    expect(toImport(wrapper)).toContain("Tick an album above.");
+  });
+
+  it("keeps a folder open when it is ticked, and closes it with its arrow or the keyboard", async () => {
+    const wrapper = await show(withParent);
+
+    await tick(wrapper, "Downloads");
+    expect(item(wrapper, "Downloads").attributes("aria-expanded")).toBe("true");
+    await item(wrapper, "Downloads").get("[aria-hidden=true]:nth-child(2)").trigger("click");
+    await flushPromises();
+
+    expect(item(wrapper, "Downloads").attributes("aria-expanded")).toBe("false");
+    expect(ticked(wrapper, "Downloads")).toBe("true");
+    await item(wrapper, "Downloads").trigger("keydown", { key: "ArrowRight" });
+    await flushPromises();
+    expect(item(wrapper, "Downloads").attributes("aria-expanded")).toBe("true");
+  });
+
+  it("ticks an album with the keyboard", async () => {
     const wrapper = await show(seeded);
 
     await item(wrapper, WHITE).trigger("keydown", { key: "Enter" });
     await flushPromises();
 
-    expect(item(wrapper, WHITE).attributes("aria-selected")).toBe("true");
-    expect(toImport(wrapper)).toContain(`${WHITE}: 1 album, 3 tracks`);
+    expect(ticked(wrapper, WHITE)).toBe("true");
+    expect(toImport(wrapper)).toContain("1 album, 3 tracks");
   });
 
-  it("doesn't choose a folder that can't be imported", async () => {
+  it("has nothing to tick at a folder with no album, and keeps what is ticked", async () => {
     const wrapper = await show(seeded);
+    await tick(wrapper, PASTEL);
 
-    await choose(wrapper, "Scans");
+    await tick(wrapper, "Scans");
 
-    expect(item(wrapper, "Scans").attributes("aria-selected")).toBe("false");
-    expect(toImport(wrapper)).toContain("Choose a folder above.");
-    expect(importButton(wrapper).attributes("disabled")).toBeDefined();
+    expect(ticked(wrapper, "Scans")).toBeUndefined();
+    expect(toImport(wrapper)).toContain("1 album, 2 tracks");
   });
 
-  it("keeps the folder chosen when one that can't be imported is clicked", async () => {
-    const wrapper = await show(seeded);
-    await choose(wrapper, PASTEL);
-
-    await choose(wrapper, "Scans");
-
-    expect(item(wrapper, PASTEL).attributes("aria-selected")).toBe("true");
-    expect(toImport(wrapper)).toContain(`${PASTEL}: 1 album`);
-  });
-
-  it("starts importing the chosen folder, and goes to the import's page", async () => {
+  it("starts importing the chosen albums, named as the inbox names them, and goes to the import's page", async () => {
     const requests = serve(
       json(seeded),
       json(
         {
           status: "running",
-          folder: WHITE,
+          chosen: [WHITE],
           albums: [],
           left_out: [],
           looking_up: null,
@@ -385,12 +450,13 @@ describe("the inbox page", () => {
     );
     const router = await routerAt("/inbox");
     const wrapper = await mountPage(router);
-    await choose(wrapper, WHITE);
+    await tick(wrapper, WHITE);
+    await tick(wrapper, PASTEL);
 
     await importButton(wrapper).trigger("click");
     await flushPromises();
 
-    expect(requests).toEqual([{ path: "/api/import", body: { folder: WHITE } }]);
+    expect(requests).toEqual([{ path: "/api/import", body: { albums: [PASTEL, WHITE] } }]);
     expect(router.currentRoute.value.path).toBe("/import");
   });
 
@@ -399,7 +465,7 @@ describe("the inbox page", () => {
       "running",
       {
         status: "running",
-        folder: WHITE,
+        chosen: [WHITE],
         albums: [],
         left_out: [],
         looking_up: null,
@@ -411,7 +477,7 @@ describe("the inbox page", () => {
       "waiting",
       {
         status: "waiting",
-        folder: WHITE,
+        chosen: [WHITE],
         albums: [],
         left_out: [],
         question: {
@@ -434,7 +500,7 @@ describe("the inbox page", () => {
       "reviewing",
       {
         status: "reviewing",
-        folder: WHITE,
+        chosen: [WHITE],
         albums: [],
         left_out: [],
         review: {
@@ -470,7 +536,7 @@ describe("the inbox page", () => {
     serve(
       json(seeded),
       json({}),
-      json({ status: "finished", folder: WHITE, albums: [], left_out: [] }),
+      json({ status: "finished", chosen: [WHITE], albums: [], left_out: [] }),
     );
 
     const wrapper = await mountPage();
@@ -492,7 +558,7 @@ describe("the inbox page", () => {
       return new Promise<never>(() => undefined);
     });
     const wrapper = await mountPage();
-    await choose(wrapper, PASTEL);
+    await tick(wrapper, PASTEL);
 
     await importButton(wrapper).trigger("click");
     await importButton(wrapper).trigger("click");
@@ -508,7 +574,7 @@ describe("the inbox page", () => {
       seeded,
       json({ error: "import_running", message: "An import is already running." }, 409),
     );
-    await choose(wrapper, PASTEL);
+    await tick(wrapper, PASTEL);
 
     await importButton(wrapper).trigger("click");
     await flushPromises();

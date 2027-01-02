@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatCount } from "../format";
+import { formatCount, formatFolders } from "../format";
 import type { AlbumName, AlbumResult, LeftFile } from "../queries/imports";
 import LeftOutFiles from "./LeftOutFiles.vue";
 import Badge from "./ui/Badge.vue";
@@ -91,6 +91,13 @@ function outcome(album: AlbumResult): Outcome {
       return { badge: "Skipped", tone: "neutral", detail: "Skipped by your answer" };
     case "not_imported":
       return { badge: "Not imported", tone: "danger", detail: "The import was stopped" };
+    case "not_found":
+      return {
+        badge: "Not found",
+        tone: "danger",
+        detail:
+          "The inbox changed after the import started, and this album was no longer there as you chose it, so you weren't asked about it. Look for it in the inbox again",
+      };
   }
 }
 </script>
@@ -98,7 +105,7 @@ function outcome(album: AlbumResult): Outcome {
 <template>
   <Stack v-for="album in albums" :key="album.folders.join('/')" gap="xs">
     <Badge :tone="outcome(album).tone">{{ outcome(album).badge }}</Badge>
-    <Text weight="bold">{{ album.folders.join(", ") }}</Text>
+    <Text weight="bold">{{ formatFolders(album.folders) }}</Text>
     <Text size="sm" tone="muted">{{ outcome(album).detail }}</Text>
     <LeftOutFiles :files="album.left_out" />
   </Stack>

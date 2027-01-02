@@ -19,9 +19,8 @@ def router(context: AppContext) -> APIRouter:
     )
     def inbox() -> Inbox:
         """The inbox as an import of all of it would find it: its albums in
-        import order, the files each leaves out, and its folders as a tree,
-        each saying whether it can be imported. Every file is opened, as the
-        import opens it. Needs no library.
+        import order, the files each leaves out, and its folders as a tree.
+        Every file is opened, as the import opens it. Needs no library.
         """
         return list_inbox(inbox_dir(context.locations))
 

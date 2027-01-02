@@ -19,11 +19,13 @@ from beets_ui.library import saving
 from beets_ui.library.sqlite import read_only_connection
 from beets_ui.locations import Locations
 from beets_ui.models.imports import ImportReviewing, ImportStatus, ImportWaiting
+from beets_ui.models.inbox import Inbox
 from beets_ui.models.interrupted import ImportInterrupted, InterruptedAlbum
 from beets_ui.models.left_out import LeftOutFile
 from tests.inbox_builder import InboxFile, build_inbox
 from tests.library_builder import TrackSpec, build_library
-from tests.seed import INBOX_FILES, SHORT_RELEASE
+from tests.releases import SHORT_RELEASE
+from tests.seed import INBOX_FILES
 lazy from beets_ui.models.imports import AlbumQuestion
 
 type _MaybeStatus = ImportStatus | None
@@ -128,12 +130,29 @@ def finish_as_is(client: TestClient) -> ImportStatus:
     return status
 
 
-def import_as_is(client: TestClient, folder: str) -> ImportStatus:
-    """Import ``folder``, answering each album with its own tags, as the
-    first import (without lookups) did.
-    """
-    response = client.post("/api/import", json={"folder": folder})
+def albums_in(client: TestClient, folder: str) -> list[str]:
+    """The albums the listing gives in ``folder`` and below it, as an import names them."""
+    response = client.get("/api/inbox")
+    assert response.status_code == 200, response.text
+    starts = [album.folders[0] for album in Inbox.model_validate_json(response.content).albums]
+    return [
+        start
+        for start in starts
+        if folder == "." or start == folder or start.startswith(f"{folder}/")
+    ]
+
+
+def start_import(client: TestClient, folder: str) -> None:
+    """Start importing every album in ``folder`` and below it."""
+    response = client.post("/api/import", json={"albums": albums_in(client, folder)})
     assert response.status_code == 202, response.text
+
+
+def import_as_is(client: TestClient, folder: str) -> ImportStatus:
+    """Import every album in ``folder``, answering each with its own tags, as
+    the first import (without lookups) did.
+    """
+    start_import(client, folder)
     return finish_as_is(client)
 
 
@@ -208,8 +227,7 @@ def start_and_hold(
     ``duplicate_action``, if given), and return once ``held`` holds the import.
     """
     client = areas.client()
-    response = client.post("/api/import", json={"folder": folder})
-    assert response.status_code == 202, response.text
+    start_import(client, folder)
     # The album waits for an answer before it saves.
     waiting = settle(client)
     assert waiting.status == "waiting", waiting
@@ -257,8 +275,7 @@ def albums_folder(areas: Areas, name: str, albums: Sequence[str]) -> str:
 
 def start_waiting(client: TestClient, folder: str) -> ImportWaiting:
     """Start importing ``folder``, and return its status once the first album waits."""
-    response = client.post("/api/import", json={"folder": folder})
-    assert response.status_code == 202, response.text
+    start_import(client, folder)
     return _waiting(client)
 
 

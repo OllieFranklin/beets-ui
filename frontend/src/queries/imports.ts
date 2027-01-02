@@ -71,8 +71,8 @@ function refetchImport(queryClient: QueryClient): Promise<void> {
 }
 
 /**
- * Starts importing a folder of the inbox (`POST /api/import`), which then
- * runs on the server. Then loads the import's status again, and stays
+ * Starts importing albums of the inbox (`POST /api/import`), each named by
+ * the folder it starts in, which then runs on the server. Then loads the import's status again, and stays
  * pending until it has loaded, so a page never shows the last import as
  * current. The library changes only once an album is saved, and the library
  * page loads it again when it is shown.
@@ -80,9 +80,9 @@ function refetchImport(queryClient: QueryClient): Promise<void> {
 export function useStartImport() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (folder: string): Promise<ImportRunning> => {
+    mutationFn: async (albums: string[]): Promise<ImportRunning> => {
       const { data, error, response } = await send(() =>
-        api.POST("/api/import", { body: { folder } }),
+        api.POST("/api/import", { body: { albums } }),
       );
       if (data === undefined) {
         throw responseError(response.status, error);

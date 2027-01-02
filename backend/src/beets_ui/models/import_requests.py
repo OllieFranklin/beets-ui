@@ -1,4 +1,4 @@
-"""What a client sends to ``/api/import`` (``api/imports.py``): the folder to
+"""What a client sends to ``/api/import`` (``api/imports.py``): the albums to
 import, and the answers to an album's question.
 """
 
@@ -193,9 +193,10 @@ type Answer = Annotated[
 class ImportRequest(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, extra="forbid")
 
-    folder: str = Field(
+    albums: list[str] = Field(
         description=(
-            "The folder to import, relative to the inbox. Every album Beets finds "
-            "in it, and in the folders below it, is imported."
+            "The albums to import, each named by the first of its folders, as "
+            "GET /api/inbox gives it. They are asked about in the inbox's order, "
+            "whatever their order here. No other album is imported."
         )
     )

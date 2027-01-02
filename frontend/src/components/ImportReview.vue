@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 
-import { formatCount, formatTagValue } from "../format";
+import { formatCount, formatFolders, formatTagValue } from "../format";
 import type { AlbumName, AlbumReview, Answer, TagComparison } from "../queries/imports";
 import ActionBar from "./ui/ActionBar.vue";
 import Alert from "./ui/Alert.vue";
@@ -86,7 +86,7 @@ function remove(): void {
               ? "With its files' own tags"
               : `Release ${review.release_id}`,
             formatCount(review.track_count, "track"),
-            `From ${review.folders.join(", ")}`,
+            `From ${formatFolders(review.folders)}`,
           ].join(" · ")
         }}
       </Text>
