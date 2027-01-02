@@ -408,3 +408,49 @@ def test_an_unedited_various_artists_album_is_added_as_it_is(
     # The copies are the inbox files, byte for byte.
     copies = [digest for digest in files(areas.music).values() if digest != "folder"]
     assert sorted(copies) == sorted(inbox.values())
+
+
+UNNAMED = "Unnamed"
+"""An album whose FLAC files have no album artist."""
+
+
+@pytest.mark.parametrize(
+    ("artist", "edits", "album_artist"),
+    [
+        pytest.param(
+            "Nina Simon",
+            {"artist": "Nina Simone"},
+            ("Nina Simone", ("Nina Simone",)),
+            id="misspelt artist corrected",
+        ),
+        pytest.param(
+            "", {"artist": "Nina Simone"}, ("Nina Simone", ("Nina Simone",)), id="artist given"
+        ),
+        pytest.param("", {"title": "Renamed"}, ("", ()), id="no artist at all"),
+    ],
+)
+def test_with_no_album_artist_it_follows_the_edited_track_artists(
+    areas: Areas,
+    artist: str,
+    edits: Mapping[str, object],
+    album_artist: tuple[str, tuple[str, ...]],
+) -> None:
+    paths = [f"0{track} Song {track}.flac" for track in (1, 2)]
+    build_inbox(
+        areas.inbox / UNNAMED,
+        [
+            InboxFile(
+                path, "flac", title=f"Song {track}", artist=artist, album="Unnamed", track=track
+            )
+            for track, path in enumerate(paths, start=1)
+        ],
+    )
+    with areas.client() as client:
+        _add_edited(client, UNNAMED, {"tracks": {f"{UNNAMED}/{path}": edits for path in paths}})
+
+    copies = _copies(areas)
+    assert {(tags.albumartist, tuple(tags.albumartists)) for tags in copies.values()} == {
+        album_artist
+    }
+    if album_artist[0]:
+        assert {path.split("/")[0] for path in copies} == {album_artist[0]}

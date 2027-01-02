@@ -82,17 +82,20 @@ class OwnTagEdits:
     def _edit(self, items: list[Item], relative: Relative) -> None:
         """Set on ``items`` every tag that adding them with the edits stores.
 
-        The album artist and compilation flag are first set on every track as
-        ``ASIS`` would set them, then the edits, then the tags that follow
-        from an edited one (``_follow``). ``RETAG`` aligns nothing more
-        (``AlbumTask.align_album_level_fields``), so what the question shows
-        is what is stored.
+        The tracks' edits come first, then the album artist is set on every
+        track as ``ASIS`` would set it, so that, where the files have none,
+        it is worked out from the edited track artists, and various artists
+        are still recognised. Then the album's edits, then the tags that
+        follow from a changed one (``_follow``). ``RETAG`` aligns nothing
+        more (``AlbumTask.align_album_level_fields``), so what the question
+        shows is what is stored.
         """
         files = [_tags(item) for item in items]
+        for item in items:
+            item.update(self.tracks.get(relative(ItemPath.model_validate(item).path), {}))
         align_album_fields(Action.ASIS, items)
         for item, file in zip(items, files, strict=True):
             item.update(self.album)
-            item.update(self.tracks.get(relative(ItemPath.model_validate(item).path), {}))
             _follow(item, file)
 
 
@@ -116,7 +119,12 @@ def _follow(item: Item, file: EditableTags) -> None:
     if now.albumartist != file.albumartist:
         item.update(_artist_tags("albumartist", now.albumartist))
     elif not AlbumArtists.model_validate(item).albumartists:
-        item.update({"albumartists": [now.albumartist]})
+        item.update({"albumartists": _names(now.albumartist)})
+
+
+def _names(name: str) -> list[str]:
+    """A multi-valued artist tag holding ``name`` alone, or nothing for no name."""
+    return [name] if name else []
 
 
 def _artist_tags(tag: str, name: str) -> dict[str, object]:
@@ -127,7 +135,7 @@ def _artist_tags(tag: str, name: str) -> dict[str, object]:
     """
     mb_id = "mb_artistid" if tag == "artist" else "mb_albumartistid"
     return {
-        f"{tag}s": [name],
+        f"{tag}s": _names(name),
         **{f"{tag}_{detail}": "" for detail in _ARTIST_DETAILS},
         **{f"{tag}s_{detail}": [] for detail in _ARTIST_DETAILS},
         mb_id: "",

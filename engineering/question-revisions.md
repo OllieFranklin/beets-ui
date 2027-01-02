@@ -72,12 +72,14 @@ does not have with `track_not_found`.
   `editing` holds the question as it was, as `looking_up` does for a
   lookup. The album's files keep the tags read from the inbox, so the
   candidates, matched against them, are unchanged. To show the edits, they
-  are applied to copies (`Item.copy`): first aligned as `ASIS` would align
-  them, setting the album artist and compilation flag on every track, then
-  edited. Then each tag that follows from one the edits or the alignment
+  are applied to copies (`Item.copy`): first the tracks' edits; then the
+  album artist is set on every track as `ASIS` would set it, so that where
+  the files have none it comes from the edited track artists, various
+  artists still recognised; then the album's edits. Then each tag that follows from one the edits or the alignment
   changed in a file is set with it, or the copies would keep what the file
   said: a changed year clears the month and day; a changed artist or album
-  artist becomes its multi-valued tag alone (`artists`, `albumartists`) and
+  artist becomes its multi-valued tag alone (`artists`, `albumartists`;
+  empty for no name) and
   clears the sort, credit and MusicBrainz ID tags that named the one
   before; an empty `albumartists` becomes the album artist; and every
   track's compilation flag, which picks the album's folder, is set from

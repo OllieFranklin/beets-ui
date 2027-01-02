@@ -181,7 +181,12 @@ def test_editing_again_starts_from_the_edited_values(areas: Areas) -> None:
         ).question
 
         assert third.revision == 3
-        assert _changes(third) == {"album": ("Pastel Blues", "Blues")}
+        # The files have no album artist, so it follows the track artists,
+        # which now differ.
+        assert _changes(third) == {
+            "album": ("Pastel Blues", "Blues"),
+            "albumartist": ("Nina Simone", "Various Artists"),
+        }
         husband = third.own_tags.files[0]
         assert husband.artist == TextChange(before="Nina Simone", after="Nina", changed=True)
         assert husband.track == NumberChange(before=1, after=None, changed=True)
