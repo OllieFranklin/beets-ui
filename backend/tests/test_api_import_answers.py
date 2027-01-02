@@ -83,7 +83,8 @@ def test_an_import_waits_on_each_album_with_its_candidates_best_first(areas: Are
             },
         )
 
-        assert (first.folder, first.albums, first.left_out) == (two, [], [])
+        assert first.chosen == [f"{two}/{PASTEL_BLUES}", f"{two}/{AGAETIS_BYRJUN}"]
+        assert (first.albums, first.left_out) == ([], [])
         assert asked(first.question) == Asked(
             album=first.question.album,
             folders=[f"{two}/{PASTEL_BLUES}"],

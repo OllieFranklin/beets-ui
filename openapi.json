@@ -939,10 +939,13 @@
             "title": "Albums",
             "type": "array"
           },
-          "folder": {
-            "description": "The imported folder, relative to the inbox.",
-            "title": "Folder",
-            "type": "string"
+          "chosen": {
+            "description": "The albums chosen to import, each named by the first of its folders, relative to the inbox, in the order they are asked about.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Chosen",
+            "type": "array"
           },
           "interrupted": {
             "anyOf": [
@@ -974,7 +977,7 @@
           }
         },
         "required": [
-          "folder",
+          "chosen",
           "albums",
           "left_out",
           "status",
@@ -995,10 +998,13 @@
             "title": "Albums",
             "type": "array"
           },
-          "folder": {
-            "description": "The imported folder, relative to the inbox.",
-            "title": "Folder",
-            "type": "string"
+          "chosen": {
+            "description": "The albums chosen to import, each named by the first of its folders, relative to the inbox, in the order they are asked about.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Chosen",
+            "type": "array"
           },
           "left_out": {
             "description": "Files in folders that held no importable audio, so belong to no album.",
@@ -1015,7 +1021,7 @@
           }
         },
         "required": [
-          "folder",
+          "chosen",
           "albums",
           "left_out",
           "status"
@@ -1048,8 +1054,10 @@
         "properties": {
           "error": {
             "enum": [
-              "invalid_folder",
-              "folder_not_found",
+              "no_albums_chosen",
+              "album_repeated",
+              "album_not_in_inbox",
+              "album_name_not_usable",
               "import_running",
               "cleanup_pending"
             ],
@@ -1071,14 +1079,17 @@
       "ImportRequest": {
         "additionalProperties": false,
         "properties": {
-          "folder": {
-            "description": "The folder to import, relative to the inbox. Every album Beets finds in it, and in the folders below it, is imported.",
-            "title": "Folder",
-            "type": "string"
+          "albums": {
+            "description": "The albums to import, each named by the first of its folders, as GET /api/inbox gives it. They are asked about in the inbox's order, whatever their order here. No other album is imported.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Albums",
+            "type": "array"
           }
         },
         "required": [
-          "folder"
+          "albums"
         ],
         "title": "ImportRequest",
         "type": "object"
@@ -1095,10 +1106,13 @@
             "title": "Albums",
             "type": "array"
           },
-          "folder": {
-            "description": "The imported folder, relative to the inbox.",
-            "title": "Folder",
-            "type": "string"
+          "chosen": {
+            "description": "The albums chosen to import, each named by the first of its folders, relative to the inbox, in the order they are asked about.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Chosen",
+            "type": "array"
           },
           "left_out": {
             "description": "Files in folders that held no importable audio, so belong to no album.",
@@ -1118,7 +1132,7 @@
           }
         },
         "required": [
-          "folder",
+          "chosen",
           "albums",
           "left_out",
           "status",
@@ -1139,6 +1153,14 @@
             "title": "Albums",
             "type": "array"
           },
+          "chosen": {
+            "description": "The albums chosen to import, each named by the first of its folders, relative to the inbox, in the order they are asked about.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Chosen",
+            "type": "array"
+          },
           "editing": {
             "anyOf": [
               {
@@ -1149,11 +1171,6 @@
               }
             ],
             "description": "The album whose edits to its files' own tags are being applied, with its question as it was. It waits again with them at once. Null otherwise."
-          },
-          "folder": {
-            "description": "The imported folder, relative to the inbox.",
-            "title": "Folder",
-            "type": "string"
           },
           "left_out": {
             "description": "Files in folders that held no importable audio, so belong to no album.",
@@ -1181,7 +1198,7 @@
           }
         },
         "required": [
-          "folder",
+          "chosen",
           "albums",
           "left_out",
           "status",
@@ -1240,10 +1257,13 @@
             "title": "Albums",
             "type": "array"
           },
-          "folder": {
-            "description": "The imported folder, relative to the inbox.",
-            "title": "Folder",
-            "type": "string"
+          "chosen": {
+            "description": "The albums chosen to import, each named by the first of its folders, relative to the inbox, in the order they are asked about.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Chosen",
+            "type": "array"
           },
           "left_out": {
             "description": "Files in folders that held no importable audio, so belong to no album.",
@@ -1260,7 +1280,7 @@
           }
         },
         "required": [
-          "folder",
+          "chosen",
           "albums",
           "left_out",
           "status"
@@ -1325,10 +1345,13 @@
             "title": "Albums",
             "type": "array"
           },
-          "folder": {
-            "description": "The imported folder, relative to the inbox.",
-            "title": "Folder",
-            "type": "string"
+          "chosen": {
+            "description": "The albums chosen to import, each named by the first of its folders, relative to the inbox, in the order they are asked about.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Chosen",
+            "type": "array"
           },
           "left_out": {
             "description": "Files in folders that held no importable audio, so belong to no album.",
@@ -1348,7 +1371,7 @@
           }
         },
         "required": [
-          "folder",
+          "chosen",
           "albums",
           "left_out",
           "status",
@@ -1501,6 +1524,16 @@
             "title": "Left Out",
             "type": "array"
           },
+          "mixed_album_tags": {
+            "description": "Whether its files disagree on their album tag: some differ, or some have none. It may then be a folder of unrelated tracks, which Beets imports as one album.",
+            "title": "Mixed Album Tags",
+            "type": "boolean"
+          },
+          "name_usable": {
+            "description": "Whether it can be imported by its first folder's name. Not when that name is not valid UTF-8 (possible on Linux): the folder must be renamed.",
+            "title": "Name Usable",
+            "type": "boolean"
+          },
           "track_count": {
             "description": "The files it would import.",
             "title": "Track Count",
@@ -1513,7 +1546,9 @@
           "track_count",
           "formats",
           "disc_count",
-          "left_out"
+          "left_out",
+          "name_usable",
+          "mixed_album_tags"
         ],
         "title": "InboxAlbum",
         "type": "object"
@@ -1534,14 +1569,6 @@
             "description": "The position in the inbox's albums of the album that starts here.",
             "title": "Album"
           },
-          "albums": {
-            "description": "The positions in the inbox's albums of the albums importing it would import, in import order. Empty if it cannot be imported.",
-            "items": {
-              "type": "integer"
-            },
-            "title": "Albums",
-            "type": "array"
-          },
           "folders": {
             "description": "Its folders, sorted by name.",
             "items": {
@@ -1550,33 +1577,9 @@
             "title": "Folders",
             "type": "array"
           },
-          "importable": {
-            "description": "Whether importing it (POST /api/import) imports only whole albums: at least one album lies inside it, and none lies partly outside it. The inbox itself, the tree's one top folder, never is: importing all of it in one go is a later story.",
-            "title": "Importable",
-            "type": "boolean"
-          },
           "name": {
             "title": "Name",
             "type": "string"
-          },
-          "not_importable": {
-            "anyOf": [
-              {
-                "enum": [
-                  "whole_inbox",
-                  "part_of_album",
-                  "part_of_album_at_top",
-                  "no_album",
-                  "name_not_usable"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Why it can't be imported on its own; null if it can.",
-            "title": "Not Importable"
           },
           "path": {
             "description": "Relative to the inbox, with forward slashes.",
@@ -1587,10 +1590,7 @@
         "required": [
           "path",
           "name",
-          "importable",
-          "not_importable",
           "album",
-          "albums",
           "folders"
         ],
         "title": "InboxFolder",
@@ -2872,7 +2872,7 @@
         "summary": "Import Status"
       },
       "post": {
-        "description": "Start importing a folder of the inbox, as ``beet import`` would.\nReturns at once; ``GET /api/import`` follows it. Each album is looked\nup, and then waits for an answer: ``POST /api/import/answer``.",
+        "description": "Start importing albums of the inbox, as ``beet import`` would.\nReturns at once; ``GET /api/import`` follows it. Each album is looked\nup, and then waits for an answer: ``POST /api/import/answer``.",
         "operationId": "start_import_api_import_post",
         "requestBody": {
           "content": {
@@ -3067,7 +3067,7 @@
     },
     "/api/inbox": {
       "get": {
-        "description": "The inbox as an import of all of it would find it: its albums in\nimport order, the files each leaves out, and its folders as a tree,\neach saying whether it can be imported. Every file is opened, as the\nimport opens it. Needs no library.",
+        "description": "The inbox as an import of all of it would find it: its albums in\nimport order, the files each leaves out, and its folders as a tree.\nEvery file is opened, as the import opens it. Needs no library.",
         "operationId": "inbox_api_inbox_get",
         "responses": {
           "200": {

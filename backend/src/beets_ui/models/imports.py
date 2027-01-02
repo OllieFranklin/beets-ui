@@ -103,7 +103,12 @@ class AlbumQuestion(StrictModel):
 
 
 class _ImportFields(StrictModel):
-    folder: str = Field(description="The imported folder, relative to the inbox.")
+    chosen: list[str] = Field(
+        description=(
+            "The albums chosen to import, each named by the first of its folders, "
+            "relative to the inbox, in the order they are asked about."
+        )
+    )
     albums: list[AlbumResult] = Field(
         description="Each album Beets found that has finished, in Beets' order."
     )

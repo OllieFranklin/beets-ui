@@ -152,26 +152,29 @@ long the list.
 
 The kit's `Tree` is Reka UI's tree (`TreeRoot`, `TreeItem`), the WAI-ARIA
 tree pattern: `role="tree"` with a name, and `treeitem`s that carry their
-level, whether they are open and whether they are chosen. Up and Down move,
-Right and Left open and close, Enter or Space chooses, and a click chooses
-and opens or closes. Reka UI is a runtime dependency for this, and only the
+level, whether they are open and whether they are ticked (`aria-checked`).
+Up and Down move, Right and Left open and close, Enter or Space ticks, and a
+click ticks; a click on an item's arrow opens or closes it. Reka UI is a runtime dependency for this, and only the
 kit imports it: writing a tree or a dialog, or the listboxes and toasts
 still to come, by hand would mean writing their keyboard and screen-reader bugs by
 hand (constitution §8), and it is headless, so the tokens decide how it
 looks.
 
-- **Choosing is the kit's.** The page passes `choosable`, and the tree
-  cancels Reka UI's own selection and sets `v-model:chosen` itself, so an
-  item that can't be chosen never is. Such an item still takes focus and
-  opens, so the items below it can be reached; Reka UI's `disabled` would
-  stop both.
+- **Ticking is the kit's.** The page passes `tickable`, and the tree cancels
+  Reka UI's own selection and sets `v-model:ticked` itself: the keys of the
+  ticked items that can be ticked themselves. Ticking an item ticks every
+  such item at or below it, or unticks them if all were, and an item with
+  only some ticked is partly ticked (`mixed`). Reka UI's `propagateSelect`
+  and `bubbleSelect` would count items that can't be ticked, such as a folder
+  of scans. An item with nothing to tick still takes focus and opens, so the
+  items below it can be reached; Reka UI's `disabled` would stop both.
 - **Every item starts open.** Indentation is one `w-md` step per level, so
   it needs no class per depth.
 - **Not virtual.** Every item is in the DOM. An inbox of a few thousand
   folders is fine; Reka UI's `TreeVirtualizer` is the way on if a tree
   grows past that.
 - The page decides what an item shows, through the default slot, which gets
-  the item and whether it is chosen and choosable.
+  the item and whether there is anything to tick at or below it.
 
 ## Choices
 

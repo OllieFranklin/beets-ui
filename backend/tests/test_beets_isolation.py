@@ -152,7 +152,7 @@ if config_file:
     configure(Path(config_file))
 use_fake_source()
 client = TestClient(create_app(None, Locations(Path(config), Path(music), Path(inbox))))
-assert client.post("/api/import", json={"folder": folder}).status_code == 202
+assert client.post("/api/import", json={"albums": [folder]}).status_code == 202
 while (status := client.get("/api/import").json())["status"] in ("running", "waiting", "reviewing"):
     if status["status"] == "waiting":
         question = status["question"]

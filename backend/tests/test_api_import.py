@@ -25,20 +25,25 @@ from tests.importing import (
     import_as_is,
     link_dir,
     settle,
+    start_import,
     tracks,
 )
 from tests.inbox_builder import InboxFile, build_inbox
 from tests.seed import (
     AGAETIS_BYRJUN,
+    ARKHON,
     COLOSSAL_YOUTH,
     CONATUS,
     DUMMY,
     LOADED,
     MEZZANINE,
+    OKOVI,
     PAINFUL,
     PASTEL_BLUES,
     SIMPLE_THINGS,
     STRIDULUM,
+    TAIGA,
+    VERSIONS,
     WHITE_ALBUM,
 )
 
@@ -54,13 +59,13 @@ def test_imports_an_album_of_flac_and_mp3_files_with_their_own_tags(areas: Areas
     inbox_before = files(areas.inbox)
     client = areas.client()
 
-    response = client.post("/api/import", json={"folder": PASTEL_BLUES})
+    response = client.post("/api/import", json={"albums": [PASTEL_BLUES]})
     status = finish_as_is(client)
 
     assert response.status_code == 202
     assert response.json() == {
         "status": "running",
-        "folder": PASTEL_BLUES,
+        "chosen": [PASTEL_BLUES],
         "albums": [],
         "left_out": [],
         "looking_up": None,
@@ -117,8 +122,12 @@ def test_each_album_beets_finds_in_a_folder_is_imported_and_reported(areas: Area
         ([PAINFUL], "imported"),
         ([COLOSSAL_YOUTH], "imported"),
         ([SIMPLE_THINGS], "imported"),
+        ([ARKHON], "imported"),
         ([CONATUS], "imported"),
+        ([OKOVI], "imported"),
         ([STRIDULUM], "imported"),
+        ([TAIGA], "imported"),
+        ([VERSIONS], "imported"),
     ]
     assert [album.track_count for album in status.albums if album.result == "imported"] == [
         2,
@@ -132,12 +141,16 @@ def test_each_album_beets_finds_in_a_folder_is_imported_and_reported(areas: Area
         2,
         2,
         2,
+        2,
+        2,
+        2,
+        2,
     ]
     assert status.left_out == []
     tracks_read = tracks(client)
     assert ("Starálfur", "Sigur Rós", "Ágætis byrjun") in tracks_read
     assert ("Birthday", "The Beatles", "The Beatles") in tracks_read
-    assert len(tracks_read) == 1 + 22
+    assert len(tracks_read) == 1 + 30
     assert "Sigur Rós/Ágætis byrjun/02 Starálfur.mp3" in files(areas.music)
     assert files(areas.inbox) == inbox_before
 
@@ -242,7 +255,7 @@ def test_tracks_can_be_read_while_an_import_writes(areas: Areas) -> None:
     finished.
     """
     client = areas.client()
-    _ = client.post("/api/import", json={"folder": "."})
+    start_import(client, ".")
     first = settle(client)
     assert first.status == "waiting"
     with closing(sqlite3.connect(areas.library)) as writer:
@@ -268,7 +281,7 @@ def test_tracks_can_be_read_while_an_import_writes(areas: Areas) -> None:
     assert set(reads) == {200}
     assert statuses[-1] is not None
     assert statuses[-1].status == "finished"
-    assert len(after) == 1 + 22
+    assert len(after) == 1 + 30
 
 
 def test_names_that_are_not_utf8_are_reported_escaped(tmp_path: Path) -> None:

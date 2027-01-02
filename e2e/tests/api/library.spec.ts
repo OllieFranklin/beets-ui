@@ -58,7 +58,7 @@ test("an inbox album imported through the API joins the library", async ({ reque
       })
       .toMatchObject({
         status: "finished",
-        folder: INBOX_ALBUM,
+        chosen: [INBOX_ALBUM],
         albums: [{ result: "imported", folders: [INBOX_ALBUM], tags: "own", track_count: 2 }],
       });
   });

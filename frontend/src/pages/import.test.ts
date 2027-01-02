@@ -166,7 +166,7 @@ const QUESTION: AlbumQuestion = {
 
 const running: ImportStatus = {
   status: "running",
-  folder: FOLDER,
+  chosen: [FOLDER],
   albums: [],
   left_out: [],
   looking_up: null,
@@ -176,7 +176,7 @@ const running: ImportStatus = {
 function waiting(question: Partial<AlbumQuestion> = {}): ImportStatus {
   return {
     status: "waiting",
-    folder: FOLDER,
+    chosen: [FOLDER],
     albums: [IMPORTED],
     left_out: [],
     question: { ...QUESTION, ...question },
@@ -184,8 +184,8 @@ function waiting(question: Partial<AlbumQuestion> = {}): ImportStatus {
 }
 
 // One album of each result, and a file in no album.
-const ENDED: Pick<ImportStatus & { status: "finished" }, "folder" | "albums" | "left_out"> = {
-  folder: FOLDER,
+const ENDED: Pick<ImportStatus & { status: "finished" }, "chosen" | "albums" | "left_out"> = {
+  chosen: [FOLDER],
   albums: [
     IMPORTED,
     { ...IMPORTED, folders: [DUMMY], tags: "own", track_count: 1, left_out: [] },
@@ -965,7 +965,7 @@ describe("an album already in the library", () => {
     const replaced: AlbumName = { album_id: 5, album_artist: "Portishead", album: "Dummy" };
     const wrapper = await show({
       status: "finished",
-      folder: FOLDER,
+      chosen: [FOLDER],
       albums: [
         { ...IMPORTED, duplicates: { action: "replace", albums: [replaced] } },
         { ...IMPORTED, folders: [DUMMY], duplicates: { action: "keep_both", albums: [replaced] } },

@@ -44,7 +44,7 @@ test("an album imported from the inbox with its files' own tags, after its relea
     await page.goto("/inbox");
     await page.getByRole("treeitem").filter({ hasText: folder }).first().click();
 
-    await page.getByRole("button", { name: "Import" }).click();
+    await page.getByRole("button", { name: "Import 1 album" }).click();
     await expect(page).toHaveURL(/\/import$/);
 
     // The stub fails the lookup at once, so the import is running only for a
@@ -165,7 +165,7 @@ test("an album imported again shows the one already in the library, and Keep bot
   async function importFromInbox(): Promise<void> {
     await page.goto("/inbox");
     await page.getByRole("treeitem").filter({ hasText: folder }).first().click();
-    await page.getByRole("button", { name: "Import" }).click();
+    await page.getByRole("button", { name: "Import 1 album" }).click();
     await expect(page.getByRole("heading", { level: 2, name: folder })).toBeVisible();
   }
 
@@ -244,7 +244,7 @@ test("an album's own tags edited before it is added show in the comparison, and 
   await whileImporting(async () => {
     await page.goto("/inbox");
     await page.getByRole("treeitem").filter({ hasText: folder }).first().click();
-    await page.getByRole("button", { name: "Import" }).click();
+    await page.getByRole("button", { name: "Import 1 album" }).click();
     await expect(page.getByRole("heading", { level: 2, name: folder })).toBeVisible();
     await expect(page.getByRole("radio", { name: /The files' own tags/ })).toBeChecked();
 
@@ -356,7 +356,7 @@ test("an album removed in its review leaves the library, and stays in the inbox"
   await whileImporting(async () => {
     await page.goto("/inbox");
     await page.getByRole("treeitem").filter({ hasText: folder }).first().click();
-    await page.getByRole("button", { name: "Import" }).click();
+    await page.getByRole("button", { name: "Import 1 album" }).click();
     await expect(page.getByRole("heading", { level: 2, name: folder })).toBeVisible();
     await expect(page.getByText(/you review its tags, and can still remove it/)).toBeVisible();
     await page.getByRole("button", { name: "Add to library" }).click();

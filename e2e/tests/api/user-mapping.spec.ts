@@ -41,7 +41,7 @@ test("an import by an app run with PUID and PGID writes files owned by that user
 }) => {
   // The lookup fails at once (the MusicBrainz stub, compose.yaml), then the
   // album waits; it is answered with its own tags, and kept in its review.
-  const started = await request.post("/api/import", { data: { folder: INBOX_ALBUM } });
+  const started = await request.post("/api/import", { data: { albums: [INBOX_ALBUM] } });
   expect(started.status()).toBe(202);
   const album = await waitingAlbum(request, INBOX_ALBUM);
   expect(await (await request.get("/api/import")).json()).toMatchObject({

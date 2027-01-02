@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatCount } from "../format";
+import { formatCount, formatFolders } from "../format";
 import type { AlbumName, AlbumResult, LeftFile } from "../queries/imports";
 import LeftOutFiles from "./LeftOutFiles.vue";
 import Badge from "./ui/Badge.vue";
@@ -98,7 +98,7 @@ function outcome(album: AlbumResult): Outcome {
 <template>
   <Stack v-for="album in albums" :key="album.folders.join('/')" gap="xs">
     <Badge :tone="outcome(album).tone">{{ outcome(album).badge }}</Badge>
-    <Text weight="bold">{{ album.folders.join(", ") }}</Text>
+    <Text weight="bold">{{ formatFolders(album.folders) }}</Text>
     <Text size="sm" tone="muted">{{ outcome(album).detail }}</Text>
     <LeftOutFiles :files="album.left_out" />
   </Stack>

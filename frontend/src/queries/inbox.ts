@@ -8,7 +8,6 @@ export type Inbox = components["schemas"]["Inbox"];
 export type InboxAlbum = components["schemas"]["InboxAlbum"];
 export type InboxFolder = components["schemas"]["InboxFolder"];
 export type LeftOutFile = components["schemas"]["LeftOutFile"];
-export type NotImportableReason = NonNullable<InboxFolder["not_importable"]>;
 
 const inboxKey = ["inbox"] as const;
 

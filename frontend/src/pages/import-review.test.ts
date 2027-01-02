@@ -54,7 +54,7 @@ const REVIEW: AlbumReview = {
 function reviewing(review: Partial<AlbumReview> = {}): ImportStatus {
   return {
     status: "reviewing",
-    folder: FOLDER,
+    chosen: [FOLDER],
     albums: [],
     left_out: [],
     review: { ...REVIEW, ...review },
@@ -63,7 +63,7 @@ function reviewing(review: Partial<AlbumReview> = {}): ImportStatus {
 
 const running: ImportStatus = {
   status: "running",
-  folder: FOLDER,
+  chosen: [FOLDER],
   albums: [],
   left_out: [],
   looking_up: null,

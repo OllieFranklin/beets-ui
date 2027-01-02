@@ -43,7 +43,6 @@ added by the first story that needs it, not ahead of time.
 | `Grid`                | the first screen with columns                   |
 | `Spinner`, `Progress` | loading and saving                              |
 | `Badge`               | album states (kept, skipped) and change markers |
-| `Checkbox`            | choosing several albums in the inbox            |
 
 - **`Grid`** places children in columns from a fixed set of layouts, and
   drops to fewer columns on a narrow screen.

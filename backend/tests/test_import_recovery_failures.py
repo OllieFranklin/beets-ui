@@ -61,7 +61,7 @@ def test_a_failed_cleanup_keeps_the_record_and_refuses_imports_until_a_restart_s
         with areas.client() as client:
             health = client.get("/api/health").status_code
             failed = interrupted_album(client)
-            refused = client.post("/api/import", json={"folder": DUMMY})
+            refused = client.post("/api/import", json={"albums": [DUMMY]})
         writer.rollback()
     record_kept = (areas.config / RECORD_NAME).exists()
     backups = cleanup_backups(areas)
@@ -135,7 +135,7 @@ def test_a_backup_that_cannot_be_written_removes_nothing_and_refuses_imports(
             client = running.enter_context(areas.client())
             health = client.get("/api/health").status_code
             failed = interrupted_album(client)
-        refused = client.post("/api/import", json={"folder": DUMMY})
+        refused = client.post("/api/import", json={"albums": [DUMMY]})
         albums = album_count(areas.library)
         copy_kept = copy.is_file()
         record_kept = (areas.config / RECORD_NAME).exists()

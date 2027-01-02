@@ -1,4 +1,4 @@
-"""POST /api/import: an import that is not started, for its folder, its data
+"""POST /api/import: an import that is not started, for its albums, its data
 areas, its library, or another import. Each refusal is checked to write
 nothing.
 """
@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from beets_ui.app import create_app
-from beets_ui.library import importer
+from beets_ui.library import chosen_albums, importer, paths, relative_report
 from beets_ui.locations import Locations
 from tests.importing import (
     Areas,
@@ -29,17 +29,20 @@ from tests.permissions import read_only
 from tests.seed import (
     DUMMY,
     PASTEL_BLUES,
+    WHITE_ALBUM,
 )
 
 # Refusals: each is checked to write nothing.
 
 
-def _assert_refused(areas: Areas, folder: str, status_code: int, body: dict[str, str]) -> None:
+def _assert_refused(
+    areas: Areas, albums: list[str], status_code: int, body: dict[str, str]
+) -> None:
     library = areas.library.read_bytes() if areas.library.exists() else None
     inbox = files(areas.inbox) if areas.inbox.is_dir() else None
     client = areas.client()
 
-    response = client.post("/api/import", json={"folder": folder})
+    response = client.post("/api/import", json={"albums": albums})
 
     assert response.status_code == status_code, response.text
     assert response.json() == body
@@ -49,27 +52,58 @@ def _assert_refused(areas: Areas, folder: str, status_code: int, body: dict[str,
     assert not areas.music.is_dir() or files(areas.music) == {}
 
 
-@pytest.mark.parametrize(
-    ("folder", "reason"),
-    [
-        ("/inbox/album", "it is an absolute path"),
-        ("C:\\inbox\\album", "it is an absolute path"),
-        ("\\\\server\\share\\album", "it is an absolute path"),
-        ("..", "it contains '..'"),
-        (f"{PASTEL_BLUES}/../{DUMMY}", "it contains '..'"),
-        (f"{PASTEL_BLUES}\\..\\..", "it contains '..'"),
-    ],
-)
-def test_a_folder_not_named_inside_the_inbox_is_refused(
-    areas: Areas, folder: str, reason: str
-) -> None:
+def test_an_import_of_no_albums_is_refused(areas: Areas) -> None:
     _assert_refused(
         areas,
-        folder,
+        [],
+        400,
+        {"error": "no_albums_chosen", "message": "Choose at least one album to import."},
+    )
+
+
+def test_an_album_chosen_twice_is_refused(areas: Areas) -> None:
+    _assert_refused(
+        areas,
+        [PASTEL_BLUES, DUMMY, PASTEL_BLUES],
         400,
         {
-            "error": "invalid_folder",
-            "message": f"The folder must be inside the inbox, given relative to it: {reason}.",
+            "error": "album_repeated",
+            "message": f"The album {PASTEL_BLUES!r} is chosen more than once.",
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Missing",
+        f"{PASTEL_BLUES}/cover.jpg",
+        # Part of an album, which starts in the folder above.
+        f"{WHITE_ALBUM}/CD1",
+        # A folder above albums, which is none itself.
+        ".",
+        # A folder with no audio.
+        "Scans",
+        # A name that leads to an album, but isn't the one it is listed by.
+        f"{PASTEL_BLUES}/",
+        f"{PASTEL_BLUES}/../{DUMMY}",
+        "..",
+        "/inbox/album",
+        "C:\\inbox\\album",
+    ],
+)
+def test_a_folder_no_album_starts_in_is_refused_with_the_albums_chosen_beside_it(
+    areas: Areas, name: str
+) -> None:
+    build_inbox(areas.inbox, [InboxFile("Scans/front.jpg", "not_audio")])
+
+    _assert_refused(
+        areas,
+        [DUMMY, name],
+        404,
+        {
+            "error": "album_not_in_inbox",
+            "message": f"The inbox has no album that starts in a folder {name!r}.",
         },
     )
 
@@ -81,25 +115,34 @@ def test_a_folder_that_links_out_of_the_inbox_is_refused(areas: Areas, tmp_path:
 
     _assert_refused(
         areas,
-        "escape",
-        400,
+        ["escape"],
+        404,
         {
-            "error": "invalid_folder",
-            "message": (
-                "The folder must be inside the inbox, given relative to it: "
-                "it resolves to a folder outside the inbox."
-            ),
+            "error": "album_not_in_inbox",
+            "message": "The inbox has no album that starts in a folder 'escape'.",
         },
     )
 
 
-@pytest.mark.parametrize("folder", ["Missing", f"{PASTEL_BLUES}/cover.jpg"])
-def test_a_folder_the_inbox_does_not_have_is_refused(areas: Areas, folder: str) -> None:
+def test_an_album_that_cannot_be_found_by_its_reported_name_is_refused(
+    areas: Areas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # As in test_api_inbox.py: what escaping a name that is not valid UTF-8
+    # does to its report, which Windows can't make.
+    def escaped(path: bytes, root: Path) -> str:
+        return relative_report(path, root).replace(PASTEL_BLUES, "Caf\\xe9")
+
+    monkeypatch.setattr(chosen_albums, "relative_report", escaped)
+    monkeypatch.setattr(paths, "relative_report", escaped)
+
     _assert_refused(
         areas,
-        folder,
-        404,
-        {"error": "folder_not_found", "message": f"The inbox has no folder {folder!r}."},
+        ["Caf\\xe9"],
+        400,
+        {
+            "error": "album_name_not_usable",
+            "message": f"The folder {'Caf\\xe9'!r} has a name that is not valid text: rename it.",
+        },
     )
 
 
@@ -120,7 +163,7 @@ def test_an_area_that_is_not_configured_is_refused(areas: Areas, area: str, vari
     )
     client = TestClient(create_app(static_dir=None, locations=locations))
 
-    response = client.post("/api/import", json={"folder": PASTEL_BLUES})
+    response = client.post("/api/import", json={"albums": [PASTEL_BLUES]})
 
     assert response.status_code == 503
     assert response.json() == {
@@ -143,7 +186,7 @@ def test_an_area_that_does_not_exist_is_refused_and_not_created(
             music=mistyped if area == "music" else areas.music,
             inbox=mistyped if area == "inbox" else areas.inbox,
         ),
-        PASTEL_BLUES,
+        [PASTEL_BLUES],
         503,
         {
             "error": f"{area}_dir_not_found",
@@ -158,7 +201,7 @@ def test_a_missing_library_is_refused_and_not_created(areas: Areas) -> None:
 
     _assert_refused(
         areas,
-        PASTEL_BLUES,
+        [PASTEL_BLUES],
         503,
         {
             "error": "library_not_found",
@@ -176,7 +219,7 @@ def test_a_library_beets_would_change_is_refused(areas: Areas) -> None:
 
     _assert_refused(
         areas,
-        PASTEL_BLUES,
+        [PASTEL_BLUES],
         503,
         {
             "error": "library_schema_mismatch",
@@ -193,10 +236,10 @@ def test_a_library_beets_would_change_is_refused(areas: Areas) -> None:
 
 def test_a_second_import_while_one_waits_is_refused(areas: Areas) -> None:
     client = areas.client()
-    first = client.post("/api/import", json={"folder": PASTEL_BLUES})
+    first = client.post("/api/import", json={"albums": [PASTEL_BLUES]})
     waiting = settle(client)
 
-    second = client.post("/api/import", json={"folder": DUMMY})
+    second = client.post("/api/import", json={"albums": [DUMMY]})
     status = finish_as_is(client)
 
     assert first.status_code == 202
@@ -220,7 +263,7 @@ def test_a_music_dir_that_cannot_be_written_is_refused(areas: Areas) -> None:
             (areas.music / "probe").write_text("", encoding="utf-8")
         _assert_refused(
             areas,
-            PASTEL_BLUES,
+            [PASTEL_BLUES],
             503,
             {
                 "error": "music_dir_not_writable",
@@ -240,7 +283,7 @@ def test_a_config_dir_that_cannot_be_written_is_refused(areas: Areas) -> None:
     with read_only(areas.config):
         with pytest.raises(PermissionError):
             (areas.config / "probe").write_text("", encoding="utf-8")
-        _assert_refused(areas, PASTEL_BLUES, 503, _LIBRARY_NOT_WRITABLE)
+        _assert_refused(areas, [PASTEL_BLUES], 503, _LIBRARY_NOT_WRITABLE)
 
 
 def test_a_library_that_cannot_be_written_is_refused(areas: Areas) -> None:
@@ -248,7 +291,7 @@ def test_a_library_that_cannot_be_written_is_refused(areas: Areas) -> None:
     try:
         with pytest.raises(PermissionError):
             _ = areas.library.open("r+b")
-        _assert_refused(areas, PASTEL_BLUES, 503, _LIBRARY_NOT_WRITABLE)
+        _assert_refused(areas, [PASTEL_BLUES], 503, _LIBRARY_NOT_WRITABLE)
     finally:
         areas.library.chmod(0o644)
 
@@ -266,7 +309,7 @@ def test_an_import_whose_thread_cannot_start_does_not_block_the_next(
     client = areas.client()
     monkeypatch.setattr(importer, "Thread", _UnstartableThread)
     with pytest.raises(RuntimeError):
-        _ = client.post("/api/import", json={"folder": PASTEL_BLUES})
+        _ = client.post("/api/import", json={"albums": [PASTEL_BLUES]})
     monkeypatch.undo()
 
     after_failure = current(client)

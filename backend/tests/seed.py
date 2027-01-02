@@ -63,6 +63,10 @@ CONATUS = "Zola Jesus - Conatus"
 """A plain album, for the end-to-end tests to import and remove in its review at
 one screen width."""
 STRIDULUM = "Zola Jesus - Stridulum"
+ARKHON = "Zola Jesus - Arkhon"
+OKOVI = "Zola Jesus - Okovi"
+TAIGA = "Zola Jesus - Taiga"
+VERSIONS = "Zola Jesus - Versions"
 """As ``CONATUS``, at the other screen width."""
 
 INBOX_FILES = (
@@ -284,6 +288,78 @@ INBOX_FILES = (
         album="Stridulum",
         track=2,
         year=2010,
+    ),
+    InboxFile(
+        f"{ARKHON}/01 Lost.flac",
+        "flac",
+        title="Lost",
+        artist="Zola Jesus",
+        album="Arkhon",
+        track=1,
+        year=2022,
+    ),
+    InboxFile(
+        f"{ARKHON}/02 The Fall.mp3",
+        "mp3",
+        title="The Fall",
+        artist="Zola Jesus",
+        album="Arkhon",
+        track=2,
+        year=2022,
+    ),
+    InboxFile(
+        f"{OKOVI}/01 Doma.flac",
+        "flac",
+        title="Doma",
+        artist="Zola Jesus",
+        album="Okovi",
+        track=1,
+        year=2017,
+    ),
+    InboxFile(
+        f"{OKOVI}/02 Exhumed.mp3",
+        "mp3",
+        title="Exhumed",
+        artist="Zola Jesus",
+        album="Okovi",
+        track=2,
+        year=2017,
+    ),
+    InboxFile(
+        f"{TAIGA}/01 Dangerous Days.flac",
+        "flac",
+        title="Dangerous Days",
+        artist="Zola Jesus",
+        album="Taiga",
+        track=1,
+        year=2014,
+    ),
+    InboxFile(
+        f"{TAIGA}/02 Hunger.mp3",
+        "mp3",
+        title="Hunger",
+        artist="Zola Jesus",
+        album="Taiga",
+        track=2,
+        year=2014,
+    ),
+    InboxFile(
+        f"{VERSIONS}/01 Avalanche.flac",
+        "flac",
+        title="Avalanche",
+        artist="Zola Jesus",
+        album="Versions",
+        track=1,
+        year=2013,
+    ),
+    InboxFile(
+        f"{VERSIONS}/02 Fall Back.mp3",
+        "mp3",
+        title="Fall Back",
+        artist="Zola Jesus",
+        album="Versions",
+        track=2,
+        year=2013,
     ),
 )
 """The demo inbox: albums of generated audio files, waiting to be imported."""

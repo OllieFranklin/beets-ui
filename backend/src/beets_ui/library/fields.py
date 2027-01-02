@@ -158,9 +158,16 @@ class WaveInfo(_Fields):
 
 
 class ItemFormat(_Fields):
-    """What listing the inbox reads of a Beets ``Item``: its file's format,
-    such as ``FLAC``, and its disc number (0 when its tags give none).
-    """
+    """A Beets ``Item``'s file's format, such as ``FLAC``."""
 
     format: str
+
+
+class ListedItem(ItemFormat):
+    """What listing the inbox reads of a Beets ``Item`` besides its format:
+    its disc number (0 when its tags give none), and its album's title (an
+    empty string when they give none).
+    """
+
     disc: int
+    album: str

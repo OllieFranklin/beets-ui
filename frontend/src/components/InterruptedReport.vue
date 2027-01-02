@@ -2,6 +2,7 @@
 import type { InterruptedAlbum } from "../queries/imports";
 import Stack from "./ui/Stack.vue";
 import Text from "./ui/Text.vue";
+import { formatFolder } from "../format";
 
 // An album an import left half-imported, and its cleanup: which album, what
 // to import again, and what may be left in the music folder
@@ -36,7 +37,9 @@ function name(interrupted: InterruptedAlbum): string {
     </Stack>
     <Stack v-if="album.folders.length > 0" gap="xs">
       <Text>To import it again, import its folders in the inbox:</Text>
-      <Text v-for="folder in album.folders" :key="folder" size="sm">{{ folder }}</Text>
+      <Text v-for="folder in album.folders" :key="folder" size="sm">{{
+        formatFolder(folder)
+      }}</Text>
     </Stack>
     <Text v-else>
       beets-ui couldn't read its record, so its folders in the inbox aren't known.

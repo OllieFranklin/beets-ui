@@ -24,3 +24,10 @@ def relative_report(path: bytes, root: Path) -> str:
         raise ValueError(msg)
     # Separators first, so an escape's backslash is not taken for one.
     return relative.replace(os.fsencode(os.sep), b"/").decode("utf-8", "backslashreplace")
+
+
+def is_found_by_report(path: bytes, root: Path) -> bool:
+    """Whether ``path`` can be found in ``root`` by its :func:`relative_report`:
+    not if its name had bytes escaped.
+    """
+    return os.fsencode(root / relative_report(path, root)) == path

@@ -106,7 +106,7 @@ def test_edits_show_in_the_files_own_tags_compared_with_the_files(areas: Areas) 
         assert accepted.status_code == 202, accepted.text
         assert status_of(accepted) == ImportRunning(
             status="running",
-            folder=PASTEL_BLUES,
+            chosen=[PASTEL_BLUES],
             albums=[],
             left_out=[],
             looking_up=None,

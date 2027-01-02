@@ -4,8 +4,8 @@ A web frontend for [Beets](https://beets.io/), the music library manager.
 Intended to run as a single self-hosted Docker container.
 
 > Status: early. The app lists the library's tracks, creates a library on a
-> new install, and lists the inbox as albums, one folder of which can be
-> imported. Answering an import's questions is still API-only.
+> new install, lists the inbox as albums, and imports those you choose, asking
+> about each in turn.
 
 Where it is going: [ROADMAP.md](ROADMAP.md). Engineering policy:
 [CONSTITUTION.md](CONSTITUTION.md). Agent instructions:

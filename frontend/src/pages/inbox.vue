@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 
 import Alert from "../components/ui/Alert.vue";
+import Badge from "../components/ui/Badge.vue";
 import Button from "../components/ui/Button.vue";
 import LeftOutFiles from "../components/LeftOutFiles.vue";
 import Heading from "../components/ui/Heading.vue";
@@ -11,26 +12,21 @@ import Page from "../components/ui/Page.vue";
 import Stack from "../components/ui/Stack.vue";
 import Text from "../components/ui/Text.vue";
 import Tree from "../components/ui/Tree.vue";
-import { formatCount } from "../format";
+import { formatChosen, formatCount, formatFolders } from "../format";
 import { errorMessage } from "../queries/errors";
 import { useImport, useStartImport } from "../queries/imports";
-import {
-  type Inbox,
-  type InboxAlbum,
-  type InboxFolder,
-  type NotImportableReason,
-  useInbox,
-} from "../queries/inbox";
+import { type Inbox, type InboxAlbum, type InboxFolder, useInbox } from "../queries/inbox";
 
-// The inbox as Beets will import it, album by album. Choosing a folder shows
-// the albums importing it would import, and Import starts that import and
-// goes to the import's page. Which folders can be imported is the server's to
-// say (engineering/inbox-listing.md).
+// The inbox as Beets will import it, album by album. Ticking albums, one by
+// one or a folder at a time, chooses them, and Import imports them all in one
+// import and goes to its page. What an album is, is the server's to say
+// (engineering/inbox-listing.md).
 const inbox = useInbox();
 const startImport = useStartImport();
 const current = useImport();
 const router = useRouter();
-const chosen = ref<InboxFolder | undefined>();
+/** The ticked albums, by the folder each starts in, as the API names them. */
+const ticked = ref<string[]>([]);
 
 type View =
   | { kind: "loading" }
@@ -49,15 +45,43 @@ const view = computed((): View => {
   return error === null ? { kind: "loading" } : { kind: "failed", message: errorMessage(error) };
 });
 
-// The albums the chosen folder would import, in import order.
-const chosenAlbums = computed((): InboxAlbum[] => {
-  const data = inbox.data.value;
-  const folder = chosen.value;
-  if (data === undefined || folder === undefined) {
-    return [];
+/** A row of the tree: a folder, and the album that starts in it, if one does. */
+type Row = { key: string; name: string; album: InboxAlbum | null; rows: Row[] };
+
+const startOf = (album: InboxAlbum): string => album.folders[0] ?? "";
+
+const hasAlbum = (row: Row): boolean => row.album !== null || row.rows.some(hasAlbum);
+
+// A folder that starts an album and has other albums below it, such as one
+// with loose tracks beside its album folders, gets a row of its own for those
+// tracks, so that each album can be ticked without the others.
+function rowOf(data: Inbox, folder: InboxFolder): Row {
+  const album = folder.album === null ? null : (data.albums[folder.album] ?? null);
+  const rows = folder.folders.map((below) => rowOf(data, below));
+  // Not a path the API gives: an album's row has its first folder for a key.
+  const folderKey = `${folder.path}/`;
+  if (album === null) {
+    return { key: folderKey, name: folder.name, album, rows };
   }
-  return folder.albums.flatMap((position) => data.albums[position] ?? []);
+  const key = startOf(album);
+  if (rows.some(hasAlbum)) {
+    const own: Row = { key, name: "Tracks in this folder", album, rows: [] };
+    return { key: folderKey, name: folder.name, album: null, rows: [own, ...rows] };
+  }
+  return { key, name: albumRowName(folder, album), album, rows };
+}
+
+const rows = computed((): Row[] => {
+  const data = inbox.data.value;
+  return data === undefined ? [] : data.folders.map((folder) => rowOf(data, folder));
 });
+
+// The ticked albums, in the order the import asks about them.
+const chosenAlbums = computed((): InboxAlbum[] =>
+  (inbox.data.value?.albums ?? []).filter((album) => ticked.value.includes(startOf(album))),
+);
+
+const chosenMixed = computed(() => chosenAlbums.value.filter((album) => album.mixed_album_tags));
 
 const chosenTracks = computed(() =>
   chosenAlbums.value.reduce((total, album) => total + album.track_count, 0),
@@ -82,11 +106,11 @@ const going = computed((): string | null => {
   }
   switch (data.status) {
     case "running":
-      return `The import of ${data.folder} is running.`;
+      return `The import of ${formatChosen(data.chosen)} is running.`;
     case "waiting":
-      return `The import of ${data.folder} is waiting for an answer about an album.`;
+      return `The import of ${formatChosen(data.chosen)} is waiting for an answer about an album.`;
     case "reviewing":
-      return `The import of ${data.folder} is waiting for the review of an album it added.`;
+      return `The import of ${formatChosen(data.chosen)} is waiting for the review of an album it added.`;
     case "finished":
     case "stopped":
     case "failed":
@@ -121,54 +145,19 @@ function discsBeside(album: InboxAlbum): boolean {
   return album.folders[0] !== undefined && album.disc_folders.includes(album.folders[0]);
 }
 
-function albumAt(data: Inbox, folder: InboxFolder): InboxAlbum | undefined {
-  return folder.album === null ? undefined : data.albums[folder.album];
-}
-
-// A folder's name in the tree. An album whose discs are folders side by side
-// (Set Disc 1, Set Disc 2) is one row, named after all of them: the tree
-// leaves out every folder but the first (engineering/inbox-listing.md).
-function rowName(data: Inbox, folder: InboxFolder): string {
-  const album = albumAt(data, folder);
-  return album !== undefined && discsBeside(album)
-    ? album.disc_folders.map(lastName).join(", ")
-    : folder.name;
-}
-
-// What the tree says about the album that starts at a folder, if one does.
-function albumSummary(data: Inbox, folder: InboxFolder): string | null {
-  const album = albumAt(data, folder);
-  return album === undefined ? null : `Album · ${describe(album)}`;
-}
-
-const notImportableReasons = {
-  whole_inbox: "Importing the whole inbox isn't possible yet: choose a folder in it",
-  part_of_album: "Its discs are in separate folders: choose the folder above",
-  part_of_album_at_top:
-    "Its discs are in separate folders: put them in a folder of their own to import them",
-  no_album: "No album here",
-  name_not_usable:
-    "beets-ui can't import a folder with this name, such as one that isn't valid text: rename it",
-} as const satisfies Record<NotImportableReason, string>;
-
-// Why a folder can't be chosen, as the server gives it. Tracks loose in the
-// inbox are an album only importing the whole inbox would import.
-function unchoosableReason(data: Inbox, folder: InboxFolder): string | null {
-  if (folder.not_importable === "whole_inbox" && albumAt(data, folder) !== undefined) {
-    return "Importing the whole inbox isn't possible yet: put these tracks in a folder of their own to import them";
-  }
-  return folder.not_importable === null ? null : notImportableReasons[folder.not_importable];
+// An album whose discs are folders side by side (Set Disc 1, Set Disc 2) is
+// one row, named after all of them: the tree leaves out every folder but the
+// first (engineering/inbox-listing.md).
+function albumRowName(folder: InboxFolder, album: InboxAlbum): string {
+  return discsBeside(album) ? album.disc_folders.map(lastName).join(", ") : folder.name;
 }
 
 function importChosen(): void {
-  const folder = chosen.value;
-  if (folder !== undefined) {
-    startImport.mutate(folder.path, {
-      onSuccess: () => {
-        void router.push("/import");
-      },
-    });
-  }
+  startImport.mutate(chosenAlbums.value.map(startOf), {
+    onSuccess: () => {
+      void router.push("/import");
+    },
+  });
 }
 </script>
 
@@ -185,49 +174,60 @@ function importChosen(): void {
     </Text>
     <template v-else>
       <Text tone="muted">
-        Choose a folder to import every album in it. An album whose discs are side by side in
-        folders of their own is one row, and is imported by choosing the folder above it.
+        Tick the albums to import, or a folder to tick every album in it. Each album is asked about
+        in turn.
       </Text>
       <Tree
-        v-slot="{ item, choosable }"
-        v-model:chosen="chosen"
+        v-slot="{ item, canTick }"
+        v-model:ticked="ticked"
         label="Inbox folders"
-        :items="view.inbox.folders"
-        :item-key="(folder) => folder.path"
-        :children="(folder) => folder.folders"
-        :choosable="(folder) => folder.importable"
+        :items="rows"
+        :item-key="(row) => row.key"
+        :children="(row) => row.rows"
+        :tickable="(row) => row.album?.name_usable === true"
       >
         <Stack gap="xs">
-          <Text :tone="choosable ? 'default' : 'muted'">{{ rowName(view.inbox, item) }}</Text>
-          <Text v-if="albumSummary(view.inbox, item) !== null" size="sm" tone="muted">
-            {{ albumSummary(view.inbox, item) }}
-          </Text>
-          <Text v-if="unchoosableReason(view.inbox, item) !== null" size="sm" tone="muted">
-            {{ unchoosableReason(view.inbox, item) }}
-          </Text>
+          <Text :tone="canTick ? 'default' : 'muted'">{{ item.name }}</Text>
+          <template v-if="item.album !== null">
+            <Text size="sm" tone="muted">Album · {{ describe(item.album) }}</Text>
+            <Badge v-if="item.album.mixed_album_tags" tone="warning">Mixed album tags</Badge>
+            <Text v-if="!item.album.name_usable" size="sm" tone="muted">
+              beets-ui can't import a folder with this name, which isn't valid text: rename it
+            </Text>
+          </template>
+          <Text v-else-if="!hasAlbum(item)" size="sm" tone="muted">No album here</Text>
         </Stack>
       </Tree>
       <LeftOutFiles :files="view.inbox.left_out" summary="in no album" />
 
       <Stack>
         <Heading :level="2">To import</Heading>
-        <Text v-if="chosen === undefined">Choose a folder above.</Text>
+        <Text v-if="chosenAlbums.length === 0">Tick an album above.</Text>
         <template v-else>
           <Text>
-            {{ chosen.path }}: {{ formatCount(chosenAlbums.length, "album") }},
+            {{ formatCount(chosenAlbums.length, "album") }},
             {{ formatCount(chosenTracks, "track") }}, asked about in this order:
           </Text>
-          <Stack v-for="album in chosenAlbums" :key="album.folders.join('/')" gap="xs">
-            <Text weight="bold">{{ album.folders.join(", ") }}</Text>
+          <Stack v-for="album in chosenAlbums" :key="startOf(album)" gap="xs">
+            <Text weight="bold">{{ formatFolders(album.folders) }}</Text>
             <Text size="sm" tone="muted">{{ describe(album) }}</Text>
             <LeftOutFiles :files="album.left_out" />
           </Stack>
         </template>
+        <Alert v-if="chosenMixed.length > 0" tone="warning">
+          These have tracks whose album tags differ, or are missing. Each is imported as one album,
+          so check that its tracks belong together:
+          {{ chosenMixed.map((album) => formatFolders(album.folders)).join("; ") }}.
+        </Alert>
         <Button
-          :disabled="chosen === undefined || outcome.kind === 'starting'"
+          :disabled="chosenAlbums.length === 0 || outcome.kind === 'starting'"
           @click="importChosen"
         >
-          {{ outcome.kind === "starting" ? "Starting the import…" : "Import" }}
+          {{
+            outcome.kind === "starting"
+              ? "Starting the import…"
+              : `Import ${formatCount(chosenAlbums.length, "album")}`
+          }}
         </Button>
         <Alert v-if="outcome.kind === 'refused'" tone="danger">{{ outcome.message }}</Alert>
       </Stack>
