@@ -86,7 +86,10 @@ does not have with `track_not_found`.
   compares the copies with the files' tags, and `own_tags_edited` says
   whether they differ from what adding the files' own tags would store in
   any file, as the album tags shown come from the first file only
-  ([match-detail.md](match-detail.md)). `own_tags_duplicates` is
+  ([match-detail.md](match-detail.md)). The compilation flag is not
+  compared: it follows the album artist, which is, and `ASIS` clears it on
+  an album whose files all name "Various Artists", so comparing it would
+  make such an album look edited. `own_tags_duplicates` is
   found with them, on a task that holds the copies.
 - **Adding with them.** `as_is` with edits that change anything answers
   Beets with `RETAG`, "add the items' tags as they are now", as Beets' own

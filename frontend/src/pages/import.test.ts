@@ -1297,6 +1297,28 @@ describe("editing the files' own tags", () => {
     expect(wrapper.find(`input[aria-label="${TITLE}"]`).exists()).toBe(false);
   });
 
+  it.each([
+    ["a trailing space", "Mysterons "],
+    ["only spaces", "   "],
+  ])("leaves alone a title with %s unless it is edited", async (_, title) => {
+    const spaced: MatchDetail = {
+      ...OWN_TAGS,
+      files: OWN_TAGS.files.map((file) => ({ ...file, title: kept(title) })),
+    };
+    const { sent } = serve([json(waiting({ own_tags: spaced }))]);
+    const wrapper = await mountPage();
+    await edit(wrapper);
+    expect(field(wrapper, TITLE).element.value).toBe(title);
+
+    await field(wrapper, "Year").setValue("1994");
+    await button(wrapper, "Save edits").trigger("click");
+    await flushPromises();
+
+    expect(sent).toEqual([
+      { action: "edit_own_tags", album: 3, revision: 1, album_tags: { year: 1994 } },
+    ]);
+  });
+
   it("won't save a number that isn't a whole number, and says why", async () => {
     const { sent } = serve([json(waiting())]);
     const wrapper = await mountPage();

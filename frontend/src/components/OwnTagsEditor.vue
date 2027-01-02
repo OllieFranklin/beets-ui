@@ -96,8 +96,10 @@ const problems = computed((): string[] => {
   return found;
 });
 
-// Text is compared and sent without the spaces around it, as the server stores it.
-const textChanged = (text: string, now: string | null): boolean => text.trim() !== (now ?? "");
+// Text is changed if it differs from the text the editor started with, spaces
+// and all, and sent without the spaces around it, as the server stores it. A
+// file's tag with spaces around it is left alone unless it is edited.
+const textChanged = (text: string, now: string | null): boolean => text !== (now ?? "");
 
 function numberChanged(text: string, now: number | null): number | null | undefined {
   const typed = number(text);

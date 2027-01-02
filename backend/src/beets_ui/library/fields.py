@@ -120,8 +120,8 @@ class TrackPlace(_Fields):
 
 class EditableTags(_Fields):
     """The tags of a Beets ``Item`` that editing the files' own tags can
-    change, and the album artist and compilation flag that adding them as
-    they are sets on every track.
+    change. The compilation flag is not among them: it follows the album
+    artist.
     """
 
     albumartist: str
@@ -131,7 +131,6 @@ class EditableTags(_Fields):
     artist: str
     track: int
     disc: int
-    comp: bool
 
 
 class AlbumArtists(_Fields):

@@ -10,7 +10,7 @@ import pytest
 lazy from fastapi.testclient import TestClient
 
 from beets_ui.models.imports import ImportedAlbum
-from tests.importing import Areas, answer_settled, music_files, start_waiting
+from tests.importing import Areas, answer_settled, files, music_files, start_waiting
 from tests.inbox_builder import FileTags, InboxFile, build_inbox, read_tags
 from tests.seed import PASTEL_BLUES
 
@@ -352,3 +352,59 @@ def test_the_largest_numbers_allowed_are_stored(areas: Areas) -> None:
         (9999, 65535, 65534),
         (9999, 65535, 65535),
     ]
+
+
+@pytest.mark.parametrize(
+    "edits",
+    [
+        pytest.param(None, id="no edit"),
+        pytest.param(
+            {"tracks": {f"{VARIOUS}/01 One.mp3": {"title": "One"}}}, id="edit that changes nothing"
+        ),
+    ],
+)
+def test_an_unedited_various_artists_album_is_added_as_it_is(
+    areas: Areas, edits: Mapping[str, object] | None
+) -> None:
+    """Beets' alignment clears the flag of an album whose files all name the
+    same album artist, even Various Artists; it is still not an edit.
+    """
+    build_inbox(
+        areas.inbox / VARIOUS,
+        [
+            InboxFile(
+                f"0{track} {title}.mp3",
+                "mp3",
+                title=title,
+                artist=artist,
+                album="Mixed",
+                track=track,
+                other={"albumartist": "Various Artists", "comp": True},
+            )
+            for track, title, artist in ((1, "One", "Alice"), (2, "Two", "Bob"))
+        ],
+    )
+    inbox = files(areas.inbox / VARIOUS)
+    with areas.client() as client:
+        question = start_waiting(client, VARIOUS).question
+        if edits is not None:
+            waiting = answer_settled(
+                client,
+                {"action": "edit_own_tags", "album": question.album, "revision": question.revision}
+                | dict(edits),
+            )
+            assert waiting.status == "waiting", waiting
+            question = waiting.question
+
+        assert not question.own_tags_edited
+        done = answer_settled(
+            client, {"action": "as_is", "album": question.album, "revision": question.revision}
+        )
+        assert done.status == "finished", done
+        [album] = done.albums
+        assert isinstance(album, ImportedAlbum), album
+        assert album.tags == "own"
+
+    # The copies are the inbox files, byte for byte.
+    copies = [digest for digest in files(areas.music).values() if digest != "folder"]
+    assert sorted(copies) == sorted(inbox.values())
