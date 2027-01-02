@@ -31,8 +31,8 @@ class ChosenAlbums:
 
     names: list[str]
     """The folder each starts in, as the API reports it, in import order."""
-    starts: frozenset[bytes]
-    """The same folders, as Beets finds them."""
+    starts: list[bytes]
+    """The same folders, as Beets finds them, in the same order."""
     folders: list[bytes]
     """The folders to hand to Beets, in import order. Together they hold every
     chosen album whole. They can hold albums not chosen too, which the import
@@ -69,7 +69,7 @@ def choose_albums(inbox_dir: Path, names: Sequence[str]) -> ChosenAlbums:
     chosen = {name: group for name, group in by_name.items() if name in wanted}
     return ChosenAlbums(
         names=list(chosen),
-        starts=frozenset(group.start for group in chosen.values()),
+        starts=[group.start for group in chosen.values()],
         folders=[os.fsencode(folder) for folder in _folders_for(chosen, groups, inbox)],
     )
 

@@ -205,7 +205,7 @@ export interface components {
              */
             revision: number;
         };
-        AlbumResult: components["schemas"]["ImportedAlbum"] | components["schemas"]["RemovedAlbum"] | components["schemas"]["FailedAlbum"] | components["schemas"]["SkippedAlbum"] | components["schemas"]["SkippedByAnswer"] | components["schemas"]["NotImportedAlbum"];
+        AlbumResult: components["schemas"]["ImportedAlbum"] | components["schemas"]["RemovedAlbum"] | components["schemas"]["FailedAlbum"] | components["schemas"]["SkippedAlbum"] | components["schemas"]["SkippedByAnswer"] | components["schemas"]["NotImportedAlbum"] | components["schemas"]["NotFoundAlbum"];
         /**
          * AlbumReview
          * @description An album just saved, waiting to be kept or removed:
@@ -597,7 +597,7 @@ export interface components {
         ImportFailed: {
             /**
              * Albums
-             * @description Each album Beets found that has finished, in Beets' order.
+             * @description Each album that has finished, in Beets' order. Chosen albums no longer found in the inbox come last.
              */
             albums: components["schemas"]["AlbumResult"][];
             /**
@@ -624,7 +624,7 @@ export interface components {
         ImportFinished: {
             /**
              * Albums
-             * @description Each album Beets found that has finished, in Beets' order.
+             * @description Each album that has finished, in Beets' order. Chosen albums no longer found in the inbox come last.
              */
             albums: components["schemas"]["AlbumResult"][];
             /**
@@ -685,7 +685,7 @@ export interface components {
         ImportReviewing: {
             /**
              * Albums
-             * @description Each album Beets found that has finished, in Beets' order.
+             * @description Each album that has finished, in Beets' order. Chosen albums no longer found in the inbox come last.
              */
             albums: components["schemas"]["AlbumResult"][];
             /**
@@ -712,7 +712,7 @@ export interface components {
         ImportRunning: {
             /**
              * Albums
-             * @description Each album Beets found that has finished, in Beets' order.
+             * @description Each album that has finished, in Beets' order. Chosen albums no longer found in the inbox come last.
              */
             albums: components["schemas"]["AlbumResult"][];
             /**
@@ -745,7 +745,7 @@ export interface components {
         ImportStopped: {
             /**
              * Albums
-             * @description Each album Beets found that has finished, in Beets' order.
+             * @description Each album that has finished, in Beets' order. Chosen albums no longer found in the inbox come last.
              */
             albums: components["schemas"]["AlbumResult"][];
             /**
@@ -784,7 +784,7 @@ export interface components {
         ImportWaiting: {
             /**
              * Albums
-             * @description Each album Beets found that has finished, in Beets' order.
+             * @description Each album that has finished, in Beets' order. Chosen albums no longer found in the inbox come last.
              */
             albums: components["schemas"]["AlbumResult"][];
             /**
@@ -1161,6 +1161,29 @@ export interface components {
              * @description The release's tracks that no file matches. Always empty for own tags.
              */
             tracks_without_file: components["schemas"]["ReleaseTrack"][];
+        };
+        /**
+         * NotFoundAlbum
+         * @description A chosen album that was not asked about, because no album started in
+         *     its folder any more when its turn came: the inbox changed after the
+         *     import started. ``folders`` holds only the folder it was chosen by.
+         */
+        NotFoundAlbum: {
+            /**
+             * Folders
+             * @description Relative to the inbox, with forward slashes.
+             */
+            folders: string[];
+            /**
+             * Left Out
+             * @description Files in its folders that were not imported.
+             */
+            left_out: components["schemas"]["LeftOutFile"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            result: "not_found";
         };
         /**
          * NotImportedAlbum

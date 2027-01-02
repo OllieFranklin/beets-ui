@@ -110,7 +110,10 @@ class _ImportFields(StrictModel):
         )
     )
     albums: list[AlbumResult] = Field(
-        description="Each album Beets found that has finished, in Beets' order."
+        description=(
+            "Each album that has finished, in Beets' order. Chosen albums no longer "
+            "found in the inbox come last."
+        )
     )
     left_out: list[LeftOutFile] = Field(
         description="Files in folders that held no importable audio, so belong to no album."

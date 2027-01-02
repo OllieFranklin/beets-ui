@@ -192,6 +192,7 @@ const ENDED: Pick<ImportStatus & { status: "finished" }, "chosen" | "albums" | "
     { result: "skipped_duplicate", folders: [WHITE], left_out: [] },
     { result: "skipped", folders: [AGAETIS], left_out: [] },
     { result: "not_imported", folders: [`${FOLDER}/Unread`], left_out: [] },
+    { result: "not_found", folders: [`${FOLDER}/Moved`], left_out: [] },
     { result: "removed", folders: [`${FOLDER}/Removed`], left_out: [], replaced: [] },
     {
       result: "removed",
@@ -436,6 +437,7 @@ describe("the import page", () => {
       `Already in the library${WHITE}Skipped: the library has an album by this artist with this title`,
       `Skipped${AGAETIS}Skipped by your answer`,
       `Not imported${FOLDER}/UnreadThe import was stopped`,
+      `Not found${FOLDER}/MovedThe inbox changed after the import started, and this album was no longer there as you chose it, so you weren't asked about it. Look for it in the inbox again`,
       `Removed${FOLDER}/RemovedRemoved from the library in its review; its originals are still in the inbox`,
       `Removed${FOLDER}/ReplacingRemoved from the library in its review; its originals are still in the inbox · Portishead – Dummy, which it replaced, is gone`,
       `Failed${FOLDER}/UnreviewedAdded to the library, but its review couldn't be shown. It is still in the library`,

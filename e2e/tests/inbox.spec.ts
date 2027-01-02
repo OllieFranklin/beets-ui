@@ -4,7 +4,8 @@ import { whileImporting } from "./shared-imports";
 
 // The demo inbox (backend/tests/seed.py), read-only. The api project imports
 // Pastel Blues and import.spec.ts eight more, so each width imports albums of
-// its own here: one, and stops its import once it waits (shared-imports.ts).
+// its own here (shared-imports.ts): one whose import it stops once it waits, and
+// two it imports together and skips.
 const ALBUMS = [
   "Massive Attack - Mezzanine",
   "Nina Simone - Pastel Blues",
@@ -161,5 +162,8 @@ test("two albums ticked in the inbox are asked about in turn, in one import", as
   });
 
   // The page stops polling once the import has ended, so it keeps showing it.
-  await expect(page.getByText("No album has finished.")).toHaveCount(0);
+  for (const album of [first, second]) {
+    await expect(page.getByText(album, { exact: true })).toBeVisible();
+  }
+  await expect(page.getByText("Skipped by your answer")).toHaveCount(2);
 });

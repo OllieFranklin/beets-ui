@@ -11,7 +11,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import override
-lazy from collections.abc import Container, Iterator, Mapping, Sequence
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 import mutagen
 import mutagen.wave
@@ -24,6 +24,7 @@ from beets.util import sorted_walk
 from beets_ui.library.album_task import AlbumTask
 from beets_ui.library.fields import WaveInfo
 from beets_ui.library.paths import relative_report
+from beets_ui.models.import_results import NotFoundAlbum
 from beets_ui.models.left_out import LeftOutFile, LeftOutReason
 lazy from beets_ui.library.import_run import ImportRun
 lazy from beets_ui.library.import_target import ImportTarget
@@ -105,7 +106,7 @@ def _read_album(
 
 
 def read_tasks(
-    session: ImportSession, chosen: Container[bytes], run: ImportRun, target: ImportTarget
+    session: ImportSession, chosen: Sequence[bytes], run: ImportRun, target: ImportTarget
 ) -> Iterator[ImportTask]:
     """The albums in the session's folders that start in a ``chosen`` folder,
     as Beets' ``read_tasks`` finds them, each file read as the listing reads it.
@@ -113,13 +114,19 @@ def read_tasks(
     An album not chosen is dropped here, before it is a task, so nothing in
     Beets ever sees it, and its files are not reported. Files in a folder with
     no importable audio belong to no album, and are reported on the import.
+
+    The inbox may change while earlier albums wait for their answers. A chosen
+    album that no longer starts in its folder by the time it is read is
+    reported as not found, once every other album has finished.
     """
+    unread = dict.fromkeys(chosen)
     for toppath in session.paths:
         for folders, paths in albums_in_dir(toppath):
-            if folders[0] not in chosen and has_audio(paths, run.inbox):
+            if folders[0] not in unread and has_audio(paths, run.inbox):
                 continue
             match _read_album(folders, paths, run.inbox, _ImportedItem):
                 case ReadAlbum() as found:
+                    unread.pop(folders[0], None)
                     task = AlbumTask(
                         toppath, found.folders, found.items, found.left_out, run, target
                     )
@@ -127,6 +134,8 @@ def read_tasks(
                 case NoAudio() as found:
                     run.add_left_out(found.left_out)
         yield SentinelImportTask(toppath, None)
+    for start in unread:
+        run.add_album(NotFoundAlbum(result="not_found", folders=[run.relative(start)], left_out=[]))
 
 
 def _read_item(path: bytes, inbox: Path, item_type: type[Item]) -> Item | LeftOutReason:

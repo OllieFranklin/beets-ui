@@ -66,7 +66,7 @@ class _Session(ImportSession):
 
     def __init__(self, target: ImportTarget, chosen: ChosenAlbums, run: ImportRun) -> None:
         super().__init__(target.beets_library, None, chosen.folders)
-        self.chosen: frozenset[bytes] = chosen.starts
+        self.chosen: list[bytes] = chosen.starts
         self.import_run: ImportRun = run
         self.target: ImportTarget = target
 

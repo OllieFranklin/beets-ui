@@ -77,12 +77,8 @@ need no input, so they are shown as progress, not as steps.
 
 ### 1. Choose what to import
 
-The inbox page lists the inbox as a tree of folders with the albums Beets
-will find, warns of an album whose files disagree on their album tag, and
-imports the albums you tick, one by one or a folder at a time, in one import
-([inbox-listing.md](../../engineering/inbox-listing.md),
-[importing.md](../../engineering/importing.md#chosen-albums)). Nothing is
-still to come.
+Built: see [inbox-listing.md](../../engineering/inbox-listing.md) and
+[importing.md](../../engineering/importing.md#chosen-albums).
 
 ### 2. During the import: where you are, and the ways out
 

@@ -84,7 +84,8 @@ as running.
   (`AlbumTask.finalize`), after its review, one of the result models in
   `models/import_results.py`. An imported album says which tags it was added
   with: a candidate's, its files' own, or its files' own as edited
-  (`own_edited`).
+  (`own_edited`). A chosen album the reader no longer finds has no task, so
+  the reader reports it (`not_found`).
   An exception from Beets fails the import, with a
   message that names its type (and an `OSError`'s reason) but no host path;
   the server log has it in full. The status lives in memory: after a restart
@@ -261,9 +262,10 @@ Messages never include a host path.
   answered and saved, not ahead while you decide. The one thread keeps only
   one album saving, which the record depends on.
 - The albums chosen are checked when the import starts, and read when their
-  turn comes. One whose files have been removed by then is not asked about,
-  and has no result; files it still has that can't be imported are reported
-  in `left_out`.
+  turn comes. If the inbox has changed by then so that no album starts in
+  the folder one was chosen by, because its files are gone or Beets groups
+  them differently, it is not asked about. It is reported as `not_found`
+  once the other albums have finished.
 - Shutting down waits 10 s for an album being saved; one that takes longer is
   cut off at exit, and cleaned up at the next startup. A lookup in progress
   cannot be interrupted: Beets runs lookups on `concurrent.futures` threads,

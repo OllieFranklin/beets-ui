@@ -134,6 +134,7 @@
           "mapping": {
             "failed": "#/components/schemas/FailedAlbum",
             "imported": "#/components/schemas/ImportedAlbum",
+            "not_found": "#/components/schemas/NotFoundAlbum",
             "not_imported": "#/components/schemas/NotImportedAlbum",
             "removed": "#/components/schemas/RemovedAlbum",
             "skipped": "#/components/schemas/SkippedByAnswer",
@@ -159,6 +160,9 @@
           },
           {
             "$ref": "#/components/schemas/NotImportedAlbum"
+          },
+          {
+            "$ref": "#/components/schemas/NotFoundAlbum"
           }
         ]
       },
@@ -932,7 +936,7 @@
         "description": "The import stopped. Albums listed were finished before it did.",
         "properties": {
           "albums": {
-            "description": "Each album Beets found that has finished, in Beets' order.",
+            "description": "Each album that has finished, in Beets' order. Chosen albums no longer found in the inbox come last.",
             "items": {
               "$ref": "#/components/schemas/AlbumResult"
             },
@@ -991,7 +995,7 @@
         "additionalProperties": false,
         "properties": {
           "albums": {
-            "description": "Each album Beets found that has finished, in Beets' order.",
+            "description": "Each album that has finished, in Beets' order. Chosen albums no longer found in the inbox come last.",
             "items": {
               "$ref": "#/components/schemas/AlbumResult"
             },
@@ -1099,7 +1103,7 @@
         "description": "An album has just been saved, and waits in its review to be kept or\nremoved. The next album is not looked up until it is answered.",
         "properties": {
           "albums": {
-            "description": "Each album Beets found that has finished, in Beets' order.",
+            "description": "Each album that has finished, in Beets' order. Chosen albums no longer found in the inbox come last.",
             "items": {
               "$ref": "#/components/schemas/AlbumResult"
             },
@@ -1146,7 +1150,7 @@
         "description": "An album is being read, looked up or saved.",
         "properties": {
           "albums": {
-            "description": "Each album Beets found that has finished, in Beets' order.",
+            "description": "Each album that has finished, in Beets' order. Chosen albums no longer found in the inbox come last.",
             "items": {
               "$ref": "#/components/schemas/AlbumResult"
             },
@@ -1250,7 +1254,7 @@
         "description": "The import was stopped, by the stop answer or by the app shutting down.\nAlbums imported before it stay in the library; the rest are listed as not\nimported.",
         "properties": {
           "albums": {
-            "description": "Each album Beets found that has finished, in Beets' order.",
+            "description": "Each album that has finished, in Beets' order. Chosen albums no longer found in the inbox come last.",
             "items": {
               "$ref": "#/components/schemas/AlbumResult"
             },
@@ -1338,7 +1342,7 @@
         "description": "An album waits for an answer. The import goes on once it has one.",
         "properties": {
           "albums": {
-            "description": "Each album Beets found that has finished, in Beets' order.",
+            "description": "Each album that has finished, in Beets' order. Chosen albums no longer found in the inbox come last.",
             "items": {
               "$ref": "#/components/schemas/AlbumResult"
             },
@@ -2024,6 +2028,40 @@
           "files_without_track"
         ],
         "title": "MatchDetail",
+        "type": "object"
+      },
+      "NotFoundAlbum": {
+        "additionalProperties": false,
+        "description": "A chosen album that was not asked about, because no album started in\nits folder any more when its turn came: the inbox changed after the\nimport started. ``folders`` holds only the folder it was chosen by.",
+        "properties": {
+          "folders": {
+            "description": "Relative to the inbox, with forward slashes.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "left_out": {
+            "description": "Files in its folders that were not imported.",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutFile"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "result": {
+            "const": "not_found",
+            "title": "Result",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result",
+          "folders",
+          "left_out"
+        ],
+        "title": "NotFoundAlbum",
         "type": "object"
       },
       "NotImportedAlbum": {

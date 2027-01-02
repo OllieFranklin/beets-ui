@@ -3,6 +3,7 @@ one, and leaving every other album alone, even in the same folder. Refused
 choices are in test_api_import_refusals.py.
 """
 
+import shutil
 lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
@@ -135,6 +136,35 @@ def test_albums_in_different_top_folders_are_imported_in_one_import(chosen_areas
     assert asked == [["A/One"], ["B/Set Disc 1", "B/Set Disc 2"], ["C/Deep/Only"]]
     assert status.status == "finished"
     assert _imported(client) == {"One", "Set", "Only"}
+
+
+@pytest.mark.parametrize("change", ["regrouped", "removed"])
+def test_a_chosen_album_the_inbox_no_longer_has_when_its_turn_comes_is_reported(
+    areas: Areas, tmp_path: Path, change: str
+) -> None:
+    inbox = tmp_path / "changing"
+    build_inbox(
+        inbox, [_track("AA/01", "AA"), _track("BB/CD1/01", "BB"), _track("BB/CD2/02", "BB")]
+    )
+    client = Areas(config=areas.config, music=areas.music, inbox=inbox).client()
+    response = client.post("/api/import", json={"albums": ["AA", "BB"]})
+    assert response.status_code == 202, response.text
+    first = settle(client)
+    assert first.status == "waiting"
+    if change == "regrouped":
+        # With a file beside them, Beets takes the discs for albums of their own.
+        build_inbox(inbox, [InboxFile("BB/cover.jpg", "not_audio")])
+    else:
+        shutil.rmtree(inbox / "BB")
+
+    status = answer_kept(client, {"action": "as_is", "album": first.question.album, "revision": 1})
+
+    assert status.status == "finished"
+    assert [(album.folders, album.result) for album in status.albums] == [
+        (["AA"], "imported"),
+        (["BB"], "not_found"),
+    ]
+    assert _imported(client) == {"AA"}
 
 
 def test_files_in_no_album_are_reported_when_every_album_beside_them_is_chosen(
