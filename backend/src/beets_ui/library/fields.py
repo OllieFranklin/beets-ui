@@ -134,6 +134,12 @@ class EditableTags(_Fields):
     comp: bool
 
 
+class AlbumArtists(_Fields):
+    """A Beets ``Item``'s multi-valued album artists: empty for none."""
+
+    albumartists: list[str]
+
+
 class Distance(_Fields):
     """A Beets ``Distance``: from 0, a perfect match, to 1."""
 

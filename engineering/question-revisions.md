@@ -73,7 +73,13 @@ does not have with `track_not_found`.
   candidates, matched against them, are unchanged. To show the edits, they
   are applied to copies (`Item.copy`): first aligned as `ASIS` would align
   them, setting the album artist and compilation flag on every track, then
-  edited. `own_tags` compares those with the files' tags
+  edited. The tags that follow from an edited one are set with it, or
+  `RETAG` would write them from the files or fill them from the first
+  track: a changed year clears the month and day; an edited album artist
+  sets the compilation flag (true only for Beets' `va_name`, "Various
+  Artists"), which picks the album's folder; and the multi-valued
+  `albumartists` becomes the album artist alone when it is edited or the
+  files have none. `own_tags` compares those with the files' tags
   ([match-detail.md](match-detail.md)), and `own_tags_duplicates` is
   found with them, on a task that holds the copies.
 - **Adding with them.** `as_is` with edits that change anything answers
@@ -97,9 +103,10 @@ does not have with `track_not_found`.
   in Beets' patterns. Only `musicbrainz` is loaded today.
 - A rescan does not group the inbox again: files moved to another folder
   are not found, and the album's folders are read as they were found.
-- Editing the album artist leaves the compilation flag as `ASIS` guessed
-  it, and the multi-valued `albumartists` and `artists` as the files have
-  them, as Beets' `edit` plugin does. Neither can be edited yet.
+- The compilation flag and the multi-valued `albumartists` and `artists`
+  are never shown and cannot be edited. Each is set only as the edits
+  imply; otherwise it is stored as `ASIS` or the files have it. Nor is a
+  MusicBrainz album artist ID cleared when the album artist is edited.
 - A number is refused only below 1. Whether a format's tag can hold a
   large one is left to the write when the album is saved; a write that
   fails fails the import, and the album is cleaned up.

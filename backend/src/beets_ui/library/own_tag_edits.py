@@ -11,13 +11,14 @@ engineering/question-revisions.md#editing-the-files-own-tags.
 from dataclasses import dataclass, field
 lazy from collections.abc import Sequence
 
+from beets import config
 from beets.importer import Action
 from pydantic import MISSING
 
 # Only annotations use this, and annotations are never evaluated.
 lazy from beets.library import Item
 
-from beets_ui.library.fields import EditableTags, ItemPath
+from beets_ui.library.fields import AlbumArtists, EditableTags, ItemPath
 from beets_ui.library.match_detail import align_album_fields
 lazy from beets_ui.library.match_detail import Relative
 lazy from beets_ui.models.import_requests import EditOwnTagsAnswer
@@ -79,15 +80,36 @@ class OwnTagEdits:
 
         The album artist and compilation flag are first set on every track as
         ``ASIS`` would set them, so that ``RETAG``, which takes the album
-        artist from the first track, stores what the question showed.
+        artist from the first track, stores what the question showed. The
+        tags that follow from an edited tag are set with it (``_follow``).
         """
         align_album_fields(Action.ASIS, items)
         self._apply(items, relative)
 
     def _apply(self, items: Sequence[Item], relative: Relative) -> None:
         for item in items:
+            before = _tags(item)
             item.update(self.album)
             item.update(self.tracks.get(relative(ItemPath.model_validate(item).path), {}))
+            _follow(item, before)
+
+
+def _follow(item: Item, before: EditableTags) -> None:
+    """Set the tags ``RETAG`` would otherwise write from ``item``'s files, or
+    fill from its first track, though they no longer match the edited ones.
+    """
+    after = _tags(item)
+    if after.year != before.year:
+        # The files' month and day belong to the date the year replaced.
+        item.update({"month": 0, "day": 0})
+    if after.albumartist != before.albumartist:
+        item.update({"comp": after.albumartist == config["va_name"].as_str()})
+    if (
+        after.albumartist != before.albumartist
+        or not AlbumArtists.model_validate(item).albumartists
+    ):
+        # RETAG would fill an empty list from the first track's artist.
+        item.update({"albumartists": [after.albumartist]})
 
 
 def _tags(item: Item) -> EditableTags:

@@ -45,6 +45,8 @@ class InboxFile:
     track: int = 0
     disc: int = 0
     year: int = 0
+    month: int = 0
+    day: int = 0
 
 
 # MPEG-1 Layer III, 128 kbit/s, 44.1 kHz, no padding: 417 bytes a frame.
@@ -114,6 +116,8 @@ def build_inbox(inbox: Path, files: Sequence[InboxFile]) -> None:
             track=file.track,
             disc=file.disc,
             year=file.year,
+            month=file.month,
+            day=file.day,
         ).write(path=os.fsencode(tagged))
         tagged.replace(target)
 
@@ -132,6 +136,10 @@ class FileTags(BaseModel):
     track: int
     disc: int
     year: int
+    month: int
+    day: int
+    albumartists: list[str]
+    comp: bool
     label: str
     mb_albumid: str
 
