@@ -19,15 +19,24 @@ from beets.library import Item
 from beets.library.exceptions import FileOperationError
 lazy from beets.library import Album
 
-from beets_ui.library.edit_undo import EditChanges, EditedTrack, file_folder, put_back
+from beets_ui.library.edit_undo import (
+    EditChanges,
+    EditedArt,
+    EditedTrack,
+    PutBack,
+    file_folder,
+    put_back,
+)
+from beets_ui.library.edit_values import edit_values, with_pairs
 from beets_ui.library.fields import AlbumArt, ItemId, ItemPath
 from beets_ui.library.music_files import file_path
 from beets_ui.library.paths import relative_report
 from beets_ui.library.reasons import exception_reason
-from beets_ui.library.review import tag_value
+from beets_ui.library.review import stored_value, tag_value
 lazy from beets_ui.library.beets_db import ScopedBeetsLibrary
+lazy from beets_ui.library.edit_values import Values
 lazy from beets_ui.library.import_target import ImportAreas
-lazy from beets_ui.models.import_requests import KeepAnswer, TagEdits
+lazy from beets_ui.models.import_requests import KeepAnswer
 lazy from beets_ui.models.review import TagValue
 
 logger = logging.getLogger(__name__)
@@ -76,7 +85,7 @@ def save_edits(
     """
     folder: Path | None = None
     changes = EditChanges()
-    unrestored: list[str] = []
+    left = PutBack(unrestored=[], undeleted=[])
     try:
         with lib.transaction():
             try:
@@ -90,21 +99,31 @@ def save_edits(
             except BaseException:
                 # Beets commits a transaction even when an exception leaves it.
                 lib.sqlite_connection().rollback()
-                unrestored = put_back(changes, areas.music_dir)
+                left = put_back(changes, areas.music_dir)
                 raise
     except _NotSavedError as error:
-        if folder is None or not unrestored:
-            return f"{error.message}. Nothing was changed."
-        return (
-            f"{error.message}. These files could not be put back as they were: "
-            f"{', '.join(unrestored)}. Copies of them from before are in {folder.name} "
-            "in the music folder."
-        )
+        return f"{error.message}. {_outcome(left, folder)}"
     finally:
-        if folder is not None and not unrestored:
+        if folder is not None and not left.unrestored:
             shutil.rmtree(folder, ignore_errors=True)
     logger.info("Saved the edits to album %s", album_id)
     return None
+
+
+def _outcome(left: PutBack, folder: Path | None) -> str:
+    """What a save that failed has left changed."""
+    told: list[str] = []
+    if folder is not None and left.unrestored:
+        told.append(
+            f"These files could not be put back as they were: {', '.join(left.unrestored)}. "
+            f"Copies of them from before are in {folder.name} in the music folder."
+        )
+    if left.undeleted:
+        told.append(
+            "These files, made by moving the album's, could not be deleted: "
+            f"{', '.join(left.undeleted)}."
+        )
+    return " ".join(told) or "Nothing was changed."
 
 
 def _save(
@@ -116,30 +135,28 @@ def _save(
     changes: EditChanges,
 ) -> None:
     """Every step but the commit, noting in ``changes`` what each changes."""
-    album_edits = _values(answer.album_tags)
+    album_edits = edit_values(answer.album_tags)
     with _step("The album could not be read from the library"):
         album = lib.get_album(album_id)
         if album is None:
             msg = "The album is no longer in the library"
             raise _NotSavedError(msg)
-        changes.album = album
-        changes.art = AlbumArt.model_validate(album).artpath
-        destinations = {
-            ItemId.model_validate(item).id: item.destination() for item in album.items()
-        }
+        # As they are before the album's edits are set on them too.
+        before = {ItemId.model_validate(item).id: item for item in album.items()}
+        destinations = {number: item.destination() for number, item in before.items()}
     with _step("The library could not be changed"):
         # Sets each on every track's row too, even one that disagreed.
-        album.update(album_edits)
+        album.update(with_pairs(album_edits, album))
         album.store()
         items = list(album.items())
     for number, item in enumerate(items):
         stored = ItemPath.model_validate(item).path
         path = relative_report(stored, areas.music_dir)
-        track_edits = _values(answer.tracks.get(path, {}))
-        if not album_edits and not track_edits:
+        edits = {**album_edits, **edit_values(answer.tracks.get(path, {}))}
+        if not edits:
             continue
-        item.update(track_edits)
-        edits = {**album_edits, **track_edits}
+        edits = with_pairs(edits, before[ItemId.model_validate(item).id])
+        item.update(edits)
         _check_dates(item, edits)
         with _step(f"{path} could not be copied, to put it back if saving fails"):
             _refuse_inbox(stored, areas)
@@ -148,50 +165,10 @@ def _save(
         changes.tracks.append(EditedTrack(item, path, stored, backup, edits))
     for track in changes.tracks:
         _write(track)
-    _move(changes.tracks, album, destinations, areas)
+    _move(changes, album, destinations, areas, folder)
 
 
-_KEPT_TOGETHER = (
-    ("albumtype", "albumtypes"),
-    ("mb_artistid", "mb_artistids"),
-    ("mb_albumartistid", "mb_albumartistids"),
-)
-"""Tags a file keeps in one place: the first is the first value of the second,
-so writing one alone would be undone by the other.
-"""
-
-
-def _values(edits: TagEdits) -> dict[str, TagValue | None]:
-    """``edits`` as they are stored: without the spaces around them, with an
-    artist's multi-valued tag, which would otherwise still name the old one,
-    and with both of two tags a file keeps in one place.
-    """
-    values = {tag: _trimmed(value) for tag, value in edits.items()}
-    for artist, artists in (("artist", "artists"), ("albumartist", "albumartists")):
-        name = values.get(artist)
-        if isinstance(name, str) and artists not in values:
-            values[artists] = [name]
-    for one, many in _KEPT_TOGETHER:
-        if one not in values and many not in values:
-            continue
-        first, all_values = values.get(one), values.get(many)
-        others = all_values if isinstance(all_values, list) else []
-        if isinstance(first, str) and first:
-            others = [first, *(other for other in others if other != first)]
-        values[many] = others
-        values[one] = others[0] if others else None
-    return values
-
-
-def _trimmed(value: TagValue | None) -> TagValue | None:
-    if isinstance(value, str):
-        return value.strip()
-    if isinstance(value, list):
-        return [text.strip() for text in value if text.strip()]
-    return value
-
-
-def _check_dates(item: Item, edits: dict[str, TagValue | None]) -> None:
+def _check_dates(item: Item, edits: Values) -> None:
     """Refuse a date a file cannot hold: a day without its month, or a month
     without its year. Only the library would keep it.
     """
@@ -219,11 +196,16 @@ def _write(track: EditedTrack) -> None:
     tags as the file now holds them: a format may round a number, say.
     """
     with _step(f"The tags of {track.path} could not be written"):
-        track.item.write()
+        # None deletes a tag under every name Beets reads it from, where the
+        # row's own empty value would blank only the main one.
+        track.item.write(tags={tag: None for tag, value in track.edits.items() if value is None})
         written = Item.from_path(track.current())
-        kept = {tag: tag_value(written, tag) for tag in track.edits}
-    for tag, value in kept.items():
-        if value is None and tag_value(track.item, tag) is not None:
+        kept = {tag: _kept(written, tag, value) for tag, value in track.edits.items()}
+    for tag, value in track.edits.items():
+        if value is None and kept[tag] is not None:
+            msg = f"The {tag} of {track.path} could not be cleared"
+            raise _NotSavedError(msg)
+        if value and not kept[tag] and not isinstance(kept[tag], float):
             msg = f"The file {track.path} can't hold the {tag} you gave"
             raise _NotSavedError(msg)
     with _step("The library could not be changed"):
@@ -232,14 +214,25 @@ def _write(track: EditedTrack) -> None:
         track.item.store()
 
 
+def _kept(written: Item, tag: str, edit: TagValue | None) -> TagValue | None:
+    """What the file holds for ``tag``, once ``edit`` is written. A 0 counts as
+    a value only if one was given: a file may read as 0 for a tag it lacks.
+    """
+    return tag_value(written, tag) if edit is None else stored_value(written, tag)
+
+
 def _move(
-    tracks: list[EditedTrack], album: Album, destinations: dict[int, bytes], areas: ImportAreas
+    changes: EditChanges,
+    album: Album,
+    destinations: dict[int, bytes],
+    areas: ImportAreas,
+    folder: Path,
 ) -> None:
     """Move each file whose path the edits change, then the album's art, as
     ``Album.move`` does. Beets removes the folders this empties.
     """
     moved: list[EditedTrack] = []
-    for track in tracks:
+    for track in changes.tracks:
         with _step(f"{track.path} could not be moved"):
             destination = track.item.destination()
             if destination == destinations[ItemId.model_validate(track.item).id]:
@@ -248,6 +241,13 @@ def _move(
             track.item.move(with_album=False)
             moved.append(track)
     if moved:
+        art = AlbumArt.model_validate(album).artpath
+        # Beets forgets art that is missing, rather than moving it.
+        if art is not None and file_path(art).exists():
+            with _step("The album's art could not be copied, to put it back if saving fails"):
+                backup = folder / f"art{file_path(art).suffix}"
+                _ = shutil.copy2(os.fsdecode(art), backup)
+            changes.art = EditedArt(album, art, backup)
         with _step("The album's art could not be moved"):
             album.move_art(item_dir=os.fsencode(file_folder(moved[0].current())))
             album.store(inherit=False)

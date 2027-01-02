@@ -5,6 +5,7 @@ saved are in test_api_import_review_edits.py.
 
 import errno
 import os
+import shutil
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -253,6 +254,70 @@ def test_files_that_cannot_be_put_back_are_named_and_their_copies_kept(
         f"from before are in {kept.name} in the music folder."
     )
     assert before in [file.read_bytes() for file in kept.iterdir()]
+
+
+@pytest.mark.usefixtures("short_lock_waits")
+def test_art_that_cannot_be_put_back_is_named_and_its_copy_kept(
+    areas: Areas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    move = shutil.move
+
+    def failing(source: Path, target: Path) -> None:
+        if target.name == "cover.jpg":
+            raise OSError(errno.EIO, "Input/output error")
+        _ = move(source, target)
+
+    with areas.client() as client:
+        review = add_as_is_for_review(client, PASTEL_BLUES).review
+        _give_art(areas)
+        monkeypatch.setattr("beets_ui.library.edit_undo.shutil.move", failing)
+        with closing(sqlite3.connect(areas.library, isolation_level=None)) as other:
+            # Only the commit fails, after the art has moved.
+            _ = other.execute("BEGIN")
+            _ = other.execute("SELECT count(*) FROM albums").fetchall()
+
+            status = answer_settled(client, {"action": "keep", "album": review.album, **EDITS})
+
+            _ = other.execute("ROLLBACK")
+        monkeypatch.undo()
+    assert isinstance(status, ImportReviewing)
+    [kept] = areas.music.glob(".beets-ui-edit-*")
+    assert status.review.save_error is not None
+    assert status.review.save_error.endswith(
+        ". These files could not be put back as they were: Nina Simone/Pastel Blues/cover.jpg. "
+        f"Copies of them from before are in {kept.name} in the music folder."
+    )
+    assert [file.read_bytes() for file in kept.iterdir()] == [b"an image"]
+    assert row_paths(areas) == PASTEL_BLUES_COPIES
+
+
+def test_a_moved_file_that_cannot_be_deleted_is_named_though_the_original_is_back(
+    areas: Areas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    unlink = Path.unlink
+
+    def failing(self: Path, *, missing_ok: bool = False) -> None:
+        if self.name == "01 Husband.flac":
+            raise OSError(errno.EIO, "Input/output error")
+        unlink(self, missing_ok=missing_ok)
+
+    with areas.client() as client:
+        review = add_as_is_for_review(client, PASTEL_BLUES).review
+        before = {path: (areas.music / path).read_bytes() for path in PASTEL_BLUES_COPIES}
+        _fail_moves_to(monkeypatch, "02 Nobody.mp3")
+        monkeypatch.setattr(Path, "unlink", failing)
+
+        status = answer_settled(client, {"action": "keep", "album": review.album, **EDITS})
+
+        monkeypatch.undo()
+    assert isinstance(status, ImportReviewing)
+    assert status.review.save_error is not None
+    assert status.review.save_error.endswith(
+        "). These files, made by moving the album's, could not be deleted: "
+        "Nina Simone/Blues/01 Husband.flac."
+    )
+    assert {path: (areas.music / path).read_bytes() for path in PASTEL_BLUES_COPIES} == before
+    assert list(areas.music.glob(".beets-ui-edit-*")) == []
 
 
 @pytest.mark.parametrize(

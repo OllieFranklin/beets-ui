@@ -110,7 +110,9 @@ const columns = computed((): Column<Row>[] => [
   <Text v-if="canEdit && editing" size="sm" tone="muted">
     Empty a field to clear its tag. Separate the values of a list, such as genres, with "; ", and
     type yes or no for comp. Changing artist or albumartist also sets artists or albumartists,
-    unless you change that too.
+    unless you change that too. albumtype, mb_artistid and mb_albumartistid are the first value of
+    albumtypes, mb_artistids and mb_albumartistids: changing one changes that value in the other,
+    and clearing it clears the whole list.
   </Text>
   <Alert v-if="problems.length > 0" tone="warning">
     <Text v-for="problem in problems" :key="problem">{{ problem }}</Text>

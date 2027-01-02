@@ -13,7 +13,7 @@ lazy from beets.library import Album, Item
 from beets_ui.library.fields import AlbumArt, ItemPath
 from beets_ui.library.music_files import prune
 from beets_ui.library.paths import relative_report
-lazy from beets_ui.models.review import TagValue
+lazy from beets_ui.library.edit_values import Values
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ class EditedTrack:
     """That path, as Beets stores it."""
     backup: Path
     """A copy of the file as it was."""
-    edits: dict[str, TagValue | None]
+    edits: Values
     """Every tag to set on it, the album's included."""
 
     def current(self) -> bytes:
@@ -38,43 +38,78 @@ class EditedTrack:
 
 
 @dataclass
+class EditedArt:
+    """An album's art file being moved."""
+
+    album: Album
+    stored: bytes
+    """Its path before the edits, as Beets stores it."""
+    backup: Path
+    """A copy of the file."""
+
+    def current(self) -> bytes:
+        """Where the file is now, as far as Beets knows."""
+        return AlbumArt.model_validate(self.album).artpath or self.stored
+
+
+@dataclass
 class EditChanges:
     """What a save has changed so far, to undo if it fails."""
 
     tracks: list[EditedTrack] = field(default_factory=list[EditedTrack])
-    album: Album | None = None
-    art: bytes | None = None
-    """The album's art file before the edits."""
+    art: EditedArt | None = None
+
+
+@dataclass(frozen=True)
+class PutBack:
+    """What putting everything back could not do, as paths in the music area."""
+
+    unrestored: list[str]
+    """Files that are not as they were. Each one's copy is still in its folder."""
+    undeleted: list[str]
+    """Moved files left where the edits put them."""
 
 
 def file_folder(path: bytes) -> Path:
     return Path(os.fsdecode(path)).parent
 
 
-def put_back(changes: EditChanges, music_dir: Path) -> list[str]:
+def put_back(changes: EditChanges, music_dir: Path) -> PutBack:
     """Undo ``changes``: put each file back as it was, where it was, and remove
-    the folders that leaves empty. Returns the files it could not put back.
+    the folders that leaves empty.
     """
-    moved = [track for track in changes.tracks if track.current() != track.stored]
-    failed: list[str] = []
+    changed: list[EditedTrack | EditedArt] = [*changes.tracks]
+    # Art that was not moved is as it was: only tracks are written to.
+    if (art := changes.art) is not None and (
+        art.current() != art.stored or not Path(os.fsdecode(art.stored)).exists()
+    ):
+        changed.append(art)
+    moved = [file.current() for file in changed if file.current() != file.stored]
     # All of them first: one may have moved to where another was.
-    for track in moved:
-        try:
-            Path(os.fsdecode(track.current())).unlink(missing_ok=True)
-        except OSError:
-            logger.exception("Deleting the moved %r failed", track.current())
-            failed.append(track.path)
-    for track in changes.tracks:
-        if not _restore(track.backup, track.stored) and track.path not in failed:
-            failed.append(track.path)
-    emptied = [file_folder(track.current()) for track in moved]
-    art = None if changes.album is None else AlbumArt.model_validate(changes.album).artpath
-    if art is not None and changes.art is not None and art != changes.art:
-        if not _restore(Path(os.fsdecode(art)), changes.art):
-            failed.append(relative_report(changes.art, music_dir))
-        emptied.append(file_folder(art))
-    prune([folder.resolve() for folder in emptied], music_dir.resolve())
-    return failed
+    undeleted = {path for path in moved if not _delete(path)}
+    restored = {file.stored for file in changed if _restore(file.backup, file.stored)}
+    prune([file_folder(path).resolve() for path in moved], music_dir.resolve())
+    return PutBack(
+        unrestored=[
+            relative_report(file.stored, music_dir)
+            for file in changed
+            if file.stored not in restored
+        ],
+        undeleted=[
+            relative_report(path, music_dir)
+            for path in moved
+            if path in undeleted and path not in restored
+        ],
+    )
+
+
+def _delete(path: bytes) -> bool:
+    try:
+        Path(os.fsdecode(path)).unlink(missing_ok=True)
+    except OSError:
+        logger.exception("Deleting the moved %r failed", path)
+        return False
+    return True
 
 
 def _restore(source: Path, stored: bytes) -> bool:

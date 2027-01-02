@@ -39,13 +39,18 @@ def _compared_tags() -> list[str]:
     return sorted(Item.writable_media_fields - _NOT_COMPARED)
 
 
+def stored_value(holder: Album | Item, tag: str) -> TagValue | None:
+    """``holder``'s value for ``tag``, as Beets has it."""
+    try:
+        return _VALUE.validate_python(holder.get(tag))
+    except ValidationError:
+        logger.exception("Tag %s of %r has a value the review cannot show", tag, holder)
+        raise
+
+
 def tag_value(item: Item, tag: str) -> TagValue | None:
     """``item``'s value for ``tag``, or None if Beets reads it as empty."""
-    try:
-        value = _VALUE.validate_python(item.get(tag))
-    except ValidationError:
-        logger.exception("Tag %s of %s has a value the review cannot show", tag, item.path)
-        raise
+    value = stored_value(item, tag)
     if value is None or value == "" or value == [] or value is False:
         return None
     if not isinstance(value, bool) and value == 0:

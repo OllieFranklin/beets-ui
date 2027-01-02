@@ -1089,8 +1089,12 @@ export interface components {
          *     An edit gives a tag's new value, or null to clear it, as a blank text or
          *     an empty list does. A tag left out is unchanged, except that editing
          *     ``artist`` or ``albumartist`` also sets ``artists`` or ``albumartists``
-         *     to that one name, unless it is edited too. The review's ``editable``
-         *     lists the tags that can be edited.
+         *     to that one name, unless it is edited too, and that ``albumtype``,
+         *     ``mb_artistid`` and ``mb_albumartistid`` are each the first value of
+         *     ``albumtypes``, ``mb_artistids`` and ``mb_albumartistids``. Editing one of
+         *     those replaces the first value and keeps the others, clearing it clears
+         *     them all, and editing the list sets it to the list's first value. The
+         *     review's ``editable`` lists the tags that can be edited.
          */
         KeepAnswer: {
             /**

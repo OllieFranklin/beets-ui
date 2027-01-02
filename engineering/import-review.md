@@ -2,8 +2,8 @@
 
 How an import reviews each album it saves: what the review compares, editing
 its tags, and keeping or removing the album. Read this before changing
-`review.py`, `review_edits.py`, `edit_undo.py`, `editable_tags.py` or
-`removal.py` in the library adapter, `models/review.py`, the review's wait
+`review.py`, `review_edits.py`, `edit_values.py`, `edit_undo.py`,
+`editable_tags.py` or `removal.py` in the library adapter, `models/review.py`, the review's wait
 in `settling.py`, or the `keep` and `remove` answers. How an import
 runs and waits for answers is in [importing.md](importing.md).
 
@@ -119,28 +119,34 @@ and closing the page discard them, and the server holds no half-edited album.
   ([question-revisions.md](question-revisions.md#editing-the-files-own-tags)).
   And `albumtype`, `mb_artistid` and `mb_albumartistid` are each kept in a
   file as the first value of their multi-valued tag, so editing one of a pair
-  sets the other: writing one alone would be undone by the other's old value.
+  sets the other: writing one alone would be undone by the other's old value
+  (`edit_values.py`). A new first value keeps the others each track has.
+  Clearing it clears them all, or the next one would take its place.
 - **Saving** (`save_edits` in `review_edits.py`) follows `beet modify`: set
   the tags, write them to the file, move it if its path changes, and store
   its row. A track with no edit is not written. Writing one writes all of
   its row's tags, as Beets always does, so a copy of an album added with its
   files' own tags also gets those Beets worked out as it was added, such as
-  a missing album artist. Each edited tag is then read back, and the row
-  stores what the file holds, since a format may round a number. A file is
-  moved only if the edits change the path Beets gives it, and the album's art
-  goes with it. Beets removes the folders this empties.
+  a missing album artist. A cleared tag is deleted under every name Beets
+  reads it from, such as a barcode's `UPC`. Each edited tag is then read back,
+  and the row stores what the file holds, since a format may round a number;
+  the save fails if a cleared tag still has a value, or another has none. A
+  file is moved only if the edits change the path Beets gives it, and the
+  album's art goes with it. Beets removes the folders this empties.
 - **All or nothing.** Beets logs a failed write and goes on, which would
   leave the library and the file disagreeing. Here each file to be changed is
   first copied to a hidden folder in the music area (`.beets-ui-edit-…`), and
-  the rows change in one transaction, committed last. If any step fails, the
-  commit included, the transaction is rolled back and `put_back`
-  (`edit_undo.py`) restores every file and the art. The album then waits in
+  the rows change in one transaction, committed last. Art is copied there too,
+  before it is moved. If any step fails, the commit included, the transaction
+  is rolled back and `put_back` (`edit_undo.py`) restores every file and the
+  art. The album then waits in
   its review again, read again from the files, with the reason in
   `save_error`, and the import does not fail. The page still holds the edits,
   so Keep can be pressed again: while they are saved, the status gives the
   review as `saving`, so the page never takes it down. The folder of copies
   is deleted either way, unless a file could not be put back: `save_error`
-  then names those files and the folder.
+  then names those files and the folder. It also names any moved file that
+  could not be deleted, though the original is back in its place.
 - **Refused while saving.** A month without a year, or a day without a month,
   fails the save: a file can't hold it, and whether the edits leave one
   depends on each track's row. So does a path that a link leads into the
